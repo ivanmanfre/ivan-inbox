@@ -6,9 +6,14 @@
 -- 3. Restore cloud_job_notify_sweep exactly as it was live before (pg_get_functiondef, 2026-11-30).
 -- The origin check keeps 't3' while 't3' rows exist; narrow it by hand only after they are gone.
 drop function if exists public.cloud_t3_sync(jsonb);
-update public.desk_t3_jobs set t3_hidden = true where origin = 't3' and not t3_hidden;
+-- each visibility write moves the copy's rev, so a phone holding an older read takes it (Sol r4 #2)
+update public.desk_t3_jobs set t3_hidden = true,
+       t3_sync = coalesce(t3_sync, '{}'::jsonb) || jsonb_build_object('rev', coalesce((t3_sync->>'rev')::bigint, 0) + 1)
+ where origin = 't3' and not t3_hidden;
 -- an inbox root archived in T3 is listed again: the restored cloud_job_reply has no archive guard
-update public.desk_t3_jobs set t3_hidden = false where origin = 'inbox' and t3_hidden;
+update public.desk_t3_jobs set t3_hidden = false,
+       t3_sync = coalesce(t3_sync, '{}'::jsonb) || jsonb_build_object('rev', coalesce((t3_sync->>'rev')::bigint, 0) + 1)
+ where origin = 'inbox' and t3_hidden;
 CREATE OR REPLACE FUNCTION public.cloud_job_notify_sweep()
  RETURNS integer
  LANGUAGE plpgsql
