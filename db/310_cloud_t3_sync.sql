@@ -81,14 +81,22 @@ begin
     if v_thread is null then
       continue;
     end if;
-    v_status := case when r->>'status' in ('running', 'done', 'failed') then r->>'status' else 'done' end;
     v_hidden := coalesce(r->>'hidden', '') = 'true';
+    v_status := r->>'status';
+    -- a visible row must say how the thread stands: a missing or unknown status is never read as done,
+    -- which would offer a reply into a thread that may still be working (Sol r1 #10)
+    if not v_hidden and (v_status is null or v_status not in ('running', 'done', 'failed')) then
+      v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'bad_status');
+      continue;
+    end if;
     -- the message copy: an array of {role, text, at}, at most 40 entries and 60 kB
     v_msgs := case when jsonb_typeof(r->'messages') = 'array' then r->'messages' else '[]'::jsonb end;
     if jsonb_array_length(v_msgs) > 40 or length(v_msgs::text) > 60000 then
       v_msgs := '[]'::jsonb;
     end if;
-    v_sync := jsonb_build_object('messages', v_msgs, 'source', left(coalesce(r->>'source', ''), 20));
+    -- running: the thread is working in T3 right now, so the app holds replies (Sol r1 #3)
+    v_sync := jsonb_build_object('messages', v_msgs, 'source', left(coalesce(r->>'source', ''), 20),
+                                 'running', v_status = 'running');
     begin
       v_active := (r->>'active_at')::timestamptz;
     exception when others then
@@ -109,6 +117,12 @@ begin
      where t3_thread_id = v_thread and origin in ('inbox', 'desk')
      order by created_at limit 1;
     if found then
+      -- only the current operator's rows get copies: after an operator change, a thread's messages never
+      -- land on the previous owner's row (Sol r1 #2)
+      if j.user_id is distinct from v_uid then
+        v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'owner_conflict');
+        continue;
+      end if;
       if j.origin = 'inbox' and not v_hidden
          and (j.t3_sync is distinct from v_sync or j.t3_active_at is distinct from v_active) then
         -- updated_at stays: it is the poller's and the notify sweep's clock
@@ -132,6 +146,10 @@ begin
     end if;
 
     select * into j from public.desk_t3_jobs where t3_thread_id = v_thread and origin = 't3' for update;
+    if found and j.user_id is distinct from v_uid then
+      v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'owner_conflict');
+      continue;
+    end if;
     if not found then
       if v_hidden then
         v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'skipped');
