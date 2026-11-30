@@ -18,7 +18,7 @@ import { currentUserId } from './swr'
 // reach a channel, and it is not an Ops card either — it is decided in Strategy,
 // under the audience block, where the evidence it cites is on the same screen.
 // See `isAudnKind` below for the one place that exclusion is written.
-export type OpsKind = 'escalation' | 'update' | 'newsjack' | 'weekly_report' | 'comment_reply' | 'comment_outbound' | 'booking' | 'precall_email' | 'manual_invite' | 'task' | 'leads_ballot' | 'audn_recommendation' | 'conversation_takeover' | 'sales_call_brief' | 'sales_followup_email'
+export type OpsKind = 'escalation' | 'update' | 'newsjack' | 'weekly_report' | 'comment_reply' | 'comment_outbound' | 'booking' | 'precall_email' | 'manual_invite' | 'task' | 'leads_ballot' | 'audn_recommendation' | 'conversation_takeover' | 'sales_call_brief' | 'sales_followup_email' | 'calls_chart'
 
 // One thing the ARCH drafter read before it answered. `public` is load-bearing:
 // a public source may be quoted back at a commenter, a private one (a call note,
@@ -158,6 +158,11 @@ export type OpsContext = {
   linkedin_url?: string
   icp_score?: number
   viewed_at?: string
+  // calls_chart — the monthly booked-calls image (n8n "Monthly Calls Chart"). The
+  // dispatcher posts body + this public PNG to the card's slack_channel on approval.
+  image_url?: string
+  month?: string
+  internal_note?: string
   [key: string]: unknown
 }
 

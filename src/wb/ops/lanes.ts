@@ -93,6 +93,7 @@ const KIND_WORDS: Record<OpsKind, [string, string]> = {
   conversation_takeover: ['takeover', 'takeovers'],
   sales_call_brief: ['call brief', 'call briefs'],
   sales_followup_email: ['sales follow-up', 'sales follow-ups'],
+  calls_chart: ['calls chart', 'calls charts'],
 }
 
 /** At most this many kinds are spelled out; the rest are counted. */

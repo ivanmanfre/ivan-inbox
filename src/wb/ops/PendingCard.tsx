@@ -28,7 +28,7 @@ import { renderMrkdwn } from './slackPreview'
 // reads these as comments, so they say Comments; `comment_reply` becomes REPLY
 // in the same pass so the two comment kinds cannot be told apart by an S.
 // ELEVATION (2026-09-20): the same thirteen words, in the app's sentence case.
-export const KIND_LABEL: Record<OpsKind, string> = { escalation: 'Esc', update: 'Update', newsjack: 'Newsjack', weekly_report: 'Weekly', comment_reply: 'Reply', comment_outbound: 'Comments', booking: 'Booked', precall_email: 'Pre-call', manual_invite: 'Invite', task: 'Task', leads_ballot: 'Leads', audn_recommendation: 'Audience', conversation_takeover: 'Takeover', sales_call_brief: 'Call brief', sales_followup_email: 'Follow-up' }
+export const KIND_LABEL: Record<OpsKind, string> = { escalation: 'Esc', update: 'Update', newsjack: 'Newsjack', weekly_report: 'Weekly', comment_reply: 'Reply', comment_outbound: 'Comments', booking: 'Booked', precall_email: 'Pre-call', manual_invite: 'Invite', task: 'Task', leads_ballot: 'Leads', audn_recommendation: 'Audience', conversation_takeover: 'Takeover', sales_call_brief: 'Call brief', sales_followup_email: 'Follow-up', calls_chart: 'Calls chart' }
 
 // Slack channel ids are unreadable on a card. escalation/update/booking all print a
 // destination, so name the ones we own. An id we cannot name returns null and the
@@ -99,6 +99,15 @@ function ContextBlock({ draft }: { draft: OpsDraft }) {
     if (parts.length > 0) rows.push(['Week', parts.join(' · ')])
     if (ctx.report_url) rows.push(['Page', <Link href={ctx.report_url}>read the page</Link>])
     return rows.length > 0 ? <KV rows={rows} /> : null
+  }
+  // The monthly calls chart posts body + this image; the image is what Ivan approves.
+  if (draft.kind === 'calls_chart') {
+    return (
+      <>
+        {ctx.image_url && <a href={ctx.image_url} target="_blank" rel="noreferrer"><img className="a-ops-chart" loading="lazy" src={ctx.image_url} alt="Booked-calls chart that posts with this message" /></a>}
+        {ctx.internal_note && <div className="a-ops-warn a-meta">{ctx.internal_note}</div>}
+      </>
+    )
   }
   // A leads ballot is read as a supply decision: how thin the sendable queue got, how
   // much is stacked on his review page, and the page itself.

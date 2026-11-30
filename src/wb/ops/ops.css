@@ -83,6 +83,7 @@
   min-height:calc(var(--ds-lh-body) * 7em + var(--ds-s4));
 }
 .a-ops-warn{ color:var(--ds-sev-attention-ui) }
+.a-ops-chart{ display:block; width:100%; height:auto; border-radius:8px }
 .a-ops-tags{ display:flex; flex-wrap:wrap; gap:var(--ds-s2) }
 .a-ops-err{ color:var(--ds-sev-urgent-ui) }
 .a-ops-refused{ color:var(--ds-sev-attention-ui) }
