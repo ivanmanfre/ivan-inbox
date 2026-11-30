@@ -1,0 +1,174 @@
+/* Lanes, grouped by client (seatGroups, Ivan 2026-12-01). Four group tabs (Ivan · SwishDM · ARCH · RISE);
+   inside a group with more than one seat, a chip row All | Iván | Anna | Leah. All = one card per seat,
+   each with that seat's own numbers: state, invites today n/cap and the week, DMs n/cap, InMail, ramp,
+   pause, replies waiting, next opening. Caps, invites and DMs are never added across seats (Zeke's 15
+   and Jonathan's 40 are separate budgets). A chip opens that seat's own page.
+   Read-only: nothing on this page writes. */
+import { useEffect, useState } from 'react'
+import { Segmented } from '../../../ds/Segmented'
+import { monitorLiveness } from '../../../lib/campaignControl'
+import { supabase } from '../../../lib/supabase'
+import type { DmSeatCount } from '../../counts/dmDrafts'
+import type { Slice } from '../../counts/useFrameCounts'
+import { groupDef, type GroupDef, type SeatDef, type SeatKey, type SeatPick } from '../../seatGroups'
+import type { AnnaRead } from '../anna'
+import { clientOf, controlOf, dm, hm, seatWord, todayOf } from '../model'
+import { CHANNEL_PAUSE_KEYS } from '../reads'
+import { ControlCell, TodayCell, type CellCtx } from '../seatCells'
+import type { LanesData } from '../useLanesData'
+
+const q = (v: number | null | undefined) => (v == null ? '?' : String(v))
+
+/** A ramp config (integration_config JSON: start, weeks[], after). Null when absent or unreadable. */
+export type Ramp = { start: string; weeks: number[]; after: number | null }
+export function parseRamp(raw: unknown): Ramp | null {
+  try {
+    const o = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { start?: unknown; weeks?: unknown; after?: unknown } | null
+    if (!o || typeof o.start !== 'string' || !Array.isArray(o.weeks) || !o.weeks.every(n => Number.isInteger(n) && (n as number) > 0)) return null
+    return { start: o.start, weeks: o.weeks as number[], after: Number.isInteger(o.after) ? (o.after as number) : null }
+  } catch { return null }
+}
+
+/** "15 → 25 → 40 a day · starts 1 Dec" or "… · week 2: 25 a day". Today is the UTC calendar day here only for the step count. */
+export function rampLine(r: Ramp, now: number): string {
+  const steps = [...r.weeks, ...(r.after != null ? [r.after] : [])].join(' → ')
+  const start = Date.parse(`${r.start}T00:00:00Z`)
+  if (!Number.isFinite(start)) return `Ramp ${steps} a day`
+  if (now < start) return `Ramp ${steps} a day · starts ${dm(start, 'UTC')}`
+  const week = Math.floor((now - start) / (7 * 864e5))
+  const daily = r.weeks[week] ?? r.after
+  return `Ramp ${steps} a day · week ${week + 1}${daily != null ? `: ${daily} a day` : ''}`
+}
+
+/** The ramp configs the monitor names (capacity.ramp.key), read once per key from integration_config. */
+function useRamps(keys: string[]): Record<string, Ramp | null> {
+  const [out, setOut] = useState<Record<string, Ramp | null>>({})
+  const want = keys.filter(Boolean).sort().join(',')
+  useEffect(() => {
+    if (!want) return
+    let live = true
+    void supabase.from('integration_config').select('key, value').in('key', want.split(',')).then(({ data, error }) => {
+      if (!live || error) return
+      setOut(Object.fromEntries(((data ?? []) as Array<{ key: string; value: string }>).map(r => [r.key, parseRamp(r.value)])))
+    })
+    return () => { live = false }
+  }, [want])
+  return out
+}
+
+type RampCap = { key?: string; stage?: string; daily?: number; start?: string }
+const rampOf = (d: LanesData, k: SeatKey): RampCap | null =>
+  ((clientOf(d.cc.value, k)?.invitation?.capacity ?? null) as { ramp?: RampCap } | null)?.ramp ?? null
+
+export type SeatCardModel = {
+  key: SeatKey; name: string; full: string
+  state: { word: string; tone: string; time: string | null }
+  lines: string[]
+  warn: string[]
+  waiting: number | null
+}
+
+/** One seat's numbers, every one from that seat's own source: the monitor's entry for its account
+ *  (cc03 client_id = seat key), its own counters and pause keys; Anna and Leah from their own lane read. */
+export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: AnnaRead | undefined, waiting: Slice<DmSeatCount> | undefined, ramps: Record<string, Ramp | null>): SeatCardModel {
+  const base = { key: s.key, name: s.name, full: s.full, waiting: waiting?.value?.needs ?? null }
+  if (s.key === 'anna' || s.key === 'leah') {
+    const v = studio?.value
+    const word = studio?.error ? 'Unverified' : !v ? 'Reading' : !v.enabled ? 'Paused' : v.pause_reason ? 'On hold' : 'Enabled'
+    return { ...base, state: { word, tone: studio?.error || v?.pause_reason ? 'warn' : !v?.enabled && v ? 'dim' : 'live', time: null },
+      lines: v ? [`Invites ${v.sent_today}/${v.daily_cap} today · ${v.pending} awaiting acceptance`, `${v.accepted} accepted · ${v.replied} replied · ${v.queued} queued`] : [studio?.error ? 'Current counts unavailable' : 'Reading…'],
+      warn: v?.pause_reason ? [v.pause_reason.replaceAll('_', ' ')] : [] }
+  }
+  const p = d.cc.value
+  const c = clientOf(p, s.key)
+  const w = seatWord(c, p ? monitorLiveness(p, now) : 'unknown')
+  const t = todayOf(p, s.key, now)
+  const v = c ? controlOf(c, now) : null
+  const cd = d.counters.value?.find(x => x.seat === s.key && x.action_type === 'dm')
+  const dmCap = cd?.daily_limit ?? c?.dm?.capacity?.daily_cap ?? null
+  const inCap = c?.inmail?.capacity?.daily_cap ?? null
+  const ramp = rampOf(d, s.key)
+  const rampCfg = ramp?.key ? ramps[ramp.key] ?? null : null
+  const lines: string[] = []
+  if (!p) lines.push(d.cc.failed ? 'The send monitor could not be read.' : 'Reading the send monitor…')
+  else if (!c) lines.push('Not on the send monitor yet.')
+  else {
+    // The cap counts the sender's own counter (capUsed), the same pair the Today cell prints.
+    lines.push(`Invites ${q(t?.capUsed ?? t?.inv)}/${q(t?.cap)} today${t?.wCap != null ? ` · ${q(t.wUsed)}/${t.wCap} this week` : ''}`)
+    lines.push(`DMs ${q(t?.dm)}/${q(dmCap)} today · ${c.inmail ? `InMail ${q(t?.inmail)}${inCap != null ? `/${inCap}` : ''}` : 'no InMail on this seat'}`)
+    if (rampCfg) lines.push(rampLine(rampCfg, now))
+    else if (ramp?.stage) lines.push(`Ramp: ${ramp.stage.replaceAll('_', ' ')}`)
+    if (v?.closed && v.opens) lines.push(`Not sending now · opens ${v.opens}`)
+  }
+  const warn: string[] = []
+  const pause = d.pauses.value?.[s.key]
+  if (pause && Date.parse(pause) > now) warn.push(`Invites paused until ${dm(pause)} ${hm(pause)}`)
+  for (const k of CHANNEL_PAUSE_KEYS[s.key] ?? []) {
+    const until = d.pauses.value?.byKey?.[k.key]
+    if (until && Date.parse(until) > now) warn.push(`${k.label} until ${dm(until)} ${hm(until)}`)
+  }
+  return { ...base, state: { word: w.word, tone: w.tone, time: null }, lines, warn }
+}
+
+export function SeatCard({ m, onOpen }: { m: SeatCardModel; onOpen?: () => void }) {
+  return (
+    <section className="dl4-panel dl4-seatcard" data-seat-key={m.key} aria-label={`${m.full}: lane`}>
+      <header>
+        <span className="dl4-avatar" aria-hidden="true">{m.name[0]}</span>
+        <b>{m.full}</b>
+        <span className={`dl4-pill dl4-${m.state.tone}`}>{m.state.word}</span>
+      </header>
+      {m.lines.map((l, i) => <p key={i} data-line={i}>{l}</p>)}
+      <p data-line="waiting">Replies waiting <b>{m.waiting ?? '?'}</b></p>
+      {m.warn.length > 0 && <p className="dl4-warn" data-seat-warning="">{m.warn.join(' · ')}</p>}
+      {onOpen && <button type="button" className="dl-more" data-open-seat={m.key} onClick={onOpen}>Open {m.name} ›</button>}
+    </section>
+  )
+}
+
+/** The four group tabs and, for a group with several seats, its chips. */
+export function GroupStrip({ groups, pick, setPick, models }: {
+  groups: readonly GroupDef[]; pick: SeatPick; setPick: (p: SeatPick) => void; models: Partial<Record<SeatKey, SeatCardModel>>
+}) {
+  const g = groupDef(groups, pick.group)
+  return <div className="dl4-strip dl4-groups" data-bx-block data-groups={groups.map(x => x.key).join(' ')}>
+    <Segmented block markerId="dl4-group" label="Clients" value={pick.group} onChange={id => setPick({ group: id as SeatPick['group'], seat: 'all' })}
+      options={groups.map(x => ({
+        id: x.key, label: <span className="dl4-tab" data-group={x.key}>
+          <span className="dl4-tab-head"><span className="dl4-avatar">{x.label[0]}</span><b>{x.label}</b></span>
+          <span className="dl4-tab-line" title={x.seats.map(s => s.full).join(', ')}>{x.seats.map(s => {
+            const m = models[s.key]
+            return `${s.name} ${m ? m.state.word.toLowerCase() : '…'}`
+          }).join(' · ')}</span>
+        </span>,
+      }))} />
+    {g && g.seats.length > 1 && <div className="dl4-chips" role="tablist" aria-label={`${g.label} seats`} data-group={g.key}>
+      {(['all', ...g.seats.map(s => s.key)] as Array<SeatKey | 'all'>).map(id => {
+        const s = id === 'all' ? null : g.seats.find(x => x.key === id)!
+        return <button key={id} type="button" role="tab" aria-selected={pick.seat === id} data-chip={id} className={`dl4-chip${pick.seat === id ? ' dl4-chip-on' : ''}`}
+          onClick={() => setPick({ group: g.key, seat: id })}>{s ? s.name : 'All'}</button>
+      })}
+    </div>}
+  </div>
+}
+
+/** All: one card per seat of the group. */
+export function SeatCards({ seats, models, open }: { seats: SeatDef[]; models: Partial<Record<SeatKey, SeatCardModel>>; open: (k: SeatKey) => void }) {
+  return <div className="dl4-seatcards">{seats.map(s => models[s.key] ? <SeatCard key={s.key} m={models[s.key]!} onOpen={() => open(s.key)} /> : null)}</div>
+}
+
+/** A seat that shares its client's lanes with the default seat (Zeke): its own card, its own today and
+ *  control cells off the monitor's entry for his account. Supply, campaigns and results are the client's
+ *  shared pool, so they stay on the default seat's page. */
+export function SharedSeatView({ s, m, ctx, defaultName, openDefault }: { s: SeatDef; m: SeatCardModel | undefined; ctx: CellCtx; defaultName: string; openDefault: () => void }) {
+  return <div className="dl4-seat" data-seat={s.tenant} data-seat-key={s.key}>
+    {m && <SeatCard m={m} />}
+    <div className="dl-tc">
+      <div data-band="today" data-seat={s.key}><TodayCell seat={s.key} ctx={ctx} /></div>
+      <div data-band="control" data-seat={s.key}><ControlCell seat={s.key} ctx={ctx} /></div>
+    </div>
+    <p className="dl-notice">{s.name} sends from the same SwishDM queue, sequence and campaigns as {defaultName}. Supply, campaigns and results are on <button type="button" className="dl-more" onClick={openDefault}>{defaultName}’s page ›</button></p>
+  </div>
+}
+
+export { useRamps }

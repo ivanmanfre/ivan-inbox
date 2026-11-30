@@ -2,7 +2,9 @@ import { ClaudeWorking, useClaudePill } from '../claude/Island'
 import { PLACES } from '../places'
 import { dHash } from '../route'
 import { DIcon } from '../ui/icons'
-import { SEATS, SEAT_NAME, type Seat } from '../seats'
+import { SEATS, SEAT_NAME } from '../seats'
+import { colValue, panelCols } from '../seatGroups'
+import { useSeatGroups } from '../useSeatGroups'
 import { useClock } from '../ui/useClock'
 import { warsawDayTime } from '../ui/time'
 import { useFrame } from './frame'
@@ -38,9 +40,13 @@ function Roll({ v }: { v: string }) {
 /** On the place's line, right side: one number per seat under the Ivan · Rise · Arch header, or a short text.
  *  `total` (desktop, as Brief's native sidebar): one number for the place, the per-seat split in the tooltip. */
 export function NavCount({ item, total = false }: { item: NavItem; total?: boolean }) {
+  // Grouped (seatGroups): four columns, Ivan (Iván + Anna + Leah) · SwishDM · ARCH · RISE. A column adds
+  // only its own seats' waiting counts; the tooltip spells the seats out.
+  const sg = useSeatGroups()
   const l = item.line
   if (!l) return null
   if (l.kind === 'text') return <span className="d-nct" title={l.label}>{l.text}</span>
+  const cols = panelCols(sg.on, sg.groups, SEATS, SEAT_NAME)
   if (total) {
     const unk = SEATS.some(s => l.failed[s] && l.numbers[s] == null)
     const wait = SEATS.some(s => l.numbers[s] == null && !l.failed[s])
@@ -49,23 +55,24 @@ export function NavCount({ item, total = false }: { item: NavItem; total?: boole
     const shown = sum > 0 ? `${sum}${unk ? '?' : ''}` : unk ? '?' : wait ? '…' : ''
     if (!shown) return null
     const sec = l.second ? SEATS.reduce<number | null>((a, s) => l.second!.numbers[s] == null ? a : (a ?? 0) + l.second!.numbers[s]!, null) : null
-    const split = SEATS.map(s => `${SEAT_NAME[s]} ${l.failed[s] && l.numbers[s] == null ? 'could not read' : l.numbers[s] ?? 'reading'}`).join(', ') + (sec != null && l.second ? `. ${sec} ${l.second.label}` : '')
+    const split = cols.map(c => { const v = colValue(c, l.numbers, l.failed); return `${c.name} ${v.failed && v.n == null ? 'could not read' : v.n ?? 'reading'}${c.tenants.length > 1 ? ` (${c.title.replace(/^[^(]*\(|\)$/g, '')})` : ''}` }).join(', ') + (sec != null && l.second ? `. ${sec} ${l.second.label}` : '')
     return <span className={`d-nt${sum > 0 ? ' d-hot' : ''}${unk ? ' d-unk' : ''}`} title={split} aria-label={`${l.label}: ${split}`}><Roll v={shown} /></span>
   }
-  const cell = (s: Seat) => {
-    const n = l.numbers[s]
-    return l.failed[s] && n == null ? { t: '?', c: 'd-unk', a: 'could not read' } : n == null ? { t: '…', c: 'd-wait', a: 'reading' } : { t: String(n), c: n > 0 ? 'd-hot' : '', a: String(n) }
+  const cell = (c: (typeof cols)[number]) => {
+    const v = colValue(c, l.numbers, l.failed)
+    return v.failed && v.n == null ? { t: '?', c: 'd-unk', a: 'could not read' } : v.n == null ? { t: '…', c: 'd-wait', a: 'reading' } : { t: String(v.n), c: v.n > 0 ? 'd-hot' : '', a: String(v.n) }
   }
   return (
-    <span className="d-nc" aria-label={`${l.label}: ${SEATS.map(s => `${SEAT_NAME[s]} ${cell(s).a}`).join(', ')}`}>
-      {SEATS.map(s => { const c = cell(s); return <i key={s} className={c.c} title={c.c === 'd-unk' ? 'Could not read this count' : undefined}>{c.t}</i> })}
+    <span className={`d-nc${sg.on ? ' d-grouped' : ''}`} aria-label={`${l.label}: ${cols.map(c => `${c.title} ${cell(c).a}`).join(', ')}`}>
+      {cols.map(c => { const x = cell(c); return <i key={c.key} className={x.c} title={x.c === 'd-unk' ? 'Could not read this count' : c.title}>{x.t}</i> })}
     </span>
   )
 }
 
 /** The seat names, once, over the count columns (Ivan asked what "I R A" meant: now the names). */
 export function SeatHead() {
-  return <div className="d-seathead" aria-hidden="true">{SEATS.map(s => <i key={s}>{SEAT_NAME[s]}</i>)}</div>
+  const sg = useSeatGroups()
+  return <div className={`d-seathead${sg.on ? ' d-grouped' : ''}`} aria-hidden="true" data-seat-groups={sg.on ? sg.state : 'off'}>{panelCols(sg.on, sg.groups, SEATS, SEAT_NAME).map(c => <i key={c.key} title={c.title}>{c.label}</i>)}</div>
 }
 
 /** The InboundOnSteroids wordmark (inboundonsteroids.com: INBOUND ON STEROIDS, "ON" heavy in red).

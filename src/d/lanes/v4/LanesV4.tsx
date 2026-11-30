@@ -35,9 +35,17 @@ import { useAnnaLane } from '../anna'
 import { LinkedInConnectionLane } from '../LinkedInConnectionLane'
 import { LanesSheet, type SheetKind } from '../Sheets'
 import { failedCount, useLanesData } from '../useLanesData'
+import { GroupStrip, SeatCards, SharedSeatView, seatCardModel, useRamps, type SeatCardModel } from './SeatGroups'
+import { groupDef, groupOf, pickSeats, pickToStored, resolvePick, type SeatKey, type SeatPick } from '../../seatGroups'
+import { useSeatGroups } from '../../useSeatGroups'
+import { useFrameCounts } from '../../counts/useFrameCounts'
 import '../lanes.css'
 import '../lanes3.css'
 import './lanes4.css'
+
+const LANES_PICK = 'd-lanes-pick-v2'
+function readLanesPick(): string | null { try { return localStorage.getItem(LANES_PICK) } catch { return null } }
+function writeLanesPick(p: SeatPick) { try { localStorage.setItem(LANES_PICK, pickToStored(p)) } catch { /* private mode */ } }
 
 const SHEETS: SheetKind[] = ['decisions', 'log', 'ledger', 'delivery', 'problems']
 const isSeat = (v: string | null): v is Seat => (SEATS as readonly string[]).includes(v ?? '')
@@ -62,7 +70,17 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const seats: Seat[] = outreachSeats(reg.lanes)
   const cols = seats.length ? seats : [...SEATS]
   const [kept, setKept] = useState<Seat>(storedSeat)
-  const seat: Seat = setupSeat ?? (isSeat(q.get('seat')) ? (q.get('seat') as Seat) : cols.includes(kept) ? kept : cols[0])
+  // Grouped (seatGroups, on by default): a group tab and All or one seat. ?seat=anna (old links) opens Anna's chip.
+  const sg = useSeatGroups()
+  const counts = useFrameCounts()
+  const grouped = sg.on && !setupKey
+  const [keptPick, setKeptPick] = useState<string | null>(readLanesPick)
+  const gpick: SeatPick = resolvePick(sg.groups, setupSeat ?? q.get('seat'), q.get('group'), keptPick ?? `g:${groupOf(kept)}`, 'ivan')
+  const shown = pickSeats(sg.groups, gpick)
+  const one = gpick.seat === 'all' ? null : shown[0] ?? null
+  const seat: Seat = grouped ? (one && one.key !== 'swishdm_zeke' ? one.tenant : one?.tenant ?? 'ivan') : setupSeat ?? (isSeat(q.get('seat')) ? (q.get('seat') as Seat) : cols.includes(kept) ? kept : cols[0])
+  const groupAll = grouped && !one
+  const sharedSeat = grouped && one && !one.isDefault ? one : null
   const studio = seat === 'leah' ? leah : anna
   const range = (RANGES as string[]).includes(q.get('range') ?? '') ? (q.get('range') as Range) : '7d'
   const sheet = q.get('sheet')
@@ -72,6 +90,9 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
     navigate(dHash('lanes', null, next))
   }
   const pick = (s: Seat) => { storeSeat(s); setKept(s); go({ seat: s, setup: null, sheet: null, for: null, c: null }) }
+  const setGPick = (p: SeatPick) => { writeLanesPick(p); setKeptPick(pickToStored(p)); go({ seat: null, group: null, setup: null, sheet: null, for: null, c: null }) }
+  const ramps = useRamps(sg.groups.flatMap(g => g.seats).map(x => ((data.cc.value?.clients.find(c => c.client_id === x.key)?.invitation?.capacity ?? null) as { ramp?: { key?: string } } | null)?.ramp?.key ?? ''))
+  const models: Partial<Record<SeatKey, SeatCardModel>> = Object.fromEntries(sg.groups.flatMap(g => g.seats).map(x => [x.key, seatCardModel(x, data, now, x.key === 'leah' ? leah.read : x.key === 'anna' ? anna.read : undefined, counts.dmsKey[x.key], ramps)]))
   const ctx: BandCtx = {
     d: data, now, range, selected: sheet === 'campaign' ? q.get('c') : null,
     openCampaign: id => go({ sheet: 'campaign', c: id }),
@@ -96,7 +117,7 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
     </button>
   )
   return (
-    <div data-motion={motion} className={`dl-root dl4 dl4-${layout}`} data-layout-v4="lanes">
+    <div data-motion={motion} className={`dl-root dl4 dl4-${layout}`} data-layout-v4="lanes" data-seat-groups={grouped ? sg.state : 'off'}>
       <AnswerRow title="Lanes" sub={setupKey || isStudioSeat(seat) ? null : staleMin != null ? `Monitor silent ${staleMin} min: numbers unverified.` : p ? ans.alert : null} tools={tools} />
       <div className="dl4-scroll" data-d-scroll>
         {!online && <Offline since={at ? hm(at) : null} />}
@@ -106,8 +127,13 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
         {!setupKey && !isStudioSeat(seat) && summaryAt != null && <p className="dl-notice">Results and supply saved at {hm(summaryAt)}. Refresh reads them again.</p>}
         {!setupKey && !isStudioSeat(seat) && p?.coverage.degraded && <p className="dl-notice">Coverage degraded{p.coverage.degraded_reasons.length ? `: ${p.coverage.degraded_reasons.join(' · ')}` : '.'}</p>}
         
-        <Strip setupKey={setupKey} pickSetup={key => go({ setup: key, sheet: null, for: null, c: null })} anna={anna.read} leah={leah.read} seats={cols} seat={seat} pick={pick} d={data} now={now} phone={layout === 'phone'} />
-        {setupKey ? <LinkedInConnectionLane setup={setup} read={anna.read} refresh={anna.refresh} /> : isStudioSeat(seat) ? <AnnaLane key={seat} seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} /> : <SeatView4 key={seat} seat={seat} ctx={ctx} range={range} setRange={setRange} retry={refresh} onCustom={() => go({ sheet: 'range', c: null })} />}
+        {grouped
+          ? <GroupStrip groups={sg.groups} pick={gpick} setPick={setGPick} models={models} />
+          : <Strip setupKey={setupKey} pickSetup={key => go({ setup: key, sheet: null, for: null, c: null })} anna={anna.read} leah={leah.read} seats={cols} seat={seat} pick={pick} d={data} now={now} phone={layout === 'phone'} />}
+        {setupKey ? <LinkedInConnectionLane setup={setup} read={anna.read} refresh={anna.refresh} />
+          : groupAll ? <SeatCards seats={shown} models={models} open={k => setGPick({ group: gpick.group, seat: k })} />
+          : sharedSeat ? <SharedSeatView s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => { const d0 = groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault); if (d0) setGPick({ group: gpick.group, seat: d0.key }) }} />
+          : isStudioSeat(seat) ? <AnnaLane key={seat} seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} /> : <SeatView4 key={seat} seat={seat} ctx={ctx} range={range} setRange={setRange} retry={refresh} onCustom={() => go({ sheet: 'range', c: null })} />}
       </div>
       {!setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'range' && <RangeSheet from={q.get('from')} to={q.get('to')} setRange={(from, to) => go({ from, to })} onClose={() => go({ sheet: null, from: null, to: null })} />}
       {!setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'channels' && <ChannelsSheet seat={forSeat ?? seat} setSeat={s => go({ for: s })} now={now} onClose={close} />}

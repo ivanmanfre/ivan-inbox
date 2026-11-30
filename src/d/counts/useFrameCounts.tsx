@@ -10,6 +10,9 @@ import { fetchNextCall, type NextCall } from './nextCall'
 import { supabase } from '../../lib/supabase'
 import { fetchOpsWaiting } from './ops'
 import { ReadTimeout, RETRY_MS, withTimeout } from '../ui/timeout'
+import { SEAT_KEYS, isSplitTenant, seatKeyOf, tenantOf, type SeatKey } from '../seatGroups'
+import { useSeatGroups, type SeatGroupsState } from '../useSeatGroups'
+import type { Thread } from '../../lib/inbox'
 
 // ---------------------------------------------------------------------------
 // THE FRAME'S NUMBERS. One provider, mounted once by the Shell, read by the
@@ -43,6 +46,9 @@ export type CountKey = 'dms' | 'content' | 'ops' | 'nextCall' | 'bell' | 'alerts
 
 export type FrameCounts = {
   dms: Record<Seat, Slice<DmSeatCount>>
+  /** The same DM numbers per LinkedIn seat (seatGroups): equal to `dms` for a one-seat tenant; a split
+   *  tenant (SwishDM: Jonathan + Zeke) is counted off the frame's inbox by owner, unknown until it can be. */
+  dmsKey: Record<SeatKey, Slice<DmSeatCount>>
   content: Record<Seat, Slice<number>>
   ops: Slice<Record<Seat, number>>
   nextCall: Slice<NextCall>
@@ -270,11 +276,31 @@ export function FrameCountsProvider({ children, readers = LIVE, savedSeed }: { c
     if (was && dmsLive == null) refresh('dms')
   }, [dmsLive, refresh])
 
+  const sg = useSeatGroups()
+  const dmsKey = useMemo(() => splitDms(dmsLive ?? dms, dmsLive ? inboxThreads ?? null : null, sg, Date.now()), [dmsLive, dms, inboxThreads, sg])
   const value = useMemo<FrameCounts>(
-    () => ({ dms: dmsLive ?? dms, content, ops, nextCall, bell, alerts, health, magnets, calls, refresh }),
-    [dmsLive, dms, content, ops, nextCall, bell, alerts, health, magnets, calls, refresh],
+    () => ({ dms: dmsLive ?? dms, dmsKey, content, ops, nextCall, bell, alerts, health, magnets, calls, refresh }),
+    [dmsLive, dms, dmsKey, content, ops, nextCall, bell, alerts, health, magnets, calls, refresh],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+/** Per LinkedIn seat. A one-seat tenant is its tenant's slice. A split tenant's seats are counted off the
+ *  live inbox threads by owner; while the owner map or the live list is missing, the default seat keeps the
+ *  tenant's number only when nobody is owned by another seat, and every other case is unknown (never a guess). */
+export function splitDms(base: Record<Seat, Slice<DmSeatCount>>, liveThreads: Thread[] | null, sg: Pick<SeatGroupsState, 'groups' | 'owners' | 'ownersKnown' | 'ownersFailed'>, now: number): Record<SeatKey, Slice<DmSeatCount>> {
+  const out = {} as Record<SeatKey, Slice<DmSeatCount>>
+  for (const k of SEAT_KEYS) {
+    const tenant = tenantOf(k)
+    const b = base[tenant]
+    if (!isSplitTenant(sg.groups, tenant)) { out[k] = b; continue }
+    const isDefault = sg.groups.flatMap(g => g.seats).find(s => s.key === k)?.isDefault ?? k === tenant
+    const anyOwned = [...sg.owners.values()].some(o => tenantOf(o) === tenant)
+    if (sg.ownersKnown && !anyOwned) { out[k] = isDefault ? b : { value: b.value ? { drafts: 0, needs: 0 } : null, failed: b.failed, at: b.at }; continue }
+    if (sg.ownersKnown && liveThreads) { out[k] = { value: countDmSeat(liveThreads, tenant, now, t => seatKeyOf(t, sg.owners) === k), failed: false, at: b.at }; continue }
+    out[k] = { value: null, failed: b.failed || sg.ownersFailed, at: null }
+  }
+  return out
 }
 
 /** The frame's numbers. Must be called under the D Shell (every page is). */

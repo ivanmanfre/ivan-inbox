@@ -150,7 +150,8 @@ describe('T8 · contract selectors with v4 on (desktop + phone)', () => {
     expect(row.getAttribute('aria-current')).toBe('true')
     const nameText = Array.from(row.querySelector('.dm-n')!.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()
     expect(nameText).toBe('Ada Lovelace')
-    expect(Array.from(document.querySelectorAll('.dm-sq[data-pick]'), node => node.getAttribute('data-pick'))).toEqual(['ivan', 'risedtc', 'arch', 'swishdm', 'anna', 'leah'])
+    // Grouped by client (seatGroups, 2026-12-01): four group tabs; Anna and Leah sit inside Ivan, Zeke inside SwishDM.
+    expect(Array.from(document.querySelectorAll('.dm-sq[data-group]'), node => node.getAttribute('data-group'))).toEqual(['ivan', 'swishdm', 'arch', 'risedtc'])
     expect(document.querySelectorAll('.dm-fd[role="tab"]')).toHaveLength(2)
     expect(document.querySelectorAll('section.dm-pane [data-verb="close"]')).toHaveLength(1)
     expect(document.querySelector('[data-d-thread-who]')?.textContent).toBe('Ada Lovelace')
@@ -211,13 +212,13 @@ describe('the React unsaved guard (SPEC-dms §3.4)', () => {
 })
 
 describe('new keys and the one-primary rule', () => {
-  it('1 / 2 / 3 pick a seat under v4 only; e focuses the draft editor', async () => {
+  it('1 / 2 / 3 / 4 pick a group under v4 only; e focuses the draft editor', async () => {
     skin(['dms', 'tokens', 'type', 'motion', 'shell']); seedPage()
     const p = page('desktop', '#exp/d/dms?seat=risedtc&thread=a')
     await waitFor(() => expect(document.querySelector('.dm-edit')).not.toBeNull())
     fireEvent.keyDown(document.body, { key: '3' })
     expect(p.navigate).toHaveBeenCalledTimes(1)
-    expect(localStorage.getItem('d.dms.seat.v1')).toBe('arch')
+    expect(localStorage.getItem('d.dms.pick.v2')).toBe('g:arch')
     fireEvent.keyDown(document.body, { key: 'e' })
     expect(document.activeElement).toBe(document.querySelector('.dm-edit'))
     cleanup(); skin([])

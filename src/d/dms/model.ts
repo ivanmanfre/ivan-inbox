@@ -48,8 +48,11 @@ export function isEmailOnly(t: Thread): boolean {
   return f.length === 1 && f[0] === 'email'
 }
 
-export function seatThreads(threads: Thread[], seat: Seat): Thread[] {
-  return threads.filter(t => seatOf(t.client_id) === seat)
+/** `keep`: one LinkedIn seat of the tenant only (seatGroups: Jonathan or Zeke inside SwishDM). */
+export type Keep = (t: Thread) => boolean
+
+export function seatThreads(threads: Thread[], seat: Seat, keep?: Keep): Thread[] {
+  return threads.filter(t => seatOf(t.client_id) === seat && (!keep || keep(t)))
 }
 
 /** The newest discarded draft on a thread, or null. */
@@ -66,10 +69,10 @@ export function isThrownRecently(t: Thread, now: number = Date.now()): boolean {
 }
 
 /** scanDays: prospect_id -> distinct days the scan was reopened (inbox_interest_cards). */
-export function seatView(threads: Thread[], seat: Seat, now: number = Date.now(), scanDays: ReadonlyMap<string, number> = new Map(), interestRanks: ReadonlyMap<string, number> = new Map(), strangers: readonly Stranger[] = []): SeatView {
-  const mine = seatThreads(threads, seat).filter(isConversation)
+export function seatView(threads: Thread[], seat: Seat, now: number = Date.now(), scanDays: ReadonlyMap<string, number> = new Map(), interestRanks: ReadonlyMap<string, number> = new Map(), strangers: readonly Stranger[] = [], keep?: Keep, keepStranger?: (s: Stranger) => boolean): SeatView {
+  const mine = seatThreads(threads, seat, keep).filter(isConversation)
   const live = mine.filter(t => !t.spam)
-  const v: SeatView = { seat, owner: [], drafted: [], nodraft: [], later: [], older: [], auto: [], rest: [], thrown: [], spam: [], strangers: strangersFor(strangers, seat, now), email: [], emailOwed: [], emailWaiting: [], emailRest: [], all: [] }
+  const v: SeatView = { seat, owner: [], drafted: [], nodraft: [], later: [], older: [], auto: [], rest: [], thrown: [], spam: [], strangers: strangersFor(strangers, seat, now).filter(x => !keepStranger || keepStranger(x)), email: [], emailOwed: [], emailWaiting: [], emailRest: [], all: [] }
   for (const t of live) {
     const bucket = threadBucket(t, now)
     // 2026-11-06 (Ivan: "emails and conversations should share same conversation"): one list per lead,
@@ -137,10 +140,10 @@ export function owedSince(t: Thread): string | null {
 export type DayOut = { day: string; msg: number; inv: number }
 
 /** Seven Warsaw days ending today, oldest first. */
-export function outByDay(threads: Thread[], seat: Seat, now: number = Date.now()): DayOut[] {
+export function outByDay(threads: Thread[], seat: Seat, now: number = Date.now(), keep?: Keep): DayOut[] {
   const days = Array.from({ length: 7 }, (_, i) => warsawDay(now - (6 - i) * DAY))
   const out = new Map(days.map(d => [d, { day: d, msg: 0, inv: 0 }]))
-  for (const t of seatThreads(threads, seat)) {
+  for (const t of seatThreads(threads, seat, keep)) {
     for (const m of t.messages) {
       if (m.direction !== 'outbound' || !m.sent_at) continue
       const row = out.get(warsawDay(m.sent_at))
@@ -153,9 +156,9 @@ export function outByDay(threads: Thread[], seat: Seat, now: number = Date.now()
 }
 
 /** Distinct people who wrote in 7 days: not Likely spam, not an Inbound Request stranger. */
-export function replied7d(threads: Thread[], seat: Seat, now: number = Date.now()): number {
+export function replied7d(threads: Thread[], seat: Seat, now: number = Date.now(), keep?: Keep): number {
   let n = 0
-  for (const t of seatThreads(threads, seat)) {
+  for (const t of seatThreads(threads, seat, keep)) {
     if (t.spam) continue
     if (/inbound/i.test(t.last.campaign_name ?? '')) continue
     if (t.messages.some(m => m.direction === 'inbound' && now - Date.parse(eventTime(m)) <= 7 * DAY)) n += 1

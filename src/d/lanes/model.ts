@@ -14,6 +14,7 @@ import {
   type CcClient, type CcCompareRow, type CcIncident, type CcPayload, type CcRangeRow, type CcLiveness,
 } from '../../lib/campaignControl'
 import type { Seat } from '../seats'
+import type { SeatKey } from '../seatGroups'
 import { SEAT_NAME } from '../seats'
 
 export type Range = '7d' | '30d' | '90d'
@@ -63,10 +64,10 @@ export function seatWord(c: CcClient | undefined, liveness: CcLiveness): { word:
   return { word: w, tone: c.status === 'healthy' ? 'live' : c.status === 'outside_window' ? 'dim' : 'warn' }
 }
 
-export const clientOf = (p: CcPayload | null, seat: Seat) => p?.clients.find(c => c.client_id === seat)
-const allRow = (p: CcPayload, seat: Seat, ch: string, iv: string): CcRangeRow | null =>
+export const clientOf = (p: CcPayload | null, seat: SeatKey) => p?.clients.find(c => c.client_id === seat)
+const allRow = (p: CcPayload, seat: SeatKey, ch: string, iv: string): CcRangeRow | null =>
   p.ranges.rows.find(r => r.client_id === seat && r.channel === ch && r.interval === iv && r.source_lane === '__all__') ?? null
-const daySent = (p: CcPayload, seat: Seat, ch: string, day: string) =>
+const daySent = (p: CcPayload, seat: SeatKey, ch: string, day: string) =>
   p.ranges.daily.find(d => d.client_id === seat && d.channel === ch && d.day === day)
 
 export type TodayView = {
@@ -74,7 +75,7 @@ export type TodayView = {
   attempted: number | null; failed: number | null
   capUsed: number | null; cap: number | null; wUsed: number | null; wCap: number | null; resets: string | null
 }
-export function todayOf(p: CcPayload | null, seat: Seat, now: number): TodayView | null {
+export function todayOf(p: CcPayload | null, seat: SeatKey, now: number): TodayView | null {
   const c = clientOf(p, seat)
   if (!p || !c) return null
   const tz = p.ranges.tz || WARSAW

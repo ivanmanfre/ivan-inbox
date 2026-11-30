@@ -27,6 +27,20 @@ import { useEdgeSwipeBack } from './useEdgeSwipeBack'
 import { SearchV4 } from './v4/SearchV4'
 import { ListHead, SeatSeg } from './v4/Chrome'
 import { DesktopDmsV4, ListScroll, PhoneDmsV4 } from './v4/Layout'
+import { GroupSeg, SeatChips } from './v4/Groups'
+import { groupDef, seatKeyOf, type GroupDef, type Owners, type SeatDef, type SeatKey, type SeatPick } from '../seatGroups'
+import { Quiet } from './Row'
+
+/** Grouped DMs (seatGroups): present when the grouping is on, null for the old one-tab-per-tenant layout. */
+export type GroupedModel = {
+  groups: GroupDef[]; pick: SeatPick; setPick: (p: SeatPick) => void
+  /** The seats the pick shows, in order (All = every seat of the group). */
+  blocks: SeatDef[]
+  keyViews: Record<SeatKey, SeatView>; keyStats: Record<SeatKey, { days: DayOut[]; replied: number }>
+  owners: Owners; ownersKnown: boolean; ownersFailed: boolean; state: 'loading' | 'registry' | 'fallback'
+  /** Search hits for the shown seats. */
+  matches: Thread[]
+}
 
 export type PageModel = {
   layout: Layout; mode: Mode; folder: string | null
@@ -45,6 +59,7 @@ export type PageModel = {
   v4: boolean
   /** Brief 4: the open thread registers its unsaved check here (SPEC-dms §3.4). */
   registerGuard: (f: (() => boolean) | null) => void
+  grouped: GroupedModel | null
 }
 
 function rowCtx(m: PageModel): RowCtx {
@@ -58,6 +73,40 @@ function Body({ m, seat }: { m: PageModel; seat: Seat }) {
   return <ColumnBody seat={seat} view={m.views[seat]} mode={m.mode} matches={m.matches[seat]} c={rowCtx(m)} byId={m.byId}
     cameBack={d.cameBack} dropCameBack={d.dropCameBack} ownerEngagers={d.ownerEngagers} dropOwnerEngager={d.dropOwnerEngager} warm={d.warm} agent={d.agent} warmVerbs={m.warmVerbs} openWarm={m.openWarm} dated={d.dated.rows} upcoming={d.upcoming} scanDays={d.scanDays} stale={m.staleBy[seat]} toEmail={() => m.setFolder('email')}
     retry={{ warm: d.reloadWarm, came: d.reloadCame, owners: d.reloadOwners, upcoming: () => d.reloadDated(), agent: d.reloadAgent }} />
+}
+
+/** One block per shown seat, each exactly the seat's own column (same sections, same rows, same verbs);
+ *  in All, a header names the seat above its block. Writes route by each row's own thread, never the tab. */
+function GroupedBody({ m, g }: { m: PageModel; g: GroupedModel }) {
+  const d = m.data
+  if (!d.threads.length && d.loading) return <Skeleton lines={6} label="Reading the conversations" />
+  if (!d.threads.length && d.error) return <Failed what="the conversations" detail={d.error} onRetry={d.refreshAll} />
+  const many = g.blocks.length > 1
+  return <>{g.blocks.map(b => {
+    const split = g.blocks.length > 0 && g.groups.flatMap(x => x.seats).filter(x => x.tenant === b.tenant).length > 1
+    const keepPid = split ? (pid: string) => seatKeyOf({ client_id: b.tenant, prospect_id: pid }, g.owners) === b.key : undefined
+    const v = g.keyViews[b.key]
+    const n = m.counts.dmsKey[b.key]?.value?.needs ?? null
+    const unread = split && !g.ownersKnown
+    return <div key={b.key} className="dx-seatblock" data-seat-key={b.key} data-seat={b.tenant}>
+      {many && <div className="dx-seatblock-h" role="heading" aria-level={3}><b>{b.full}</b><span>{n == null ? 'needs you unknown' : n ? `${n} need${n === 1 ? 's' : ''} you` : 'nothing waiting'}</span></div>}
+      {unread && (b.isDefault
+        ? <Quiet>{g.ownersFailed ? 'Could not read which conversations are Zeke’s: every SwishDM conversation is listed here for now.' : 'Reading which conversations are whose…'}</Quiet>
+        : <Quiet>{g.ownersFailed ? 'Could not read which conversations are this seat’s. They are listed under the default seat for now.' : 'Reading which conversations are this seat’s…'}</Quiet>)}
+      <ColumnBody seat={b.tenant} seatKey={b.key} who={b.isDefault ? undefined : b.name} keepPid={keepPid} showOwners={b.isDefault}
+        view={v} mode={m.mode} matches={g.matches.filter(t => seatKeyOf(t, g.owners) === b.key)} c={rowCtx(m)} byId={m.byId}
+        cameBack={d.cameBack} dropCameBack={d.dropCameBack} ownerEngagers={d.ownerEngagers} dropOwnerEngager={d.dropOwnerEngager} warm={d.warm} agent={d.agent} warmVerbs={m.warmVerbs} openWarm={m.openWarm} dated={d.dated.rows} upcoming={d.upcoming} scanDays={d.scanDays}
+        stale={m.staleBy[b.tenant].filter(t => !keepPid || keepPid(t.prospect_id))} toEmail={() => m.setFolder('email')}
+        retry={{ warm: d.reloadWarm, came: d.reloadCame, owners: d.reloadOwners, upcoming: () => d.reloadDated(), agent: d.reloadAgent }} />
+    </div>
+  })}</>
+}
+
+/** The footer stat for a pick: one seat's line, or each seat's own line in All (never added). */
+function GroupedFoot({ g }: { g: GroupedModel }) {
+  return <div className="dx-foot" data-foot-seats={g.blocks.map(b => b.key).join(' ')}>
+    {g.blocks.map((b, i) => { const st = g.keyStats[b.key]; const t = st.days.at(-1); return <span key={b.key}>{i > 0 ? ' · ' : ''}{b.name}: replied 7d <b>{st.replied}</b>, today <b>{t?.msg ?? 0}</b> msgs <b>{t?.inv ?? 0}</b> inv</span> })}
+  </div>
 }
 
 function Pane({ m, phone }: { m: PageModel; phone: boolean }) {
@@ -92,6 +141,29 @@ export function DesktopDms({ m }: { m: PageModel }) {
   const [listOpen, setListOpen] = useState(false)
   useEffect(() => setListOpen(false), [m.threadId])
   const s = m.seat
+  const g = m.grouped
+  if (m.v4 && g) {
+    const bulk = m.checked.size > 0
+    const gd = groupDef(g.groups, g.pick.group)
+    return <DesktopDmsV4 seat={s} listOpen={listOpen} closeList={() => setListOpen(false)} replied={null} today={undefined}
+      foot={<GroupedFoot g={g} />} groupsState={g.state}
+      headline={<Headline mode={m.mode} views={m.views} counts={m.counts} noSub groups={g.groups} tools={<>
+        <button type="button" className="d-btn dx-list-trigger" aria-label="Conversations" title="Conversations" aria-haspopup="dialog" aria-expanded={listOpen} onClick={() => setListOpen(v => !v)}>Conversations ▾</button>
+        <GroupSeg groups={g.groups} pick={g.pick} setPick={g.setPick} needs={dmNumbers(m.counts, 'needs')} />
+        <span className="dx-grow" />
+        {noDraftLine(m.views) && <span className="dx-nodraft">{noDraftLine(m.views)}</span>}
+        <SearchV4 ref={m.searchRef} q={m.q} setQ={m.setQ} reach={m.data.threads.length || null} />
+      </>} />}
+      head={<>
+        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={m.counts.dmsKey} ownersKnown={g.ownersKnown} ownersFailed={g.ownersFailed} />
+        {bulk
+          ? <BulkBar checked={m.checked} byId={m.byId} clear={() => m.setChecked(new Set())} onDiscard={ts => { void m.verbs.bulkDiscard(ts, 'The selected drafts.').then(() => m.setChecked(new Set())) }} />
+          : <ListHead pick={m.folder ?? ''} folders={<Folders v4 folder={m.folder} setFolder={m.setFolder} views={m.views} />} filter={<TokenBar tokens={m.tokens} setTokens={m.setTokens} />} />}
+      </>}
+      health={<div className="dx-health"><Health data={m.data} /></div>}
+      list={<ListScroll key={`${g.pick.group}:${g.pick.seat}:${m.folder ?? ''}:${m.mode}`}><GroupedBody m={m} g={g} /></ListScroll>}
+      pane={<Pane m={m} phone={false} />} />
+  }
   if (m.v4) {
     const bulk = m.checked.size > 0
     const sq = squareStats(m)
@@ -134,6 +206,21 @@ export function PhoneDms({ m }: { m: PageModel }) {
   const s = m.seat
   const st = m.stats[s]
   const today = st.days.at(-1)
+  const g = m.grouped
+  if (m.v4 && g) {
+    const gd = groupDef(g.groups, g.pick.group)
+    return <PhoneDmsV4 seat={s} groupsState={g.state}
+      headline={<Headline phone mode={m.mode} views={m.views} counts={m.counts} groups={g.groups} />}
+      seats={<>
+        <GroupSeg phone groups={g.groups} pick={g.pick} setPick={g.setPick} needs={dmNumbers(m.counts, 'needs')} />
+        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={m.counts.dmsKey} ownersKnown={g.ownersKnown} ownersFailed={g.ownersFailed} />
+      </>}
+      stat={<div className="dm-pstat"><span className="dm-pstat-t"><GroupedFoot g={g} /></span><Health data={m.data} /></div>}
+      search={<div className="dm-psearch"><SearchField ref={m.searchRef} q={m.q} setQ={m.setQ} reach={m.data.threads.length || null} phone /><TokenBar tokens={m.tokens} setTokens={m.setTokens} /></div>}
+      folders={<Folders v4 folder={m.folder} setFolder={m.setFolder} views={m.views} phone />}
+      bulk={<BulkBar checked={m.checked} byId={m.byId} clear={() => m.setChecked(new Set())} onDiscard={ts => { void m.verbs.bulkDiscard(ts, 'The selected drafts.').then(() => m.setChecked(new Set())) }} />}
+      list={<PullList onRefresh={m.refreshAll}><GroupedBody m={m} g={g} /></PullList>} />
+  }
   if (m.v4) {
     const sq = squareStats(m)
     return <PhoneDmsV4 seat={s}

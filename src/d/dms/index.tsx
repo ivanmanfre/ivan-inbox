@@ -11,6 +11,9 @@ import { dHash } from '../route'
 import { SEATS, seatOf, type Seat } from '../seats'
 import { useFrame } from '../shell/frame'
 import { pickSeat, readSeat, writeSeat } from './SeatSquares'
+import { SEAT_KEYS, groupDef, groupOf, groupSum, isSplitTenant, pickSeats, pickToStored, resolvePick, seatKeyOf, tenantOf, type GroupKey, type SeatKey, type SeatPick } from '../seatGroups'
+import { useSeatGroups } from '../useSeatGroups'
+import { nextNeedsYouIn } from './next'
 import { useReportFailed } from '../shell/health'
 import { handOffToClaude } from '../ui/claudeHandoff'
 import { DmAsks } from './asks'
@@ -40,6 +43,10 @@ import './dms-bubbles.css'
 import './dms-seats.css'
 import './v4/dms-v4.css'
 import './phone-ox.css'
+
+const PICK_KEY = 'd.dms.pick.v2'
+function readPick(): string | null { try { return localStorage.getItem(PICK_KEY) } catch { return null } }
+function writePick(p: SeatPick) { try { localStorage.setItem(PICK_KEY, pickToStored(p)) } catch { /* private mode: this session only */ } }
 
 export default function DmsPage(props: PlaceProps) {
   return <DmAsks><Dms {...props} /></DmAsks>
@@ -85,11 +92,34 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   const threadId = route.query.get('thread')
   // One seat at a time: the link's ?seat=, else the remembered pick, else the seat with most Needs you.
   const [stored, setStored] = useState<Seat | null>(readSeat)
-  const seat = pickSeat(route.query.get('seat'), stored, dmNumbers(counts, 'needs'))
+  // Grouped (seatGroups, on by default): a group tab (Ivan · SwishDM · ARCH · RISE) and, inside it, All or
+  // one LinkedIn seat. Old ?seat= links and the remembered old tab open their seat's chip.
+  const sg = useSeatGroups()
+  const grouped = sg.on && v4
+  const [storedPick, setStoredPick] = useState<string | null>(readPick)
+  const needsN = dmNumbers(counts, 'needs')
+  const busiest = sg.groups.reduce<{ g: GroupKey; n: number }>((best, g) => { const n = groupSum(g, needsN) ?? -1; return n > best.n ? { g: g.key, n } : best }, { g: sg.groups[0]?.key ?? 'ivan', n: -1 }).g
+  const pick: SeatPick = resolvePick(sg.groups, route.query.get('seat'), route.query.get('group'), storedPick ?? (stored ? `g:${groupOf(stored)}` : null), busiest)
+  const blocks = grouped ? pickSeats(sg.groups, pick) : []
+  const seat = grouped ? (blocks[0]?.tenant ?? 'ivan') : pickSeat(route.query.get('seat'), stored, needsN)
 
   const threads = data.threads
   const byId = useMemo(() => new Map(threads.map(t => [t.prospect_id, t])), [threads])
   const views = useMemo(() => Object.fromEntries(SEATS.map(s => [s, seatView(threads, s, now, data.scanDays, data.interestRanks, data.strangers.rows)])) as Record<Seat, ReturnType<typeof seatView>>, [threads, now, data.scanDays, data.interestRanks, data.strangers.rows])
+  // One view per LinkedIn seat. A one-seat tenant reuses its tenant view; a split tenant (SwishDM) is cut
+  // by owner (operator_seat_owned_prospects), the strangers by the seat their detector wrote.
+  const owners = sg.owners
+  const keepOf = useCallback((k: SeatKey) => (t: { client_id: string | null; prospect_id: string }) => seatKeyOf(t, owners) === k, [owners])
+  const keyViews = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
+    const tenant = tenantOf(k)
+    if (!grouped || !isSplitTenant(sg.groups, tenant)) return [k, k === tenant ? views[tenant] : seatView([], tenant, now)]
+    const def = sg.groups.flatMap(g => g.seats).find(x => x.key === k)
+    return [k, seatView(threads, tenant, now, data.scanDays, data.interestRanks, data.strangers.rows, keepOf(k), x => (def?.isDefault ? x.seat == null || x.seat === '' || x.seat === tenant : x.seat === k))]
+  })) as Record<SeatKey, ReturnType<typeof seatView>>, [grouped, sg.groups, views, threads, now, data.scanDays, data.interestRanks, data.strangers.rows, keepOf])
+  const keyStats = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
+    const tenant = tenantOf(k), split = grouped && isSplitTenant(sg.groups, tenant)
+    return [k, { days: outByDay(threads, tenant, now, split ? keepOf(k) : undefined), replied: replied7d(threads, tenant, now, split ? keepOf(k) : undefined) }]
+  })) as Record<SeatKey, { days: ReturnType<typeof outByDay>; replied: number }>, [grouped, sg.groups, threads, now, keepOf])
   const stats = useMemo(() => Object.fromEntries(SEATS.map(s => [s, { days: outByDay(threads, s, now), replied: replied7d(threads, s, now) }])) as PageModel['stats'], [threads, now])
   const matches = useMemo(() => {
     if (mode !== 'search') return { ivan: [], risedtc: [], arch: [] , swishdm: [], anna: [], leah: [] } as Record<Seat, Thread[]>
@@ -102,11 +132,14 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   // Desktop with no ?thread: the first conversation that needs you is shown (as the mock does), but it
   // was not opened by Ivan, so its read stamp is not written (`auto`).
   const sv = views[seat]
+  const shownViews = grouped ? blocks.map(b => keyViews[b.key]) : [sv]
+  const firstOf = (f: (v: typeof sv) => Thread | undefined) => shownViews.map(f).find(Boolean) ?? null
+  const shownMatches = grouped ? blocks.flatMap(b => matches[b.tenant].filter(t => seatKeyOf(t, owners) === b.key)) : matches[seat]
   const autoOpen = threadId || layout !== 'desktop' ? null
-    : mode === 'conversations' ? sv.owner[0] ?? sv.drafted[0] ?? sv.nodraft[0] ?? null
-      : mode === 'spam' ? sv.spam[0] ?? null
-        : mode === 'email' ? sv.emailWaiting[0] ?? null
-          : mode === 'search' ? matches[seat][0] ?? null : null
+    : mode === 'conversations' ? firstOf(v => v.owner[0] ?? v.drafted[0] ?? v.nodraft[0])
+      : mode === 'spam' ? firstOf(v => v.spam[0])
+        : mode === 'email' ? firstOf(v => v.emailWaiting[0])
+          : mode === 'search' ? shownMatches[0] ?? null : null
   const open = threadId ? byId.get(threadId) ?? null : autoOpen
   prepareQuick.current = () => {
     if (guard.current?.()) return false
@@ -124,11 +157,31 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   // (a typed reply stays where it is). Opening never sends.
   // The open thread's place in its seat's Needs you list, kept from the last render it was in it.
   const openSeat = open ? seatOf(open.client_id) : null
-  const openOrder = openSeat ? needsRows(views[openSeat]).map(r => r.prospect_id) : null
+  const openKey = open && grouped ? seatKeyOf(open, owners) : null
+  const openOrder = openKey ? needsRows(keyViews[openKey]).map(r => r.prospect_id) : openSeat ? needsRows(views[openSeat]).map(r => r.prospect_id) : null
   if (open && openOrder?.includes(open.prospect_id)) needsOrder.current = { pid: open.prospect_id, ids: openOrder }
   advance.current = (t: Thread) => {
     if (open?.prospect_id !== t.prospect_id || guard.current?.()) return null
-    const n = nextNeedsYou(views, t, needsOrder.current?.pid === t.prospect_id ? needsOrder.current.ids : undefined)
+    const before = needsOrder.current?.pid === t.prospect_id ? needsOrder.current.ids : undefined
+    if (grouped) {
+      // Same seat, then the rest of its group, then the other groups in tab order. Opening never sends.
+      const k = seatKeyOf(t, owners)
+      if (!k) return null
+      const order = sg.groups.flatMap(g => g.seats.map(x => x.key))
+      const n = nextNeedsYouIn(order, x => keyViews[x], k, t, before)
+      if (!n) return null
+      const nk = seatKeyOf(n, owners)
+      const next = new URLSearchParams(route.query)
+      next.set('thread', n.prospect_id)
+      next.delete('warm')
+      if (nk && !blocks.some(b => b.key === nk)) {
+        const np: SeatPick = { group: sg.groups.find(g => g.seats.some(x => x.key === nk))?.key ?? pick.group, seat: 'all' }
+        writePick(np); setStoredPick(pickToStored(np)); next.delete('seat'); next.delete('group')
+      }
+      navigate(dHash('dms', null, next))
+      return n.prospect_name
+    }
+    const n = nextNeedsYou(views, t, before)
     if (!n) return null
     const s = seatOf(n.client_id)
     const next = new URLSearchParams(route.query)
@@ -147,7 +200,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     // v4: leaving the open conversation (another thread, a close, a seat or a folder) asks first while
     // it holds an unsaved reply or draft edit. Same words as Brief's bridge guard. A warm card or a
     // query that keeps the thread never asks.
-    const leaves = ('thread' in extra && (extra.thread ?? null) !== openId) || 'seat' in extra || 'folder' in extra
+    const leaves = ('thread' in extra && (extra.thread ?? null) !== openId) || 'seat' in extra || 'group' in extra || 'folder' in extra
     if (v4 && leaves && guard.current?.() && !window.confirm('Discard the unsaved reply or draft changes and continue?')) return
     const next = new URLSearchParams(route.query)
     for (const [k, v] of Object.entries(extra)) { if (v == null) next.delete(k); else next.set(k, v) }
@@ -188,7 +241,16 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   const selectMany = useCallback((ids: string[]) => setChecked(s => new Set([...s, ...ids])), [])
   const openKeys = useCallback(() => setKeysOpen(true), [])
   const pickSeatKey = useCallback((s: Seat) => { writeSeat(s); setStored(s); go({ seat: null, thread: null }) }, [go])
-  useDmKeys({ searchRef, open, openThread, closeThread, toggleCheck, selectMany, openKeys, setSeat: v4 ? pickSeatKey : undefined })
+  const setPick = useCallback((p: SeatPick) => { writePick(p); setStoredPick(pickToStored(p)); go({ seat: null, group: null, thread: null }) }, [go])
+  // Keys 1-4 pick a group, [ and ] walk All and its seats (grouped); 1-3 pick a seat (old layout).
+  const pickNth = useCallback((i: number) => { const g = sg.groups[i]; if (g) setPick({ group: g.key, seat: 'all' }) }, [sg.groups, setPick])
+  const cycleSeat = useCallback((dir: 1 | -1) => {
+    const g = groupDef(sg.groups, pick.group)
+    if (!g || g.seats.length < 2) return
+    const ring: Array<SeatKey | 'all'> = ['all', ...g.seats.map(x => x.key)]
+    setPick({ group: g.key, seat: ring[(ring.indexOf(pick.seat) + dir + ring.length) % ring.length] })
+  }, [sg.groups, pick.group, pick.seat, setPick])
+  useDmKeys({ searchRef, open, openThread, closeThread, toggleCheck, selectMany, openKeys, setSeat: v4 && !grouped ? pickSeatKey : undefined, pickNth: grouped ? pickNth : undefined, cycleSeat: grouped ? cycleSeat : undefined })
   // ⌘K rows for this page (today's CommandLayer: select all, clear, the shortcut sheet).
   useDCommands(useMemo<WbCommand[]>(() => [
     { id: 'dms.select-all', title: 'Select every conversation on screen', group: 'Select', icon: 'check', key: null, hint: 'Then Discard from the bar.', ready: true, run: () => selectMany(rowsOnScreen()) },
@@ -204,6 +266,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     data, counts, verbs, warmVerbs, fail, openWarm, now, busy, setBusy, checked, setChecked, openThread, closeThread, ask, onMenu, staleN: 0, staleBy, rowMore: setRowMenu, refreshAll: data.refreshAll, pre,
     came, dismissCame, seat, setSeat: (s: Seat) => { writeSeat(s); setStored(s); go({ seat: null, thread: null }) }, setFolder: (f: string | null) => go({ folder: f, thread: null }),
     v4, registerGuard,
+    grouped: grouped ? { groups: sg.groups, pick, setPick, blocks, keyViews, keyStats, owners, ownersKnown: sg.ownersKnown, ownersFailed: sg.ownersFailed, state: sg.state, matches: shownMatches } : null,
   }
   const agentChanged = () => { data.reloadAgent(); data.reloadWarm() }
   return <>

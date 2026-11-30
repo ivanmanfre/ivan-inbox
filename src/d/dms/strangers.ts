@@ -10,6 +10,8 @@ export type StrangerVerdict = 'vendor' | 'unsure'
 export type Stranger = {
   id: string
   client_id: string
+  /** The LinkedIn seat whose detector filed it ('swishdm_zeke' for Zeke); older rows may lack it. */
+  seat?: string | null
   who: string | null
   verdict: StrangerVerdict
   reason: string | null
@@ -22,7 +24,7 @@ const DAY = 86_400_000
 const VERDICTS: readonly string[] = ['vendor', 'unsure']
 /** The seats that have a Likely spam folder. */
 export const STRANGER_SEATS: readonly Seat[] = ['risedtc', 'arch', 'swishdm']
-const COLUMNS = 'id,client_id,who,verdict,reason,message_text,decided_at'
+const COLUMNS = 'id,client_id,seat,who,verdict,reason,message_text,decided_at'
 const MEMO = 'dms:strangers'
 
 /** One seat's strangers, newest first, inside the window. Personal and buyer rows never come in. */

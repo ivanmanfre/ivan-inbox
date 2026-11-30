@@ -3,6 +3,7 @@
    became SeatSquares). Hooks stay at the top of every component. */
 import type { ReactNode } from 'react'
 import type { Seat } from '../seats'
+import type { SeatKey } from '../seatGroups'
 import { Key } from '../ui/Key'
 import { ackId, useAck } from './ack'
 import { clientOf, controlOf, dm, hm, todayOf } from './model'
@@ -27,7 +28,7 @@ function Fig({ label, v, sub }: { label: string; v: number | null | undefined; s
   )
 }
 
-export function TodayCell({ seat, ctx }: { seat: Seat; ctx: CellCtx }) {
+export function TodayCell({ seat, ctx }: { seat: SeatKey; ctx: CellCtx }) {
   const t = todayOf(ctx.d.cc.value, seat, ctx.now)
   const cd = ctx.d.counters.value?.find(x => x.seat === seat && x.action_type === 'dm')
   const g = ctx.d.gov.value?.find(x => x.client_id === seat)
@@ -53,13 +54,13 @@ export function TodayCell({ seat, ctx }: { seat: Seat; ctx: CellCtx }) {
           ? <>Governor <b>{g.used}</b>/{g.cap} {g.window_label === 'day' ? 'today' : `this ${g.window_label}`}<Sep />
             {g.cap > 0 && g.used >= g.cap ? 'Cap reached' : { normal: 'Normal', warm_only: 'Warm only', cold_paused: 'Cold paused' }[g.mode]}
             <Sep />accept {g.accept_rate == null ? 'no cohort yet' : `${g.accept_rate}%`}</>
-          : <span className="dl-unk">Governor {ctx.d.gov.failed ? 'could not be read' : 'reading…'}</span>}
+          : <span className="dl-unk">Governor {ctx.d.gov.failed ? 'could not be read' : ctx.d.gov.value ? 'not set on this seat' : 'reading…'}</span>}
       </div>
     </>
   )
 }
 
-export function ControlCell({ seat, ctx }: { seat: Seat; ctx: CellCtx }) {
+export function ControlCell({ seat, ctx }: { seat: SeatKey; ctx: CellCtx }) {
   const c = clientOf(ctx.d.cc.value, seat)
   const v = c ? controlOf(c, ctx.now) : null
   const inc = v?.incident ?? null
@@ -99,7 +100,7 @@ export function ControlCell({ seat, ctx }: { seat: Seat; ctx: CellCtx }) {
         {v.closed ? <>opens <b>{v.opens ?? 'not scheduled'}</b></> : <>{v.pct ?? '?'}% gone<Sep />{v.pace}{v.planned != null ? ` (${v.sent} of ${v.planned})` : ''}</>}
       </div>
       {v.next && <div className="dl-kv dl-clamp1" title={v.next}><span className="dl-k">Next</span> {v.next}</div>}
-      {ctx.openControl && <button type="button" className="dl-more" data-open="control" title="Session, pauses, lanes, governor, incidents" onClick={() => ctx.openControl!(seat)}>Detail ›</button>}
+      {ctx.openControl && seat !== 'swishdm_zeke' && <button type="button" className="dl-more" data-open="control" title="Session, pauses, lanes, governor, incidents" onClick={() => ctx.openControl!(seat as Seat)}>Detail ›</button>}
     </div>
   )
 }

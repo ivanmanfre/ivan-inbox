@@ -15,9 +15,11 @@ export function ListScroll({ children }: { children: ReactNode }) {
   return <div className="dm-colscroll dx-scroll" ref={ref}>{children}</div>
 }
 
-export function DesktopDmsV4({ seat, headline, head, health, list, pane, replied, today, listOpen, closeList }: {
+export function DesktopDmsV4({ seat, headline, head, health, list, pane, replied, today, listOpen, closeList, foot, groupsState }: {
   seat: Seat; headline: ReactNode; head: ReactNode; health: ReactNode; list: ReactNode; pane: ReactNode
   replied: number | null; today: DayOut | undefined; listOpen: boolean; closeList: () => void
+  /** Grouped DMs: the footer for the pick (each seat's own line), and where the seat list came from. */
+  foot?: ReactNode; groupsState?: string
 }) {
   useEffect(() => {
     if (!listOpen) return
@@ -26,14 +28,14 @@ export function DesktopDmsV4({ seat, headline, head, health, list, pane, replied
     return () => document.removeEventListener('pointerdown', outside)
   }, [listOpen, closeList])
   return (
-    <div className="dm-page dm-desk dx-desk" data-v4-guard="">
+    <div className="dm-page dm-desk dx-desk" data-v4-guard="" data-seat-groups={groupsState}>
       {headline}
       <div className="dm-grid4 dx-cols">
         <section className="dm-col dm-list dx-list" data-list-open={listOpen || undefined} aria-label={`${SEAT_NAME[seat]}'s conversations`} data-seat={seat}>
           {head}
           {health}
           {list}
-          <FooterStat seat={seat} replied={replied} today={today} />
+          {foot ?? <FooterStat seat={seat} replied={replied} today={today} />}
         </section>
         {pane}
       </div>
@@ -41,11 +43,12 @@ export function DesktopDmsV4({ seat, headline, head, health, list, pane, replied
   )
 }
 
-export function PhoneDmsV4({ seat, headline, seats, stat, search, folders, bulk, list }: {
+export function PhoneDmsV4({ seat, headline, seats, stat, search, folders, bulk, list, groupsState }: {
   seat: Seat; headline: ReactNode; seats: ReactNode; stat: ReactNode; search: ReactNode; folders: ReactNode; bulk: ReactNode; list: ReactNode
+  groupsState?: string
 }) {
   return (
-    <div className="dm-page dm-phone dx-phone" data-v4-guard="">
+    <div className="dm-page dm-phone dx-phone" data-v4-guard="" data-seat-groups={groupsState}>
       {headline}
       {seats}
       {stat}
