@@ -98,6 +98,12 @@ export function CardContext({ d, liked, needsDavor }: { d: OpsDraft; liked: bool
         <Mono parts={[s(c.brief_url) && <Out href={s(c.brief_url)}>read the brief</Out>, s(c.hubspot_url) && <Out href={s(c.hubspot_url)}>HubSpot</Out>]} />
         {c.matched_prospect === false && <div className="op-ban">No lane history, check before claiming outbound.</div>}
       </>
+    case 'calls_chart':
+      return <>
+        <Who name={s(c.month) ? `Booked calls, ${s(c.month)}` : 'Booked calls'} />
+        {s(c.image_url) && <a href={s(c.image_url)} target="_blank" rel="noreferrer"><img className="op-chart" loading="lazy" src={s(c.image_url)} alt="Booked-calls chart that posts with this message" /></a>}
+        {s(c.internal_note) && <div className="op-ban">{s(c.internal_note)}</div>}
+      </>
     case 'precall_email':
       return <>
         <Who name={s(c.invitee_name)} sub={s(c.invitee_email)} />
@@ -156,6 +162,7 @@ export function tapeLabel(d: OpsDraft): string {
     case 'sales_call_brief': return 'Brief for Jonathan'
     case 'sales_followup_email': return 'Email from Jonathan'
     case 'update': return `Update for ${person}`
+    case 'calls_chart': return 'Slack text above the image'
     default: return `Message for ${person}`
   }
 }
