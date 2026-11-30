@@ -123,18 +123,26 @@ begin
         v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'owner_conflict');
         continue;
       end if;
-      if j.origin = 'inbox' and v_hidden and coalesce((j.t3_sync->>'running')::boolean, false) then
-        -- archived while it looked busy: clear the flag so the phone's composer is not held forever (Sol r2 #3)
-        update public.desk_t3_jobs
-           set t3_sync = j.t3_sync || jsonb_build_object('running', false, 'rev', coalesce((j.t3_sync->>'rev')::bigint, 0) + 1)
-         where id = j.id;
-        v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'bound_updated');
-      elsif j.origin = 'inbox' and not v_hidden
-         and ((j.t3_sync - 'rev') is distinct from v_sync or j.t3_active_at is distinct from v_active) then
+      if j.origin = 'inbox' and v_hidden then
+        -- archived in T3: the root keeps that state whether or not it looked busy, so neither the phone's
+        -- composer nor cloud_job_reply takes a reply into it (Sol r2/r3 #3/#1). running is cleared too.
+        if not j.t3_hidden or coalesce((j.t3_sync->>'running')::boolean, false) then
+          update public.desk_t3_jobs
+             set t3_hidden = true,
+                 t3_sync = coalesce(j.t3_sync, '{}'::jsonb) || jsonb_build_object('running', false, 'rev', coalesce((j.t3_sync->>'rev')::bigint, 0) + 1)
+           where id = j.id;
+          v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'bound_updated');
+        else
+          v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'bound');
+        end if;
+      elsif j.origin = 'inbox'
+         and (j.t3_hidden or (j.t3_sync - 'rev') is distinct from v_sync or j.t3_active_at is distinct from v_active) then
         -- updated_at stays: it is the poller's and the notify sweep's clock. rev orders copies for the app,
-        -- since neither updated_at nor active_at moves on every copy change (Sol r2 #4).
+        -- since neither updated_at nor active_at moves on every copy change (Sol r2 #4). A thread back from
+        -- the archive is visible again (Sol r3 #1).
         update public.desk_t3_jobs
-           set t3_sync = v_sync || jsonb_build_object('rev', coalesce((j.t3_sync->>'rev')::bigint, 0) + 1), t3_active_at = v_active
+           set t3_sync = v_sync || jsonb_build_object('rev', coalesce((j.t3_sync->>'rev')::bigint, 0) + 1), t3_active_at = v_active,
+               t3_hidden = false
          where id = j.id;
         v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'bound_updated');
       else

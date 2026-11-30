@@ -7,6 +7,8 @@
 -- The origin check keeps 't3' while 't3' rows exist; narrow it by hand only after they are gone.
 drop function if exists public.cloud_t3_sync(jsonb);
 update public.desk_t3_jobs set t3_hidden = true where origin = 't3' and not t3_hidden;
+-- an inbox root archived in T3 is listed again: the restored cloud_job_reply has no archive guard
+update public.desk_t3_jobs set t3_hidden = false where origin = 'inbox' and t3_hidden;
 CREATE OR REPLACE FUNCTION public.cloud_job_notify_sweep()
  RETURNS integer
  LANGUAGE plpgsql
