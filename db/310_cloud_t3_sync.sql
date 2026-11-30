@@ -123,10 +123,19 @@ begin
         v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'owner_conflict');
         continue;
       end if;
-      if j.origin = 'inbox' and not v_hidden
-         and (j.t3_sync is distinct from v_sync or j.t3_active_at is distinct from v_active) then
-        -- updated_at stays: it is the poller's and the notify sweep's clock
-        update public.desk_t3_jobs set t3_sync = v_sync, t3_active_at = v_active where id = j.id;
+      if j.origin = 'inbox' and v_hidden and coalesce((j.t3_sync->>'running')::boolean, false) then
+        -- archived while it looked busy: clear the flag so the phone's composer is not held forever (Sol r2 #3)
+        update public.desk_t3_jobs
+           set t3_sync = j.t3_sync || jsonb_build_object('running', false, 'rev', coalesce((j.t3_sync->>'rev')::bigint, 0) + 1)
+         where id = j.id;
+        v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'bound_updated');
+      elsif j.origin = 'inbox' and not v_hidden
+         and ((j.t3_sync - 'rev') is distinct from v_sync or j.t3_active_at is distinct from v_active) then
+        -- updated_at stays: it is the poller's and the notify sweep's clock. rev orders copies for the app,
+        -- since neither updated_at nor active_at moves on every copy change (Sol r2 #4).
+        update public.desk_t3_jobs
+           set t3_sync = v_sync || jsonb_build_object('rev', coalesce((j.t3_sync->>'rev')::bigint, 0) + 1), t3_active_at = v_active
+         where id = j.id;
         v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'bound_updated');
       else
         v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', case when j.origin = 'inbox' then 'bound' else 'desk' end);
@@ -159,7 +168,7 @@ begin
                                        t3_sync, t3_hidden, t3_active_at, report_token_hash, events, notify_ok,
                                        created_at, updated_at)
       values (v_uid, v_title, v_brief, v_status, 't3', v_thread, v_link, v_summary,
-              v_sync, false, v_active,
+              v_sync || jsonb_build_object('rev', 1), false, v_active,
               -- a hash nobody holds: desk_t3_report can never act on this row
               encode(extensions.digest(gen_random_bytes(32), 'sha256'), 'hex'),
               jsonb_build_array(jsonb_build_object('at', now(), 'status', v_status, 'by', 't3-sync')),
@@ -172,18 +181,21 @@ begin
 
     if v_hidden then
       if not j.t3_hidden then
-        update public.desk_t3_jobs set t3_hidden = true, updated_at = now() where id = j.id;
+        update public.desk_t3_jobs set t3_hidden = true, updated_at = now(),
+               t3_sync = coalesce(t3_sync, '{}'::jsonb) || jsonb_build_object('running', false, 'rev', coalesce((t3_sync->>'rev')::bigint, 0) + 1)
+         where id = j.id;
         v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'hidden');
       else
         v_out := v_out || jsonb_build_object('thread_id', v_thread, 'outcome', 'unchanged');
       end if;
       continue;
     end if;
-    if (j.title, j.brief, j.status, j.result_summary, j.t3_link, j.t3_sync, j.t3_hidden, j.t3_active_at)
+    if (j.title, j.brief, j.status, j.result_summary, j.t3_link, j.t3_sync - 'rev', j.t3_hidden, j.t3_active_at)
        is distinct from (v_title, v_brief, v_status, v_summary, coalesce(v_link, j.t3_link), v_sync, false, v_active) then
       update public.desk_t3_jobs set
         title = v_title, brief = v_brief, status = v_status, result_summary = v_summary,
-        t3_link = coalesce(v_link, t3_link), t3_sync = v_sync, t3_hidden = false, t3_active_at = v_active,
+        t3_link = coalesce(v_link, t3_link), t3_sync = v_sync || jsonb_build_object('rev', coalesce((j.t3_sync->>'rev')::bigint, 0) + 1),
+        t3_hidden = false, t3_active_at = v_active,
         events = case when status is distinct from v_status
                       then (events || jsonb_build_array(jsonb_build_object('at', now(), 'status', v_status, 'by', 't3-sync')))
                       else events end,
@@ -240,3 +252,71 @@ begin
   return n;
 end $f$;
 revoke all on function public.cloud_job_notify_sweep() from public, anon, authenticated;
+
+-- cloud_job_reply: identical to the live definition (pg_get_functiondef 2026-11-30) plus one guard, so a
+-- stale phone screen cannot queue a reply into a thread archived in T3 (Sol r2 #3).
+CREATE OR REPLACE FUNCTION public.cloud_job_reply(p_parent uuid, p_text text, p_client_key text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions', 'pg_temp'
+AS $function$
+declare
+  p public.desk_t3_jobs%rowtype;
+  v_text text := left(btrim(coalesce(p_text, '')), 8000);
+  v_key text := nullif(left(btrim(coalesce(p_client_key, '')), 80), '');
+  v_root uuid;
+  v_id uuid;
+  v_hit uuid;
+begin
+  if not public.cloud_job_operator() then
+    return jsonb_build_object('ok', false, 'error', 'not_allowed');
+  end if;
+  if v_text !~ '[^[:space:]]' then
+    return jsonb_build_object('ok', false, 'error', 'empty_reply');
+  end if;
+  select * into p from public.desk_t3_jobs where id = p_parent and user_id = auth.uid() for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'no_such_job');
+  end if;
+  if p.t3_thread_id is null then
+    return jsonb_build_object('ok', false, 'error', 'no_thread_yet');
+  end if;
+  v_root := public.cloud_job_root(p.id);
+  -- One reply at a time per thread, whichever turn of it Ivan answered (Sol r1): the busy check and
+  -- the insert run under a lock on the thread, not on the parent row.
+  perform pg_advisory_xact_lock(hashtextextended('cloud_job_thread:' || p.t3_thread_id, 0));
+  -- A phone retry of the same reply returns the job it already made.
+  if v_key is not null then
+    select id into v_hit from public.desk_t3_jobs
+     where origin = 'reply' and target_thread_id = p.t3_thread_id and context->>'client_key' = v_key
+     limit 1;
+    if v_hit is not null then
+      return jsonb_build_object('ok', true, 'job_id', v_hit, 'root_job_id', v_root, 'repeat', true);
+    end if;
+  end if;
+  -- a thread archived or deleted in T3 takes no reply from the phone (db/310, Sol r2 #3)
+  if exists (select 1 from public.desk_t3_jobs h where h.id in (p.id, v_root) and h.t3_hidden) then
+    return jsonb_build_object('ok', false, 'error', 'thread_archived');
+  end if;
+  if p.status not in ('done', 'failed') then
+    return jsonb_build_object('ok', false, 'error', 'still_running');
+  end if;
+  if exists (
+    select 1 from public.desk_t3_jobs r
+     where (r.t3_thread_id = p.t3_thread_id or r.target_thread_id = p.t3_thread_id)
+       and r.status in ('queued', 'sent', 'stalled', 'launched', 'running')
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'thread_busy');
+  end if;
+  insert into public.desk_t3_jobs (user_id, title, brief, status, origin, parent_job_id, target_thread_id,
+                                   context, report_token_hash, events)
+  values (auth.uid(), left('Reply: ' || p.title, 120), v_text, 'queued', 'reply', p.id, p.t3_thread_id,
+          jsonb_strip_nulls(jsonb_build_object('root_job_id', v_root, 'client_key', v_key)),
+          encode(extensions.digest(gen_random_bytes(32), 'sha256'), 'hex'),
+          jsonb_build_array(jsonb_build_object('at', now(), 'status', 'queued', 'by', 'inbox')))
+  returning id into v_id;
+  return jsonb_build_object('ok', true, 'job_id', v_id, 'root_job_id', v_root);
+end $function$;
+revoke all on function public.cloud_job_reply(uuid, text, text) from public, anon;
+grant execute on function public.cloud_job_reply(uuid, text, text) to authenticated;

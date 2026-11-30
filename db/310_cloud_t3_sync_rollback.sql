@@ -52,3 +52,66 @@ end $function$
 
 ;
 revoke all on function public.cloud_job_notify_sweep() from public, anon, authenticated;
+
+-- 4. Restore cloud_job_reply exactly as it was live before (pg_get_functiondef, 2026-11-30).
+CREATE OR REPLACE FUNCTION public.cloud_job_reply(p_parent uuid, p_text text, p_client_key text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions', 'pg_temp'
+AS $function$
+declare
+  p public.desk_t3_jobs%rowtype;
+  v_text text := left(btrim(coalesce(p_text, '')), 8000);
+  v_key text := nullif(left(btrim(coalesce(p_client_key, '')), 80), '');
+  v_root uuid;
+  v_id uuid;
+  v_hit uuid;
+begin
+  if not public.cloud_job_operator() then
+    return jsonb_build_object('ok', false, 'error', 'not_allowed');
+  end if;
+  if v_text !~ '[^[:space:]]' then
+    return jsonb_build_object('ok', false, 'error', 'empty_reply');
+  end if;
+  select * into p from public.desk_t3_jobs where id = p_parent and user_id = auth.uid() for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'no_such_job');
+  end if;
+  if p.t3_thread_id is null then
+    return jsonb_build_object('ok', false, 'error', 'no_thread_yet');
+  end if;
+  v_root := public.cloud_job_root(p.id);
+  -- One reply at a time per thread, whichever turn of it Ivan answered (Sol r1): the busy check and
+  -- the insert run under a lock on the thread, not on the parent row.
+  perform pg_advisory_xact_lock(hashtextextended('cloud_job_thread:' || p.t3_thread_id, 0));
+  -- A phone retry of the same reply returns the job it already made.
+  if v_key is not null then
+    select id into v_hit from public.desk_t3_jobs
+     where origin = 'reply' and target_thread_id = p.t3_thread_id and context->>'client_key' = v_key
+     limit 1;
+    if v_hit is not null then
+      return jsonb_build_object('ok', true, 'job_id', v_hit, 'root_job_id', v_root, 'repeat', true);
+    end if;
+  end if;
+  if p.status not in ('done', 'failed') then
+    return jsonb_build_object('ok', false, 'error', 'still_running');
+  end if;
+  if exists (
+    select 1 from public.desk_t3_jobs r
+     where (r.t3_thread_id = p.t3_thread_id or r.target_thread_id = p.t3_thread_id)
+       and r.status in ('queued', 'sent', 'stalled', 'launched', 'running')
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'thread_busy');
+  end if;
+  insert into public.desk_t3_jobs (user_id, title, brief, status, origin, parent_job_id, target_thread_id,
+                                   context, report_token_hash, events)
+  values (auth.uid(), left('Reply: ' || p.title, 120), v_text, 'queued', 'reply', p.id, p.t3_thread_id,
+          jsonb_strip_nulls(jsonb_build_object('root_job_id', v_root, 'client_key', v_key)),
+          encode(extensions.digest(gen_random_bytes(32), 'sha256'), 'hex'),
+          jsonb_build_array(jsonb_build_object('at', now(), 'status', 'queued', 'by', 'inbox')))
+  returning id into v_id;
+  return jsonb_build_object('ok', true, 'job_id', v_id, 'root_job_id', v_root);
+end $function$;
+revoke all on function public.cloud_job_reply(uuid, text, text) from public, anon;
+grant execute on function public.cloud_job_reply(uuid, text, text) to authenticated;
