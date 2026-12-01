@@ -18,6 +18,8 @@ import { ControlCell, TodayCell } from '../seatCells'
 import type { LanesData } from '../useLanesData'
 import type { Seat } from '../../seats'
 import { InterestPerformance } from './InterestPerformance'
+import { Supply } from './Supply'
+import { supplyOf } from '../supply'
 import { History } from './History'
 import type { BandCtx } from '../bandCells'
 import type { SeatScope } from '../../../lib/sends'
@@ -80,7 +82,7 @@ export type SeatCardModel = {
 
 /** One seat's numbers, every one from that seat's own source: the monitor's entry for its account
  *  (cc03 client_id = seat key), its own counters and pause keys; Anna and Leah from their own lane read. */
-export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: AnnaRead | undefined, waiting: Slice<DmSeatCount> | undefined, ramps: Record<string, Ramp | null>): SeatCardModel {
+export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: AnnaRead | undefined, waiting: Slice<DmSeatCount> | undefined, ramps: Record<string, Ramp | null>, sharedQueue = false): SeatCardModel {
   const base = { key: s.key, name: s.name, full: s.full, waiting: waiting?.value?.needs ?? null }
   if (s.key === 'anna' || s.key === 'leah') {
     const v = studio?.value
@@ -109,6 +111,12 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
     if (rampCfg) lines.push(rampLine(rampCfg, now))
     else if (ramp?.stage) lines.push(`Ramp: ${ramp.stage.replaceAll('_', ' ')}`)
     if (v?.closed && v.opens) lines.push(`Not sending now · opens ${v.opens}`)
+  }
+  // Lead stock (Ivan 12-01: "i want to see the lead stock available... like before"). A split client's seats send
+  // from one queue, so the same number is said as the shared queue on each card, never added up.
+  if (d.ready.value) {
+    const su = supplyOf(d, s.tenant, now)
+    if (su.ready != null) lines.push(`Leads ready ${su.ready}${sharedQueue ? ' in the shared queue' : ''}${su.runwayDays != null ? ` · ${su.runwayDays} day${su.runwayDays === 1 ? '' : 's'} at this pace` : ''}`)
   }
   const warn: string[] = []
   const pause = d.pauses.value?.[s.key]
@@ -208,6 +216,15 @@ export function ClientTotals({ seat, label, names }: { seat: Seat; label: string
     <p className="dl-notice">Interest by source is read per client, so it covers every {label} seat. Each seat’s own sends and caps for today are on its card above; a send history per seat is not built yet.</p>
     <InterestPerformance seat={seat} />
   </section>
+}
+
+/** All: each client's lead stock under its seat cards, the same Supply panel a seat's own page shows (ready by lane,
+ *  runway, refill). A split client (SwishDM) has one queue for both seats, so it is one panel, said as shared. */
+export function GroupSupply({ seat, d, now, retry, shared }: { seat: Seat; d: LanesData; now: number; retry: () => void; shared: string | null }) {
+  return <div className="dl4-group-supply" data-group-supply={seat}>
+    {shared && <p className="dl-notice">One lead queue for {shared}: whoever sends next takes the next ready person.</p>}
+    <Supply seat={seat} d={d} s={supplyOf(d, seat, now)} now={now} retry={retry} />
+  </div>
 }
 
 export { useRamps }

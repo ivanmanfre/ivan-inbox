@@ -82,3 +82,13 @@ it('a direct Send log link on Jonathan’s chip opens his own log, never both se
   await waitFor(() => expect(document.querySelector('[role=dialog] [data-review-log-seat], [data-review-log-seat="swishdm:true"]')).not.toBeNull())
   expect(document.querySelector('[data-review-log-seat="none"][data-review-log-scope="swishdm"]')).toBeNull()
 })
+
+it('each client’s All shows its lead stock again (Ivan 12-01): Ivan’s own queue, one shared SwishDM queue, none for Anna or Leah', async () => {
+  page('#exp/d/lanes?group=ivan')
+  await waitFor(() => expect(document.querySelector('[data-group-supply="ivan"] [data-band="refill"]')).not.toBeNull())
+  expect(document.querySelector('[data-group-supply="anna"], [data-group-supply="leah"]')).toBeNull()
+  cleanup()
+  page('#exp/d/lanes?group=swishdm')
+  await waitFor(() => expect(document.querySelectorAll('[data-group-supply]').length).toBe(1))
+  expect(document.querySelector('[data-group-supply="swishdm"]')?.textContent).toMatch(/One lead queue for Jonathan and Zeke/)
+})
