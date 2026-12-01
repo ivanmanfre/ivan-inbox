@@ -15,7 +15,7 @@ function data(status: string, ready: number | null, tick = now - 60e3): LanesDat
       ranges: { tz: 'Europe/Warsaw', rows: [], daily: [] },
       clients: [{ client_id: 'risedtc', status, invitation: { capacity: { daily_used: 7, daily_cap: 40, weekly_used: 12, weekly_cap: 280 } }, dm: { capacity: { daily_cap: 100 } }, inmail: null }],
     }),
-    counters: slot([]), gov: slot([]), pauses: slot({}), replacement: slot([]),
+    counters: slot([]), budgets: slot(null), gov: slot([]), pauses: slot({}), replacement: slot([]),
     ready: ready == null ? slot(null) : slot({ saturdayNy: false, lanes: [{ seat: 'risedtc', lane: 'competitor_engager', label: 'x', n: ready, capped: false, campaignId: null, off: null }] }),
   } as unknown as LanesData
 }

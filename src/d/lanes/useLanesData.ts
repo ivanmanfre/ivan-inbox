@@ -18,7 +18,7 @@ import { fetchInbound, fetchInboundDaily, type InboundDailyRow, type InboundRow 
 import { fetchSeatHealth, type SeatHealthSummary } from '../../lib/seatHealth'
 import type { CameBackCard } from '../../wb/dms/cameBackData'
 import type { Seat } from '../seats'
-import { fetchCameBack, fetchCounters, fetchEngagers7d, fetchPauses, fetchWarmCount, type Counter, type Pauses } from './reads'
+import { fetchCameBack, fetchCounters, fetchEngagers7d, fetchInviteBudgets, fetchPauses, fetchWarmCount, type Counter, type InviteBudget, type Pauses } from './reads'
 import type { Attempt } from './glance/model'
 import { fetchLastAttempts } from './glance/reads'
 import { fetchReady, type ReadyRead } from './glance/ready'
@@ -38,6 +38,7 @@ export type LanesData = {
   replacement: Slot<ReplacementRow[]>
   viewed: Slot<ViewedBackRow[]>
   counters: Slot<Counter[]>
+  budgets: Slot<InviteBudget[]>
   inbound: Slot<InboundRow[]>
   inboundDaily: Slot<InboundDailyRow[]>
   scans: Slot<ScanOpenRow[]>
@@ -66,6 +67,7 @@ const READS: { [K in Key]: () => Promise<NonNullable<LanesData[K]['value']>> } =
   replacement: fetchInterestReplacement,
   viewed: fetchViewedBack,
   counters: () => fetchCounters(),
+  budgets: fetchInviteBudgets,
   inbound: fetchInbound,
   inboundDaily: fetchInboundDaily,
   scans: fetchScanOpens,

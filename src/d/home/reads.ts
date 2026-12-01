@@ -13,7 +13,8 @@ import type { Seat } from '../seats'
 import type { Read } from './model'
 import { useHomeContentWeek } from './contentWeek'
 
-const KEYS: readonly LanesKey[] = ['cc', 'gov', 'pauses', 'attempts', 'ready']
+// counters + budgets: the invite cap that really binds (lanes/model.ts bindingOf), not the monitor's key alone.
+const KEYS: readonly LanesKey[] = ['cc', 'gov', 'pauses', 'attempts', 'ready', 'counters', 'budgets']
 
 /** A clock for the 'Next week' strip: it only moves when the target week changes, so an app left open across a weekend rolls to the new week. */
 export function useWeekClock(): number {
