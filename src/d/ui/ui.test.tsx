@@ -18,7 +18,8 @@ describe('SeatCounts / SeatTrio', () => {
   })
   it('the dock trio lights live numbers only', () => {
     renderInFrame(<SeatTrio numbers={{ ivan: 7, risedtc: 0, arch: 22 , swishdm: 0, anna: 0, leah: 0}} />)
-    expect(document.querySelector('.d-trio')!.textContent).toBe('7·0·22·0·0·0')
+    // Grouped by client (2026-12-01): Ivan (Iván + Anna + Leah) · SwishDM · ARCH · RISE.
+    expect(document.querySelector('.d-trio')!.textContent).toBe('7·0·22·0')
     expect([...document.querySelectorAll('.d-trio i.d-hot')].map(x => x.textContent)).toEqual(['7', '22'])
   })
 })

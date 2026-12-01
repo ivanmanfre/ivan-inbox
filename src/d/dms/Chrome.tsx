@@ -3,6 +3,7 @@
 import type { Thread } from '../../lib/inbox'
 import { dmNumbers, type FrameCounts } from '../counts/useFrameCounts'
 import { SEATS, SEAT_NAME, type Seat } from '../seats'
+import { groupSum, groupTenants, type GroupDef } from '../seatGroups'
 import { AnswerRow, N } from '../ui/AnswerRow'
 import { Btn } from '../ui/Key'
 import { warsawHm } from '../ui/time'
@@ -18,9 +19,23 @@ export function noDraftLine(views: Record<Seat, SeatView>): string | undefined {
   return nd.some(Boolean) ? `No draft yet: ${SEATS.flatMap((s, i) => (nd[i] ? [`${SEAT_NAME[s]} ${nd[i]}`] : [])).join(', ')}.` : undefined
 }
 
-export function Headline({ mode, views, counts, tools, noSub = false, phone = false }: { phone?: boolean; mode: Mode; views: Record<Seat, SeatView>; counts: FrameCounts; tools?: React.ReactNode
-  /** Brief 4: the sub line is drawn by the page's band tools instead. */ noSub?: boolean }) {
+export function Headline({ mode, views, counts, tools, noSub = false, phone = false, groups }: { phone?: boolean; mode: Mode; views: Record<Seat, SeatView>; counts: FrameCounts; tools?: React.ReactNode
+  /** Brief 4: the sub line is drawn by the page's band tools instead. */ noSub?: boolean
+  /** Grouped DMs: the needs line names the four groups (each the sum of its seats' needs you). */ groups?: readonly GroupDef[] }) {
   const needs = dmNumbers(counts, 'needs')
+  // Grouped: Likely spam and Email name the client groups (each its own tenants' rows), never one seat for a client.
+  if (groups && (mode === 'spam' || mode === 'email')) {
+    const per = groups.map(g => ({ g, n: groupTenants(g).reduce((a, t) => a + (mode === 'spam' ? spamCount(views[t]) : views[t].emailWaiting.length), 0) }))
+    return <AnswerRow title={<>{mode === 'spam' ? 'Likely spam' : 'Email waiting on you'}: {per.map((x, i) => <span key={x.g.key}>{i > 0 ? ', ' : ''}{x.g.label} <N v={x.n} /></span>)}.</>} tools={tools} />
+  }
+  if (groups && mode === 'conversations') {
+    const per = groups.map(g => ({ g, n: groupSum(g, needs) }))
+    const said = per.map(x => `${x.g.label} ${x.n ?? 'unknown'}`).join(', ')
+    return <AnswerRow title={<><span className="dm-needs-prose">Needs you: {per.map((x, i) => <span key={x.g.key}>{i > 0 ? ', ' : ''}{x.g.label} <N v={x.n} /></span>)}.</span>{phone && <span className="dm-needs-counts" aria-label={`Needs you: ${said}`}>
+      <span className="dm-needs-label">Needs you</span>
+      {per.map(x => <span key={x.g.key} className="dm-needs-seat"><i>{x.g.label[0]}</i><N v={x.n} /><small>{x.g.label}</small></span>)}
+    </span>}</>} sub={noSub ? undefined : noDraftLine(views)} tools={tools} />
+  }
   if (mode === 'spam') {
     return <AnswerRow title={<>Likely spam: <N v={spamCount(views.risedtc)} /> Mattan's, <N v={spamCount(views.arch)} /> Davorin's, <N v={spamCount(views.swishdm)} /> Jonathan's.</>} tools={tools} />
   }

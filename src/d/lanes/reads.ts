@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase'
 import { FAILED_SEND_FILTER } from '../../lib/sends'
 import type { CameBackCard } from '../../wb/dms/cameBackData'
 import type { Seat } from '../seats'
+import type { SeatKey } from '../seatGroups'
 
 export type Counter = { seat: string; action_type: string; count: number; daily_limit: number | null }
 
@@ -155,20 +156,22 @@ export function laneMixOnce(campaignId: string): Promise<LaneMix> {
 
 /** The senders' own pause keys: one per seat (a 422 streak arms it for 2h) and the
     global manual kill switch `conn_send_pause_until` (stops every seat's invites). */
-export const PAUSE_KEY: Partial<Record<Seat, string>> = { ivan: 'ivan_conn_422_pause_until', risedtc: 'risedtc_conn_422_pause_until', arch: 'arch_conn_send_pause_until' , swishdm: 'swishdm_invite_pause_until' }
+export const PAUSE_KEY: Partial<Record<SeatKey, string>> = { ivan: 'ivan_conn_422_pause_until', risedtc: 'risedtc_conn_422_pause_until', arch: 'arch_conn_send_pause_until' , swishdm: 'swishdm_invite_pause_until', swishdm_zeke: 'swishdm_zeke_invite_pause_until' }
 export const KILL_SWITCH_KEY = 'conn_send_pause_until'
 /** A seat's other senders' own pause keys (SwishDM's DM and InMail senders each read one). */
-export const CHANNEL_PAUSE_KEYS: Partial<Record<Seat, ReadonlyArray<{ key: string; label: string }>>> = {
+export const CHANNEL_PAUSE_KEYS: Partial<Record<SeatKey, ReadonlyArray<{ key: string; label: string }>>> = {
   swishdm: [{ key: 'swishdm_dm_pause_until', label: 'DM pause' }, { key: 'swishdm_inmail_pause_until', label: 'InMail pause' }],
+  // Zeke (2nd SwishDM seat, 2026-11-30) has his own invite and DM pause keys; a pause on one never stops the other seat.
+  swishdm_zeke: [{ key: 'swishdm_zeke_dm_pause_until', label: 'DM pause' }],
 }
-export type Pauses = Partial<Record<Seat | 'all', string>> & { byKey?: Record<string, string> }
+export type Pauses = Partial<Record<SeatKey | 'all', string>> & { byKey?: Record<string, string> }
 export async function fetchPauses(): Promise<Pauses> {
   const channelKeys = Object.values(CHANNEL_PAUSE_KEYS).flatMap(l => (l ?? []).map(k => k.key))
   const { data, error } = await supabase.from('integration_config').select('key, value').in('key', [...Object.values(PAUSE_KEY), KILL_SWITCH_KEY, ...channelKeys])
   if (error) throw error
   const rows = (data ?? []) as Array<{ key: string; value: string | null }>
   const out: Pauses = {}
-  for (const [seat, key] of [...Object.entries(PAUSE_KEY), ['all', KILL_SWITCH_KEY]] as Array<[Seat | 'all', string]>) {
+  for (const [seat, key] of [...Object.entries(PAUSE_KEY), ['all', KILL_SWITCH_KEY]] as Array<[SeatKey | 'all', string]>) {
     const v = rows.find(r => r.key === key)?.value
     if (v && Number.isFinite(Date.parse(v))) out[seat] = v
   }

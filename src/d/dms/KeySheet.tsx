@@ -12,8 +12,13 @@ const V4_KEYS: [string, string][] = [
   ['1 / 2 / 3', 'Your seat / Rise / Arch'], ['e', 'Edit the draft'], ['r', 'Write a reply yourself'], ['⌘↩ in the draft', 'Send the draft (asks first)'],
 ]
 
-export function KeySheet({ onClose, v4 = false }: { onClose: () => void; v4?: boolean }) {
-  const keys = v4 ? [...KEYS.slice(0, -1), ...V4_KEYS, KEYS[KEYS.length - 1]] : KEYS
+// Grouped by client (seatGroups): the number keys pick a group, the brackets walk All and its seats.
+const GROUPED_KEYS: [string, string][] = [
+  ['1 / 2 / 3 / 4', 'Ivan / SwishDM / ARCH / RISE'], ['[ / ]', 'Previous / next seat in the group (All first)'], ['e', 'Edit the draft'], ['r', 'Write a reply yourself'], ['⌘↩ in the draft', 'Send the draft (asks first)'],
+]
+
+export function KeySheet({ onClose, v4 = false, grouped = false }: { onClose: () => void; v4?: boolean; grouped?: boolean }) {
+  const keys = v4 ? [...KEYS.slice(0, -1), ...(grouped ? GROUPED_KEYS : V4_KEYS), KEYS[KEYS.length - 1]] : KEYS
   return (
     <Sheet open onClose={onClose} title="Keys" sub="DMs">
       <div className="dm-ctx dm-keysheet"><dl>{keys.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>

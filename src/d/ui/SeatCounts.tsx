@@ -1,4 +1,6 @@
 import { SEATS, SEAT_NAME, type Seat, type SeatNumbers } from '../seats'
+import { colValue, panelCols } from '../seatGroups'
+import { useSeatGroups } from '../useSeatGroups'
 
 // ONE NUMBER PER SEAT, NEVER A TOTAL. The panel's line under a place
 // ("Drafts for you  Ivan 2  Rise 2  Arch 0") and the dock's trio ("2·2·1").
@@ -33,14 +35,17 @@ export function SeatCounts({ label, numbers, failed }: Props & { label: string }
   )
 }
 
-/** Dock trio: 2·2·1, a live number lit, a zero plain. */
+/** Dock trio: 2·2·1, a live number lit, a zero plain. Grouped (seatGroups): one number per client group. */
 export function SeatTrio({ numbers, failed }: Props) {
+  const sg = useSeatGroups()
+  const cols = panelCols(sg.on, sg.groups, SEATS, SEAT_NAME)
   return (
-    <u className="d-trio" aria-label={SEATS.map(s => `${SEAT_NAME[s]} ${cell(numbers[s], failed?.[s]).aria}`).join(', ')}>
-      {SEATS.map((s, i) => {
-        const c = cell(numbers[s], failed?.[s])
+    <u className="d-trio" aria-label={cols.map(c => { const v = colValue(c, numbers, failed); return `${c.title} ${cell(v.n, v.failed).aria}` }).join(', ')}>
+      {cols.map((c, i) => {
+        const v = colValue(c, numbers, failed)
+        const x = cell(v.n, v.failed)
         return (
-          <span key={s}>{i > 0 ? '·' : ''}<i className={c.cls}>{c.text}</i></span>
+          <span key={c.key}>{i > 0 ? '·' : ''}<i className={x.cls}>{x.text}</i></span>
         )
       })}
     </u>

@@ -53,11 +53,13 @@ const ID_CHUNK = 60
 const firstRows = () => readFirstRows(0)
 
 /** Pure: the per-seat numbers from a set of complete threads. */
-export function countDmSeat(threads: Thread[], seat: Seat, now: number = Date.now()): DmSeatCount {
+/** `keep`: one LinkedIn seat of the tenant only (seatGroups.seatKeyOf), e.g. Zeke inside SwishDM. */
+export function countDmSeat(threads: Thread[], seat: Seat, now: number = Date.now(), keep?: (t: Thread) => boolean): DmSeatCount {
   let drafts = 0
   let needs = 0
   for (const t of threads) {
     if (seatOf(t.client_id) !== seat) continue
+    if (keep && !keep(t)) continue
     if (!isConversation(t) || t.spam) continue
     if (threadBucket(t, now) === 'waiting') continue
     needs += 1

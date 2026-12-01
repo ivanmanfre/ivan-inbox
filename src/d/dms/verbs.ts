@@ -34,6 +34,9 @@ export type Edits = { main: string; email: string | null; companion: string | nu
   mainComposition?: EmailComposition | null; emailComposition?: EmailComposition | null; companionComposition?: EmailComposition | null }
 
 export type VerbCtx = {
+  /** Grouped DMs: the SwishDM seat that owns this conversation ("Jonathan" / "Zeke"), or null when ownership is not
+   *  proven (the copy then names no person). Absent = the one-seat layout, where SwishDM is Jonathan's seat. */
+  swishdmSeatName?: (t: Thread) => string | null
   /** Preserve the open editor before a row can leave the queue. */
   prepareQuickDiscard?: () => boolean
   /** Re-read the list (and the frame's DM counts). */
@@ -83,6 +86,12 @@ const isBump = (m: InboxMessage) => /stall_bump|_bump_|bump_v/.test(m.ai_model ?
 
 export function useDmVerbs(ctx: VerbCtx) {
   const quickPending = useRef(new Set<string>())
+  // "Jonathan’s LinkedIn" / "Zeke’s LinkedIn", or "the SwishDM LinkedIn" while the owner is not proven.
+  const swishSender = (t: Thread) => {
+    const who = ctx.swishdmSeatName ? ctx.swishdmSeatName(t) : 'Jonathan'
+    return who ? `${who}\u2019s LinkedIn` : 'the SwishDM LinkedIn'
+  }
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
   const confirm = useDConfirm()
   const toast = useToast()
   const { askDiscard, askDate } = useAsks()
@@ -194,8 +203,8 @@ export function useDmVerbs(ctx: VerbCtx) {
         const ok = await confirm({
           title: `Approve the reply to ${t.prospect_name}?`,
           message: (page ? 'The scan page is already live. ' : '') + (draft.recipient_email && draft.email_mirror_text
-            ? `Approving releases the email to ${draft.recipient_email}${emailSenderLabel(t.client_id)} and Jonathan’s LinkedIn acknowledgement.`
-            : 'Approving releases this reply to Jonathan’s LinkedIn sender.'),
+            ? `Approving releases the email to ${draft.recipient_email}${emailSenderLabel(t.client_id)} and ${swishSender(t)} acknowledgement.`
+            : `Approving releases this reply to ${swishSender(t)} sender.`),
           confirmText: 'Approve reply',
           verb: 'confirm-send',
         })
@@ -257,7 +266,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       }
       const nx = half ? '' : next(t)
       if (!half) toast.show(swish
-        ? { message: `Approved the reply to ${t.prospect_name}.${nx}`, sub: 'Jonathan\u2019s LinkedIn sender picks it up within about 10 minutes. A reply you approve does not wait for the send window.' }
+        ? { message: `Approved the reply to ${t.prospect_name}.${nx}`, sub: `${cap(swishSender(t))} sender picks it up within about 10 minutes. A reply you approve does not wait for the send window.` }
         : { message: `Queued to ${t.prospect_name}.${nx}`, sub: 'The sender picks it up within about 2 minutes.' })
       if (!swish) watch(t, half ? [draft.id] : [draft.id, ...(comp ? [comp.id] : [])])
       ctx.refresh()

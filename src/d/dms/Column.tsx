@@ -51,6 +51,14 @@ export type ColumnProps = {
   toEmail: () => void
   /** Retry for each side read whose failure shows in the list (the shared Failed line). */
   retry?: { warm?: () => void; came?: () => void; owners?: () => void; upcoming?: () => void; agent?: () => void }
+  /** Grouped DMs (seatGroups): one LinkedIn seat of the tenant. `keepPid` keeps that seat's people only
+   *  (Jonathan or Zeke inside SwishDM), `who` names it, and post engagers show on the default seat only. */
+  seatKey?: string
+  who?: string
+  keepPid?: (pid: string) => boolean
+  showOwners?: boolean
+  /** Grouped, a split client's seat whose rows are not all proven yet: no count and no "nothing waiting" (never a false zero). */
+  unknown?: boolean
 }
 
 const WHO: Record<Seat, string> = { ivan: 'you', risedtc: 'Mattan', arch: 'Davorin', swishdm: 'Jonathan', anna: 'Anna', leah: 'Leah' }
@@ -58,11 +66,15 @@ const OWNER: Record<Seat, string> = { ivan: 'you', risedtc: 'Mattan', arch: 'Dav
 
 export function ColumnBody(p: ColumnProps) {
   const { seat, view: v, mode, c } = p
+  const keepPid = p.keepPid
   // The send log covers every thread of the seat, outbound-only ones too (All conversations does not).
-  const seatSent = useMemo(() => seatThreads([...p.byId.values()], seat), [p.byId, seat])
+  const seatSent = useMemo(() => seatThreads([...p.byId.values()], seat, keepPid ? t => keepPid(t.prospect_id) : undefined), [p.byId, seat, keepPid])
   const f = useFolds()
   // One remembered fold per seat and section, so folding Mattan's Discarded leaves yours alone.
-  const folds: Folds = { isOpen: (id, def) => f.isOpen(`${seat}:${id}`, def), toggle: (id, def) => f.toggle(`${seat}:${id}`, def) }
+  const foldKey = p.seatKey ?? seat
+  const folds: Folds = { isOpen: (id, def) => f.isOpen(`${foldKey}:${id}`, def), toggle: (id, def) => f.toggle(`${foldKey}:${id}`, def) }
+  const who = p.who ?? WHO[seat]
+  const owner = p.who ?? OWNER[seat]
 
   if (mode === 'spam') {
     if (seat === 'ivan') return <Quiet>No Likely spam folder on your seat: the vendor filter runs on Rise and Arch only.</Quiet>
@@ -75,7 +87,7 @@ export function ColumnBody(p: ColumnProps) {
     return <>
       <Section id="email" label="Email waiting on you" n={v.emailWaiting.length} folds={folds}
         rows={v.emailWaiting.map(t => <AnyRow key={t.prospect_id} t={t} c={c} owed />)}
-        before={v.emailWaiting.length ? null : <Quiet>No email is waiting on {WHO[seat]}. Old replies and our own sends are under All email.</Quiet>} />
+        before={v.emailWaiting.length ? null : <Quiet>No email is waiting on {who}. Old replies and our own sends are under All email.</Quiet>} />
       {v.emailRest.length > 0 && <Section id="email-all" foldable defaultOpen={false} label="All email" n={v.emailRest.length} folds={folds}
         rows={v.emailRest.map(t => <AnyRow key={t.prospect_id} t={t} c={c} owed={false} />)} />}
     </>
@@ -89,9 +101,9 @@ export function ColumnBody(p: ColumnProps) {
     </>
   }
 
-  const came = p.cameBack.rows.filter(x => (x.tenant as string) === seat)
-  const allLater = laterItems(v.later, p.dated, p.byId, seat)
-  const coming = upcomingItems(p.upcoming?.failed ? [] : p.upcoming?.rows ?? [], allLater, p.byId, seat, c.now)
+  const came = p.cameBack.rows.filter(x => (x.tenant as string) === seat && (!keepPid || keepPid(x.prospect_id)))
+  const allLater = laterItems(v.later, p.dated, p.byId, seat).filter(i => !keepPid || keepPid(i.t.prospect_id))
+  const coming = upcomingItems(p.upcoming?.failed ? [] : p.upcoming?.rows ?? [], allLater, p.byId, seat, c.now).filter(i => !keepPid || keepPid(i.t.prospect_id))
   const due = coming.filter(i => Date.parse(i.at) <= c.now)
   const future = coming.filter(i => Date.parse(i.at) > c.now)
   const comingIds = new Set(coming.map(i => i.t.prospect_id))
@@ -111,7 +123,7 @@ export function ColumnBody(p: ColumnProps) {
   const needs = [
     ...v.owner.map(t => (
       <button key={t.prospect_id} type="button" className={`dm-hold${c.selected === t.prospect_id ? ' dm-sel' : ''}`} data-d-row={t.prospect_id} onClick={() => c.open(t)}>
-        <span className="dm-pill">{t.ownerConfirmation && isReplyRetryExhausted(t.ownerConfirmation) ? 'Write reply' : t.ownerConfirmation?.send_blocked_reason === 'reply_retry_pending' ? 'Retrying' : `Confirm with ${OWNER[seat]}`}</span>
+        <span className="dm-pill">{t.ownerConfirmation && isReplyRetryExhausted(t.ownerConfirmation) ? 'Write reply' : t.ownerConfirmation?.send_blocked_reason === 'reply_retry_pending' ? 'Retrying' : `Confirm with ${owner}`}</span>
         <b>{t.prospect_name}</b>
         <p>{t.ownerConfirmation ? internalHoldSummary(t.ownerConfirmation) : ''}</p>
       </button>
@@ -140,7 +152,7 @@ export function ColumnBody(p: ColumnProps) {
     const needsV4 = [
       ...v.owner.map((t, i) => {
         const oc = t.ownerConfirmation
-        const hold = oc && isReplyRetryExhausted(oc) ? 'Write reply' : oc?.send_blocked_reason === 'reply_retry_pending' ? 'Retrying' : `Confirm with ${OWNER[seat]}`
+        const hold = oc && isReplyRetryExhausted(oc) ? 'Write reply' : oc?.send_blocked_reason === 'reply_retry_pending' ? 'Retrying' : `Confirm with ${owner}`
         return <Row key={t.prospect_id} v4 index={i} id={t.prospect_id} name={t.prospect_name} company={t.prospect_company} pill={{ text: hold, tone: 'warn' }}
           line={oc ? internalHoldSummary(oc) : ''} right={oc ? ago(eventTime(oc), c.now) : ''} rightKind="needs" unread={t.unread > 0}
           selected={c.selected === t.prospect_id} onOpen={() => c.open(t)} />
@@ -149,7 +161,7 @@ export function ColumnBody(p: ColumnProps) {
       ...v.nodraft.map(t => <NoDraftRow key={t.prospect_id} t={t} c={c} />),
     ]
     return <>
-      <Section id="needs" label="Needs you" n={needsCount(v)} folds={folds} rows={needsV4}
+      <Section id="needs" label="Needs you" n={p.unknown ? '?' : needsCount(v)} folds={folds} rows={needsV4}
         before={staleKey && (
           <div className="dm-stale dx-strip" role="note">
             <span>{p.stale.length} draft{p.stale.length === 1 ? '' : 's'} where you already replied</span>
@@ -159,7 +171,7 @@ export function ColumnBody(p: ColumnProps) {
         after={<>
           {emailOwed > 0 && <button type="button" className="dm-note" data-verb="to-email" onClick={p.toEmail}>
             {emailOwed === 1 ? '1 email thread needs you too, in the Email folder' : `${emailOwed} email threads need you too, in the Email folder`}</button>}
-          {needsCount(v) === 0 && <Quiet>{blocked.length ? 'No drafts ready. Check the blocked follow-ups below.' : `Nothing waiting on ${WHO[seat]}.`}</Quiet>}
+          {needsCount(v) === 0 && <Quiet>{p.unknown ? `Not known yet which conversations are ${who}’s.` : blocked.length ? 'No drafts ready. Check the blocked follow-ups below.' : `Nothing waiting on ${who}.`}</Quiet>}
         </>} />
 
       {scheduledSection}
@@ -188,11 +200,11 @@ export function ColumnBody(p: ColumnProps) {
         <Btn danger verb="discard-stale" disabled={c.busy === `stale:${seat}`} onClick={() => { c.setBusy(`stale:${seat}`); void c.verbs.discardStale(p.stale).finally(() => c.setBusy(null)) }}>{c.busy === `stale:${seat}` ? 'Discarding…' : 'Discard stale'}</Btn>
       </div>
     )}
-    <Section id="needs" label="Needs you" n={needsCount(v)} folds={folds} rows={needs}
+    <Section id="needs" label="Needs you" n={p.unknown ? '?' : needsCount(v)} folds={folds} rows={needs}
       after={<>
         {emailOwed > 0 && <button type="button" className="dm-note" data-verb="to-email" onClick={p.toEmail}>
           {emailOwed === 1 ? '1 email thread needs you too, in the Email folder' : `${emailOwed} email threads need you too, in the Email folder`}</button>}
-        {needsCount(v) === 0 && <Quiet>{blocked.length ? 'No drafts ready. Check the blocked follow-ups below.' : `Nothing waiting on ${WHO[seat]}.`}</Quiet>}
+        {needsCount(v) === 0 && <Quiet>{p.unknown ? `Not known yet which conversations are ${who}’s.` : blocked.length ? 'No drafts ready. Check the blocked follow-ups below.' : `Nothing waiting on ${who}.`}</Quiet>}
       </>} />
 
     {scheduledSection}
@@ -239,12 +251,12 @@ function SignalsSection({ p, folds, came }: { p: ColumnProps; folds: Folds; came
   let waiting = 0
   const shown: WarmCard[] = []
   // 2026-10-30 (db/298): warm cards on every seat, each in its own seat's list.
-  for (const w of p.warm.rows) { if (warmSeat(w) !== seat) continue; if (isWaiting(w) && !agentBy.has(w.prospect_id)) waiting++; else shown.push(w) }
+  for (const w of p.warm.rows) { if (warmSeat(w) !== seat || (p.keepPid && !p.keepPid(w.prospect_id))) continue; if (isWaiting(w) && !agentBy.has(w.prospect_id)) waiting++; else shown.push(w) }
   const order = WARM_GROUPS.map(g => g.key) as string[]
   shown.sort((a, b) => order.indexOf(warmGroup(a)) - order.indexOf(warmGroup(b)))
   const agentOnly: ConversationAgentCard[] = seat === 'ivan' ? agentCardsWithoutWarmCards(p.agent.cards, new Set(p.warm.rows.map(w => w.prospect_id))) : []
   const items = signalItems(seat, shown, agentOnly, came, p.byId)
-  const owners = (p.ownerEngagers?.rows ?? []).filter(x => x.tenant === seat)
+  const owners = p.showOwners === false ? [] : (p.ownerEngagers?.rows ?? []).filter(x => x.tenant === seat)
   const rows = items.map(it => {
     if (it.kind === 'warm') {
       const w = it.w

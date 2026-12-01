@@ -13,11 +13,19 @@ export const needsRows = (v: SeatView): Thread[] => [...v.owner, ...v.drafted, .
 export function nextNeedsYou(views: Record<Seat, SeatView>, t: Thread, before?: readonly string[]): Thread | null {
   const seat = seatOf(t.client_id)
   if (!seat) return null
-  const start = SEATS.indexOf(seat)
-  for (let k = 0; k < SEATS.length; k++) {
-    const rows = needsRows(views[SEATS[(start + k) % SEATS.length]]).filter(r => r.prospect_id !== t.prospect_id)
+  return nextNeedsYouIn(SEATS, s => views[s], seat, t, before)
+}
+
+/** The same walk over any seat order (grouped DMs: this LinkedIn seat, the rest of its group, then the
+ *  other groups). `from` is the seat `t` is listed under. */
+export function nextNeedsYouIn<K extends string>(order: readonly K[], viewOf: (k: K) => SeatView, from: K, t: Thread, before?: readonly string[]): Thread | null {
+  const start = order.indexOf(from)
+  if (start < 0) return null
+  for (let k = 0; k < order.length; k++) {
+    const key = order[(start + k) % order.length]
+    const rows = needsRows(viewOf(key)).filter(r => r.prospect_id !== t.prospect_id)
     if (k === 0) {
-      const ids = before?.includes(t.prospect_id) ? before : needsRows(views[seat]).map(r => r.prospect_id)
+      const ids = before?.includes(t.prospect_id) ? before : needsRows(viewOf(from)).map(r => r.prospect_id)
       const at = ids.indexOf(t.prospect_id)
       const live = new Map(rows.map(r => [r.prospect_id, r] as const))
       const after = at < 0 ? [] : ids.slice(at + 1).flatMap(id => live.get(id) ?? [])
