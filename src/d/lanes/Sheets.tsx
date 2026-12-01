@@ -4,6 +4,7 @@
 import { type CcPayload } from '../../lib/campaignControl'
 import { fetchInboundDecisions, INBOUND_LABEL, type InboundDecision } from '../../lib/inbound'
 import { SEAT_NAME, type Seat } from '../seats'
+import type { SeatScope } from '../../lib/sends'
 import { Sheet } from '../ui/Sheet'
 import { LoadLine } from './CampaignSheet'
 import { LedgerSheet } from './LedgerSheet'
@@ -16,8 +17,9 @@ import { dm, type Range } from './model'
 export type SheetKind = 'decisions' | 'log' | 'ledger' | 'delivery' | 'problems'
 
 /** `scope`: grouped Lanes, the one client the sheet may read (validated by the page); every list in it is that client's. */
-export function LanesSheet({ kind, seat, p, pFailed, range, now, setSeat, onClose, scope }: { kind: SheetKind; seat: Seat | null; p: CcPayload | null; pFailed: string | null; range: Range; now: number; setSeat: (s: Seat | null) => void; onClose: () => void; scope?: Seat }) {
-  if (kind === 'log') return <LogSheet seat={scope ?? seat} setSeat={setSeat} fixed={Boolean(scope)} now={now} onClose={onClose} />
+export function LanesSheet({ kind, seat, p, pFailed, range, now, setSeat, onClose, scope, seatScope }: { kind: SheetKind; seat: Seat | null; p: CcPayload | null; pFailed: string | null; range: Range; now: number; setSeat: (s: Seat | null) => void; onClose: () => void; scope?: Seat
+  /** One LinkedIn seat of a split client (the Send log only). */ seatScope?: SeatScope }) {
+  if (kind === 'log') return <LogSheet seat={scope ?? seat} setSeat={setSeat} fixed={Boolean(scope)} scope={seatScope} now={now} onClose={onClose} />
   if (kind === 'ledger') return <LedgerSheet p={p} range={range} onClose={onClose} seats={scope ? [scope] : undefined} />
   if (kind === 'decisions') return <DecisionsSheet seat={scope ?? seat ?? 'ivan'} onClose={onClose} />
   if (kind === 'delivery') return <DeliverySheet p={p} pFailed={pFailed} range={range} onClose={onClose} seats={scope ? [scope] : undefined} />

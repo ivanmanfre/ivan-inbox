@@ -118,16 +118,19 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const gTenants = groupDef(sg.groups, gpick.group)?.seats.map(x => x.tenant).filter((t, i, a) => a.indexOf(t) === i) ?? []
   const sheetTenant: Seat | null = forSeat ?? (one ? one.tenant : gTenants.length === 1 ? gTenants[0] : null)
   const seatBound = sheet != null && sheet !== 'range' && sheet !== 'problems' && sheet !== 'campaign'
-  const tenantWideSheet = grouped && seatBound && (sheetTenant == null || isSplitTenant(sg.groups, sheetTenant) || (forSeat != null && !gTenants.includes(forSeat)))
+  // A split client's Channels and Send log open for one picked seat, read for that seat only (db/20261201c).
+  const seatScope = grouped && one && isSplitTenant(sg.groups, one.tenant) && (sheet === 'channels' || sheet === 'log') && (forSeat == null || forSeat === one.tenant)
+    ? { seatKey: one.key, isDefault: one.isDefault } : undefined
+  const tenantWideSheet = grouped && seatBound && !seatScope && (sheetTenant == null || isSplitTenant(sg.groups, sheetTenant) || (forSeat != null && !gTenants.includes(forSeat)))
   // The Custom range sheet reads no client: an old ?seat=swishdm&sheet=range link still opens it.
-  const noSheet = (Boolean(sharedSeat) && sheet !== 'range') || tenantWideSheet || (q.get('for') != null && !forSeat && isSeatKey(q.get('for')))
+  const noSheet = (Boolean(sharedSeat) && sheet !== 'range' && !seatScope) || tenantWideSheet || (q.get('for') != null && !forSeat && isSeatKey(q.get('for')))
   // Custom range, grouped: only the picked client's rows (a SwishDM seat page shows SwishDM's, never another client's).
   const rangeSeats: Seat[] | undefined = grouped ? (sharedSeat ? [sharedSeat.tenant] : sheetTenant ? [sheetTenant] : gTenants) : undefined
 
   // The client every grouped sheet reads: the validated one, never the old fallback seat.
   const sheetSeat: Seat = grouped && sheetTenant ? sheetTenant : forSeat ?? seat
   // Every grouped sheet is keyed by its client: a client change remounts it, so no row of the previous client is drawn.
-  const sheetKey = `${sheet}:${grouped ? sheetSeat : 'legacy'}`
+  const sheetKey = `${sheet}:${grouped ? sheetSeat : 'legacy'}:${seatScope?.seatKey ?? ''}`
 
   // Every read that failed or timed out (12 s) besides the monitor, said once, with Retry.
   const otherFailed = failedCount(data) - (data.cc.failed && !data.cc.value ? 1 : 0)
@@ -159,14 +162,14 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
             <SeatCards seats={shown} models={models} open={k => setGPick({ group: gpick.group, seat: k })} />
             {gTenants.length === 1 && isSplitTenant(sg.groups, gTenants[0]) && <ClientTotals seat={gTenants[0]} label={groupDef(sg.groups, gpick.group)?.label ?? ''} names={shown.map(x => x.name)} />}
           </>
-          : sharedSeat ? <SharedSeatView s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => setGPick({ group: gpick.group, seat: 'all' })} />
+          : sharedSeat ? <SharedSeatView key={sharedSeat.key} s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => setGPick({ group: gpick.group, seat: 'all' })} />
           : isStudioSeat(seat) ? <AnnaLane key={seat} seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} /> : <SeatView4 key={seat} seat={seat} ctx={ctx} range={range} setRange={setRange} retry={refresh} onCustom={() => go({ sheet: 'range', c: null })} sharedTenant={grouped && isSplitTenant(sg.groups, seat)} />}
       </div>
       {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'range' && <RangeSheet key={sheetKey} seats={rangeSeats} from={q.get('from')} to={q.get('to')} setRange={(from, to) => go({ from, to })} onClose={() => go({ sheet: null, from: null, to: null })} />}
-      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'channels' && <ChannelsSheet key={sheetKey} seat={sheetSeat} setSeat={s => go({ for: s })} now={now} onClose={close} />}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'channels' && <ChannelsSheet key={sheetKey} scope={seatScope} seat={sheetSeat} setSeat={s => go({ for: s })} now={now} onClose={close} />}
       {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'control' && <ControlSheet key={sheetKey} seat={sheetSeat} p={data.cc.value} pFailed={data.cc.failed} gov={data.gov.value?.find(x => x.client_id === sheetSeat) ?? null}
         pauses={data.pauses.value} pausesFailed={data.pauses.failed} now={now} onClose={close} />}
-      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet && (SHEETS as string[]).includes(sheet) &&<LanesSheet key={sheetKey} kind={sheet as SheetKind} seat={forSeat} scope={grouped && sheetTenant ? sheetTenant : undefined} p={data.cc.value} pFailed={data.cc.failed} range={range} now={now} setSeat={s => go({ for: s })} onClose={close} />}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet && (SHEETS as string[]).includes(sheet) &&<LanesSheet key={sheetKey} kind={sheet as SheetKind} seatScope={seatScope} seat={forSeat} scope={grouped && sheetTenant ? sheetTenant : undefined} p={data.cc.value} pFailed={data.cc.failed} range={range} now={now} setSeat={s => go({ for: s })} onClose={close} />}
     </div>
   )
 }

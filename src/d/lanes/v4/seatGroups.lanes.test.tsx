@@ -10,14 +10,14 @@ import LanesPage from './LanesV4'
 
 const seen = vi.hoisted(() => ({ scopes: [] as (string | null)[] }))
 vi.mock('../LogSheet', () => ({
-  LogSheet: ({seat}: {seat: string | null}) => {
+  LogSheet: ({seat, scope}: {seat: string | null; scope?: { seatKey: string; isDefault: boolean }}) => {
     seen.scopes.push(seat)
-    return <span data-review-log-scope={seat ?? 'all'} />
+    return <span data-review-log-scope={seat ?? 'all'} data-review-log-seat={scope ? `${scope.seatKey}:${scope.isDefault}` : 'none'} />
   },
 }))
 
 vi.mock('../ChannelsSheet', () => ({
-  ChannelsSheet: ({seat}: {seat: string}) => <span data-review-channels-scope={seat} />,
+  ChannelsSheet: ({seat, scope}: {seat: string; scope?: { seatKey: string }}) => <span data-review-channels-scope={seat} data-review-channels-seat={scope?.seatKey ?? 'none'} />,
 }))
 function page(hash: string) {
   __setSeatGroupsForTest({ groups: FALLBACK_GROUPS, state: 'registry', on: true })
@@ -64,4 +64,21 @@ it('ARCH group sheets read ARCH only (log, decisions, delivery)', async () => {
   page('#exp/d/lanes?group=arch&sheet=log')
   await waitFor(() => expect(document.querySelector('[data-review-log-scope]')).not.toBeNull())
   expect(document.querySelector('[data-review-log-scope]')?.getAttribute('data-review-log-scope')).toBe('arch')
+})
+
+it('each SwishDM seat page shows its own Send log and Channels, scoped to that seat', async () => {
+  page('#exp/d/lanes?seat=swishdm_zeke')
+  await waitFor(() => expect(document.querySelector('.dl4-seat[data-seat-key="swishdm_zeke"]')).not.toBeNull())
+  // Folds are closed by default: open them.
+  for (const t of ['Channels', 'Send log']) {
+    const b = [...document.querySelectorAll('button')].find(x => x.textContent?.startsWith(t))
+    b?.click()
+  }
+  await waitFor(() => expect(document.querySelector('[data-review-log-seat="swishdm_zeke:false"]')).not.toBeNull())
+  expect(document.querySelector('[data-review-channels-seat="swishdm_zeke"]')).not.toBeNull()
+})
+it('a direct Send log link on Jonathan’s chip opens his own log, never both seats', async () => {
+  page('#exp/d/lanes?seat=swishdm&sheet=log')
+  await waitFor(() => expect(document.querySelector('[role=dialog] [data-review-log-seat], [data-review-log-seat="swishdm:true"]')).not.toBeNull())
+  expect(document.querySelector('[data-review-log-seat="none"][data-review-log-scope="swishdm"]')).toBeNull()
 })

@@ -48,3 +48,6 @@
 /* R17: the Tasks block now shows on every finished read; under the post card it keeps the queue's 24px step. */
 .hm4.hm4-desktop>.ct-home+.hm4-tasks{margin-top:24px}
 .hm4-phone .hm4-q-m{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Grouped (seatGroups): one line per seat inside a client card; each seat's own numbers, never added. */
+.hm4-split{display:flex;flex-wrap:wrap;gap:4px 12px;padding:10px 24px 8px;border-bottom:1px solid var(--line);font-size:12.5px;line-height:18px;color:var(--t3);font-variant-numeric:tabular-nums}
+.hm4-split a{color:inherit;text-decoration:none}.hm4-split a:hover{color:var(--t1)}.hm4-split b{font-weight:500;color:var(--t2)}

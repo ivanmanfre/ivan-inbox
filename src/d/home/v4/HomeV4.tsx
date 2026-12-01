@@ -7,7 +7,8 @@ import { AnswerRow } from '../../ui/AnswerRow'
 import { Figure, mapRead, slotRead } from '../../ui/Figure'
 import { FailLine, Offline } from '../../ui/states'
 import { useOnline } from '../../ui/useOnline'
-import { seriesOf } from '../../lanes/model'
+import { seriesOf, todayOf } from '../../lanes/model'
+import { useSeatGroups } from '../../useSeatGroups'
 import { readyOf } from '../../lanes/glance/ready'
 import { useHome, type HomeData } from '../reads'
 import { HomeTasks } from '../Tasks'
@@ -89,9 +90,28 @@ function Limit({ seat, h }: { seat: Seat; h: HomeData }) {
     {'wait' in r ? <span className="ols-skeleton" aria-label="Reading rate limit" /> : v ? <><span className="hm4-w">{v.word}</span>{time && <small><span className="hm4-sep"> · </span>{time}</small>}</> : 'Rate limit ?'}
   </a><Retry r={r} retry={h.retry.lanes} src="Lanes" /></div>
 }
+/** Grouped (seatGroups): inside a client with several seats, one line per seat with its own numbers, never added:
+ *  DMs waiting (FrameCounts per seat) and, for a seat the send monitor has, invites today against its own cap. */
+function SeatSplit({ seat, h }: { seat: Seat; h: HomeData }) {
+  const sg = useSeatGroups()
+  const counts = useFrameCounts()
+  const g = sg.on ? sg.groups.find(x => x.seats.some(s => s.key === seat && s.isDefault)) : undefined
+  if (!g || g.seats.length < 2) return null
+  return <div className="hm4-split" data-group={g.key} aria-label={`${g.label} seats`}>
+    {g.seats.map(s => {
+      const n = counts.dmsKey[s.key]?.value?.needs
+      const t = todayOf(h.lanes.cc.value, s.key, h.now)
+      // The cap counter's own use; without it '?' (a confirmed-send count is not cap spent).
+      const inv = t ? ` · invites ${t.capUsed ?? '?'}/${t.cap ?? '?'}` : ''
+      return <a key={s.key} href={dHash('dms', null, { seat: s.key })} data-seat-key={s.key}><b>{s.name}</b> {n == null ? '?' : n} waiting{inv}</a>
+    })}
+  </div>
+}
+
 export function SeatCard({ seat, h }: { seat: Seat; h: HomeData }) {
   return <section className="hm4-card" data-seat={seat} aria-label={SEAT_NAME[seat]} data-bx-block>
     <header><span className="hm4-avatar">{SEAT_NAME[seat][0]}</span><h2>{SEAT_NAME[seat]}</h2><Limit seat={seat} h={h} /></header>
+    <SeatSplit seat={seat} h={h} />
     <div className="hm4-card-bands"><Week seat={seat} h={h} /><Review seat={seat} h={h} /><Drafts seat={seat} h={h} /><Invites seat={seat} h={h} /><Ready seat={seat} h={h} /></div>
   </section>
 }
@@ -100,11 +120,12 @@ function RowFail({ src, rs, retry }: { src: string; rs: Read<unknown>[]; retry: 
   const f = rs.find((r): r is { fail: string } => 'fail' in r)
   return f ? <div className="hm4-matrix-fail"><FailLine what={src} why={f.fail} onRetry={retry} /></div> : null
 }
-function Matrix({ h }: { h: HomeData }) {
+function Matrix({ h, seats: shown }: { h: HomeData; seats: Seat[] }) {
   const [open, setOpen] = useState(() => {try{return localStorage.getItem('hm4-ready-open')==='1'}catch{return false}})
   function toggle(){setOpen(v=>{try{localStorage.setItem('hm4-ready-open',v?'0':'1')}catch{/* tab only */}return !v})}
-  const seats = SEATS.filter(s => !isStudioSeat(s))
+  const seats = shown
   return <section className="hm4-matrix" aria-label="Seats at a glance" data-bx-block>
+    {seats.map(s => <SeatSplit key={s} seat={s} h={h} />)}
     <div className="hm4-matrix-row hm4-matrix-head"><span />{seats.map(s=><b key={s}>{SEAT_NAME[s]}</b>)}</div>
     <div className="hm4-matrix-row"><b>Next week</b>{seats.map(s=><div key={s}><Week seat={s} h={h}/></div>)}</div>
     <RowFail src="Content" rs={seats.map(s => h.content[s])} retry={h.retry.content} />
@@ -191,6 +212,9 @@ function Queue({ q }: { q: QueueRead }) {
 }
 
 export default function HomeV4({ layout }: PlaceProps) {
+  // Grouped: the client cards in the group order (Ivan, SwishDM, ARCH, RISE); the old layout keeps its order.
+  const sgHome = useSeatGroups()
+  const cardSeats: Seat[] = sgHome.on ? sgHome.groups.map(g => g.seats.find(x => x.isDefault)?.tenant).filter((t): t is Seat => Boolean(t) && !isStudioSeat(t!)) : SEATS.filter(s => !isStudioSeat(s))
   const motion = useMotionLevel()
   const h = useHome(), online = useOnline()
   // One board read for the bookings and the Tasks column. 12 s without a live answer (a saved board is not one)
@@ -207,6 +231,6 @@ export default function HomeV4({ layout }: PlaceProps) {
     <HotNow />
     {tasks && <HomeTasks v4 ops={ops} stalled={opsStalled} />}
     <h2 className="hm4-lanes-h">Lane numbers</h2>
-    {layout==='phone' ? <Matrix h={h}/> : <div className="hm4-seats">{SEATS.filter(s => !isStudioSeat(s)).map(s=><SeatCard key={s} seat={s} h={h}/>)}</div>}
+    {layout==='phone' ? <Matrix h={h} seats={cardSeats}/> : <div className="hm4-seats">{cardSeats.map(s=><SeatCard key={s} seat={s} h={h}/>)}</div>}
   </div>
 }

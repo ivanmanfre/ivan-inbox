@@ -14,10 +14,18 @@ import { groupDef, type GroupDef, type SeatDef, type SeatKey, type SeatPick } fr
 import type { AnnaRead } from '../anna'
 import { clientOf, controlOf, dm, hm, seatWord, todayOf } from '../model'
 import { CHANNEL_PAUSE_KEYS } from '../reads'
-import { ControlCell, TodayCell, type CellCtx } from '../seatCells'
+import { ControlCell, TodayCell } from '../seatCells'
 import type { LanesData } from '../useLanesData'
 import type { Seat } from '../../seats'
 import { InterestPerformance } from './InterestPerformance'
+import { History } from './History'
+import type { BandCtx } from '../bandCells'
+import type { SeatScope } from '../../../lib/sends'
+import { useOpenSections } from '../prefs'
+import { Inline } from '../LSheet'
+import { Section } from '../Section'
+import { ChannelsSheet } from '../ChannelsSheet'
+import { LogSheet } from '../LogSheet'
 
 const q = (v: number | null | undefined) => (v == null ? '?' : String(v))
 
@@ -162,13 +170,29 @@ export function SeatCards({ seats, models, open }: { seats: SeatDef[]; models: P
 /** A seat that shares its client's lanes with the default seat (Zeke): its own card, its own today and
  *  control cells off the monitor's entry for his account. Supply, campaigns and results are the client's
  *  shared pool, so they stay on the default seat's page. */
-export function SharedSeatView({ s, m, ctx, defaultName, openDefault }: { s: SeatDef; m: SeatCardModel | undefined; ctx: CellCtx; defaultName: string; openDefault: () => void }) {
-  return <div className="dl4-seat" data-seat={s.tenant} data-seat-key={s.key}>
+export function SharedSeatView({ s, m, ctx, defaultName, openDefault }: { s: SeatDef; m: SeatCardModel | undefined; ctx: BandCtx; defaultName: string; openDefault: () => void }) {
+  // This seat's own sends (db/20261201c: the prospect's seat stamp; the default seat = the unstamped rows).
+  const scope: SeatScope = { seatKey: s.key, isDefault: s.isDefault }
+  const [open, toggle] = useOpenSections()
+  // Keyed by the seat (here and by the page): a seat change remounts the reads below, so no row of the previous
+  // seat is ever drawn under the new one.
+  return <div key={s.key} className="dl4-seat" data-seat={s.tenant} data-seat-key={s.key}>
     {m && <SeatCard m={m} />}
     <div className="dl-tc">
       {/* No "Detail" sheet here: the control sheet reads the whole client, not this seat. */}
       <div data-band="today" data-seat={s.key}><TodayCell seat={s.key} ctx={{ ...ctx, openControl: undefined }} /></div>
       <div data-band="control" data-seat={s.key}><ControlCell seat={s.key} ctx={{ ...ctx, openControl: undefined }} /></div>
+    </div>
+    <div className="dl4-below" data-seat-history={s.key}><History seat={s.tenant} ctx={ctx} scope={scope} /></div>
+    <div className="dl-folds">
+      <Inline>
+        <Section id="channels" title="Channels" open={open.channels} onToggle={toggle} summary={`${s.name}’s invites, DMs and InMail, each on its own`}>
+          <ChannelsSheet seat={s.tenant} setSeat={() => {}} now={ctx.now} onClose={() => {}} scope={scope} />
+        </Section>
+        <Section id="log" title="Send log" open={open.log} onToggle={toggle} summary={`${s.name}’s sends and blocked sends, newest first`}>
+          <LogSheet seat={s.tenant} setSeat={() => {}} fixed scope={scope} now={ctx.now} onClose={() => {}} />
+        </Section>
+      </Inline>
     </div>
     <p className="dl-notice">{s.isDefault ? `${s.name} shares SwishDM’s queue, sequence and campaigns with the other seat.` : `${s.name} sends from the same SwishDM queue, sequence and campaigns as ${defaultName}.`} Interest by source for both seats together is under <button type="button" className="dl-more" onClick={openDefault}>All ›</button></p>
   </div>
