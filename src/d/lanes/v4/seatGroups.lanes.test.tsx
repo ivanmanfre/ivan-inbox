@@ -92,3 +92,16 @@ it('each client’s All shows its lead stock again (Ivan 12-01): Ivan’s own qu
   await waitFor(() => expect(document.querySelectorAll('[data-group-supply]').length).toBe(1))
   expect(document.querySelector('[data-group-supply="swishdm"]')?.textContent).toMatch(/One lead queue for Jonathan and Zeke/)
 })
+
+it('a one-seat client (RISE) opens with its seat card first, and each group tab has one line per seat', async () => {
+  page('#exp/d/lanes?group=risedtc')
+  await waitFor(() => expect(document.querySelector('.dl4-seat[data-seat="risedtc"] > .dl4-seatcard[data-seat-key="risedtc"]')).not.toBeNull())
+  const seat = document.querySelector('.dl4-seat[data-seat="risedtc"]')!
+  expect(seat.firstElementChild?.classList.contains('dl4-seatcard')).toBe(true)
+  expect(document.querySelectorAll('[data-group="ivan"] [data-tab-seat]').length).toBe(3)
+  expect(document.querySelector('[data-group="risedtc"] [data-tab-seat="risedtc"]')?.textContent).toMatch(/^Mattan/)
+})
+it('Iván’s chip opens his seat page with his card on top', async () => {
+  page('#exp/d/lanes?seat=ivan')
+  await waitFor(() => expect(document.querySelector('.dl4-seat[data-seat="ivan"] > .dl4-seatcard[data-seat-key="ivan"]')).not.toBeNull())
+})

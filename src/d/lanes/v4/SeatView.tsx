@@ -28,13 +28,16 @@ import { Section } from '../Section'
 import { ControlCell, TodayCell } from '../seatCells'
 import { supplyOf } from '../supply'
 import { InterestPerformance } from './InterestPerformance'
+import { SeatCard, type SeatCardModel } from './SeatGroups'
 
 const noop = () => {}
 
 
 /** `sharedTenant`: grouped, the client has more than one LinkedIn seat (SwishDM: Jonathan + Zeke). Channels and the
  *  Send log read by client only, so they would mix both seats' sends: hidden on a seat's page until they read by account. */
-export function SeatView4({ seat, ctx, range, setRange, onCustom, retry, sharedTenant = false }: { seat: Seat; ctx: BandCtx; range: Range; setRange: (r: Range) => void; onCustom: () => void; retry: () => void; sharedTenant?: boolean }) {
+/** `card` (grouped): the seat's own card on top, the same one its group's All shows, so today's invites against the
+ *  cap are the first thing on the page (Ivan 12-01: "rise doesnt even say how many invites"). */
+export function SeatView4({ seat, ctx, range, setRange, onCustom, retry, sharedTenant = false, card }: { seat: Seat; ctx: BandCtx; range: Range; setRange: (r: Range) => void; onCustom: () => void; retry: () => void; sharedTenant?: boolean; card?: SeatCardModel }) {
   const [open, toggle] = useOpenSections()
   const c = clientOf(ctx.d.cc.value, seat)
   const v = c ? controlOf(c, ctx.now) : null
@@ -51,6 +54,7 @@ export function SeatView4({ seat, ctx, range, setRange, onCustom, retry, sharedT
   return (
     <div className="dl4-seat" data-seat={seat}>
       {v?.incident && <div className="dl4-incident" data-bx-block><div><b>{v.incident.lead}</b><p>{incidentLine(v.incident)}{acked && ' Acknowledged, not recovered.'}</p></div><Btn verb="acknowledge" disabled={acked} onClick={ack}>{acked ? 'Acknowledged' : 'Acknowledge'}</Btn></div>}
+      {card && <SeatCard m={card} />}
       <div className="dl4-filter"><b>{SEAT_NAME[seat]}</b><Segmented markerId="dl4-range" label="Window for the totals" value={range} options={['7d','30d','90d','custom'].map(r => ({ id:r, label:r === 'custom' ? 'Custom' : r }))} onChange={r => r === 'custom' ? onCustom() : setRange(r as Range)} /></div>
       <Numbers seat={seat} ctx={ctx} retry={retry} />
       <div className="dl4-first"><Supply seat={seat} d={ctx.d} s={s} now={ctx.now} retry={retry} />{sharedTenant ? <p className="dl-notice" data-shared-sends="">Sends by lane are read per client, not per LinkedIn seat, so they are not shown on one seat’s page.</p> : <Sending seat={seat} now={ctx.now} />}</div>
