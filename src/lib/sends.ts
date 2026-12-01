@@ -1,5 +1,4 @@
 import { supabase } from './supabase'
-import { currentUserId } from './swr'
 import { DO_NOT_SEND_SQL, isIntentionalStopReason, isNotAFailureReason, isUnreachableSend, NOT_A_FAILURE_SQL, UNREACHABLE_MARKS } from './inbox'
 
 export type SendRow = {
@@ -511,23 +510,13 @@ export async function fetchLeadTags(prospectIds: string[]): Promise<Map<string, 
 /** One seat of a split client: the same rows as inbox_sends_v, inbox_sends_daily_v and inbox_day_ledger_v, for that
  *  seat only (operator_seat_send_rollups, db/20261201c). A malformed answer throws, never an empty seat. */
 export type SeatRollups = { sends: SendRow[]; daily: DailyRow[]; ledger: import('./kpis').LedgerRow[] }
-const rollupMemo = new Map<string, { at: number; p: Promise<SeatRollups> }>()
-export function fetchSeatRollups(seatKey: string, now = Date.now()): Promise<SeatRollups> {
-  // Shared only within one signed-in user: another session in the tab never gets this user's answer.
-  const user = currentUserId()
-  const memoKey = user ? `${user}:${seatKey}` : null
-  const hit = memoKey ? rollupMemo.get(memoKey) : undefined
-  if (hit && now - hit.at < 30_000) return hit.p
-  const p = (async () => {
+// No cache: every caller asks the guarded RPC itself (a cached answer could reach another session in the tab).
+export function fetchSeatRollups(seatKey: string): Promise<SeatRollups> {
+  return (async () => {
     const { data, error } = await supabase.rpc('operator_seat_send_rollups', { p_seat_key: seatKey })
     if (error) throw error
     const r = data as { sends?: unknown; daily?: unknown; ledger?: unknown } | null
     if (!r || !Array.isArray(r.sends) || !Array.isArray(r.daily) || !Array.isArray(r.ledger)) throw new Error('The seat send history came back incomplete.')
     return { sends: r.sends as SendRow[], daily: r.daily as DailyRow[], ledger: r.ledger as SeatRollups['ledger'] }
   })()
-  if (memoKey) {
-    p.catch(() => rollupMemo.delete(memoKey))
-    rollupMemo.set(memoKey, { at: now, p })
-  }
-  return p
 }

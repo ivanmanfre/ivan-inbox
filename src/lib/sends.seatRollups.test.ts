@@ -18,15 +18,15 @@ beforeEach(() => {
 })
 
 it('separates Jonathan and Zeke results by the seat key', async () => {
-  const jonathan = await fetchSeatRollups('swishdm', 100_000)
-  const zeke = await fetchSeatRollups('swishdm_zeke', 100_001)
+  const jonathan = await fetchSeatRollups('swishdm')
+  const zeke = await fetchSeatRollups('swishdm_zeke')
   expect([jonathan.sends[0].sent_total, zeke.sends[0].sent_total]).toEqual([100, 6])
   expect(session.rpc).toHaveBeenCalledTimes(2)
 })
 
 it('consults the RPC guard after switching to a different authenticated user', async () => {
-  await fetchSeatRollups('swishdm', 300_000)
+  await fetchSeatRollups('swishdm')
   session.operator = false
   localStorage.setItem('sb-repro-auth-token', '{"user":{"id":"ordinary-user"}}')
-  await expect(fetchSeatRollups('swishdm', 300_001)).rejects.toThrow('operator only')
+  await expect(fetchSeatRollups('swishdm')).rejects.toThrow('operator only')
 })

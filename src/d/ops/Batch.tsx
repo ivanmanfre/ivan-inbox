@@ -33,9 +33,13 @@ export function Batch({ lane, cards, refresh, look = 'v3', onActed, onHighlight,
   // A failed singleton retains its reason and retry controls after its siblings leave.
   const current = seatBatches(lane, cards.filter(d => !done.has(d.id) && isStillPending(d)), 1)
     .filter(b => b.cards.length > 1 || b.cards.some(d => one[d.id]))
-  const batches = running ? [running.batch, ...current.filter(b => b.key !== running.batch.key)] : current
+  // One bar for every lane (never remounted on a lane switch), so its in-flight ids keep blocking a second verb on
+  // the same cards. What it draws is the lane on screen only: another lane's running batch and receipts stay hidden
+  // until that lane is shown again.
+  const runningHere = running && running.batch.lane === lane ? running : null
+  const batches = runningHere ? [runningHere.batch, ...current.filter(b => b.key !== runningHere.batch.key)] : current
   // A batch that just emptied itself still says what happened (the result line outlives the row).
-  const gone = Object.keys(note).filter(k => !batches.some(b => b.key === k))
+  const gone = Object.keys(note).filter(k => k.endsWith(`:${lane}`) && !batches.some(b => b.key === k))
   if (batches.length === 0 && gone.length === 0) return null
 
   const mark = (ids: string[], on: boolean) => setBusy(s => {
