@@ -220,7 +220,7 @@ export type PanelCol = { key: string; label: string; name: string; tenants: Seat
  *  Off: one column per tenant, as before. */
 export function panelCols(on: boolean, groups: readonly GroupDef[], seats: readonly Seat[], seatName: Record<Seat, string>): PanelCol[] {
   if (!on) return seats.map(s => ({ key: s, label: seatName[s], name: seatName[s], tenants: [s], title: seatName[s] }))
-  return groups.map(g => ({ key: g.key, label: g.key === 'swishdm' ? 'Swish' : g.label, name: g.label, tenants: groupTenants(g), title: `${g.label} (${g.seats.map(x => x.name).join(', ')})` }))
+  return groups.map(g => ({ key: g.key, label: g.key === 'swishdm' ? 'SDM' : g.label, name: g.label, tenants: groupTenants(g), title: `${g.label} (${g.seats.map(x => x.name).join(', ')})` }))
 }
 
 /** A column's number: the sum of its tenants' numbers; unknown when any is unknown, failed when any failed. */

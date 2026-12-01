@@ -4,8 +4,8 @@
 -- · Ownership is the prospect's own stamp (outreach_prospects.sender_account_id), the one the senders and the
 --   immutability trigger use. NULL = the tenant's default seat (Jonathan).
 -- · Any other evidence that disagrees with the stamp (a message stamped with another account, a message that rode a
---   chat on a non-default seat's account while the prospect is not stamped with it, or a stamp that matches no
---   registry seat of that tenant) makes the prospect UNRESOLVED: the app lists it apart, never under a seat.
+--   chat on a registered seat's account other than the stamped one, or a stamp that matches no registry seat of that
+--   tenant) makes the prospect UNRESOLVED: the app lists it apart, never under a seat.
 -- · A non-default seat whose account key is missing or blank makes the whole answer ok=false: the app then treats
 --   every row of that tenant as unresolved, never as "nobody is Zeke's".
 -- · as_of = the read's own time. The app treats a conversation that started after it as unresolved until the next read.
@@ -55,14 +55,17 @@ begin
       join split sp on sp.client_id = cp.client_id
       where m.sender_account_id is not null and m.sender_account_id is distinct from p.sender_account_id
       union
-      -- A message on a non-default seat's own chat while the prospect is not stamped with that seat.
+      -- A message on a chat of ANY registered seat of the client (default included) whose seat is not the one the
+      -- prospect's stamp names (NULL stamp = the default seat). Chats on accounts no seat registers are not evidence.
       select m.prospect_id
       from seats s
       join public.unipile_chats uc on uc.account_id = s.acct
       join public.outreach_messages m on m.unipile_chat_id = uc.chat_id
       join public.outreach_prospects p on p.id = m.prospect_id
       join public.outreach_campaigns cp on cp.id = p.campaign_id and cp.client_id = s.client_id
-      where not s.is_default_seat and s.acct is not null and p.sender_account_id is distinct from s.acct
+      join split sp on sp.client_id = s.client_id
+      where s.acct is not null
+        and (case when s.is_default_seat then p.sender_account_id is not null else p.sender_account_id is distinct from s.acct end)
       union
       -- A stamp that is no registry seat of its tenant.
       select st.prospect_id from stamped st

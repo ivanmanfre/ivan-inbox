@@ -57,6 +57,8 @@ export type ColumnProps = {
   who?: string
   keepPid?: (pid: string) => boolean
   showOwners?: boolean
+  /** Grouped, a split client's seat whose rows are not all proven yet: no count and no "nothing waiting" (never a false zero). */
+  unknown?: boolean
 }
 
 const WHO: Record<Seat, string> = { ivan: 'you', risedtc: 'Mattan', arch: 'Davorin', swishdm: 'Jonathan', anna: 'Anna', leah: 'Leah' }
@@ -159,7 +161,7 @@ export function ColumnBody(p: ColumnProps) {
       ...v.nodraft.map(t => <NoDraftRow key={t.prospect_id} t={t} c={c} />),
     ]
     return <>
-      <Section id="needs" label="Needs you" n={needsCount(v)} folds={folds} rows={needsV4}
+      <Section id="needs" label="Needs you" n={p.unknown ? '?' : needsCount(v)} folds={folds} rows={needsV4}
         before={staleKey && (
           <div className="dm-stale dx-strip" role="note">
             <span>{p.stale.length} draft{p.stale.length === 1 ? '' : 's'} where you already replied</span>
@@ -169,7 +171,7 @@ export function ColumnBody(p: ColumnProps) {
         after={<>
           {emailOwed > 0 && <button type="button" className="dm-note" data-verb="to-email" onClick={p.toEmail}>
             {emailOwed === 1 ? '1 email thread needs you too, in the Email folder' : `${emailOwed} email threads need you too, in the Email folder`}</button>}
-          {needsCount(v) === 0 && <Quiet>{blocked.length ? 'No drafts ready. Check the blocked follow-ups below.' : `Nothing waiting on ${who}.`}</Quiet>}
+          {needsCount(v) === 0 && <Quiet>{p.unknown ? `Not known yet which conversations are ${who}’s.` : blocked.length ? 'No drafts ready. Check the blocked follow-ups below.' : `Nothing waiting on ${who}.`}</Quiet>}
         </>} />
 
       {scheduledSection}
@@ -198,11 +200,11 @@ export function ColumnBody(p: ColumnProps) {
         <Btn danger verb="discard-stale" disabled={c.busy === `stale:${seat}`} onClick={() => { c.setBusy(`stale:${seat}`); void c.verbs.discardStale(p.stale).finally(() => c.setBusy(null)) }}>{c.busy === `stale:${seat}` ? 'Discarding…' : 'Discard stale'}</Btn>
       </div>
     )}
-    <Section id="needs" label="Needs you" n={needsCount(v)} folds={folds} rows={needs}
+    <Section id="needs" label="Needs you" n={p.unknown ? '?' : needsCount(v)} folds={folds} rows={needs}
       after={<>
         {emailOwed > 0 && <button type="button" className="dm-note" data-verb="to-email" onClick={p.toEmail}>
           {emailOwed === 1 ? '1 email thread needs you too, in the Email folder' : `${emailOwed} email threads need you too, in the Email folder`}</button>}
-        {needsCount(v) === 0 && <Quiet>{blocked.length ? 'No drafts ready. Check the blocked follow-ups below.' : `Nothing waiting on ${who}.`}</Quiet>}
+        {needsCount(v) === 0 && <Quiet>{p.unknown ? `Not known yet which conversations are ${who}’s.` : blocked.length ? 'No drafts ready. Check the blocked follow-ups below.' : `Nothing waiting on ${who}.`}</Quiet>}
       </>} />
 
     {scheduledSection}

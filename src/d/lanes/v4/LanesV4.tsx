@@ -109,7 +109,9 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const forSeat = isSeat(q.get('for')) ? (q.get('for') as Seat) : null
   // A sheet asked for a seat that has no sheets of its own (Zeke: his numbers are on his page), or opened while a
   // shared seat's page is up: withheld, never the default seat's sheet in its place.
-  const noSheet = Boolean(sharedSeat) || (q.get('for') != null && !forSeat && isSeatKey(q.get('for')))
+  // Channels and the Send log read by client only: on a split client (SwishDM) they would mix both seats' sends.
+  const tenantWideSheet = (sheet === 'channels' || sheet === 'log') && grouped && isSplitTenant(sg.groups, forSeat ?? seat)
+  const noSheet = Boolean(sharedSeat) || tenantWideSheet || (q.get('for') != null && !forSeat && isSeatKey(q.get('for')))
 
   // Every read that failed or timed out (12 s) besides the monitor, said once, with Retry.
   const otherFailed = failedCount(data) - (data.cc.failed && !data.cc.value ? 1 : 0)

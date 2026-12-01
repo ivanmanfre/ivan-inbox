@@ -42,6 +42,8 @@ export type GroupedModel = {
   /** Where a row sits: its seat, or 'unresolved' for a split client's row whose owner is not proven. */
   slotOf: (t: Pick<Thread, 'prospect_id' | 'client_id'>) => SeatSlot | null
   own: Ownership; ownersFailed: boolean; state: 'loading' | 'registry' | 'fallback'
+  /** The chips' and block heads' numbers per seat (FrameCounts.dmsKey, or this page's own list for a split client). */
+  chipCounts: FrameCounts['dmsKey']
   /** Search hits for the shown seats. */
   matches: Thread[]
   /** In a group's All: each split client's conversations whose owner is not proven, listed apart. */
@@ -91,13 +93,13 @@ function GroupedBody({ m, g }: { m: PageModel; g: GroupedModel }) {
   if (!d.threads.length && d.error) return <Failed what="the conversations" detail={d.error} onRetry={d.refreshAll} />
   const many = g.blocks.length > 1 || g.unassigned.length > 0
   const isSplit = (t: Seat) => g.groups.flatMap(x => x.seats).filter(x => x.tenant === t).length > 1
-  const block = (key: string, tenant: Seat, slot: SeatSlot, title: string, v: SeatView, matches: Thread[], opts: { who?: string; showOwners: boolean; note?: ReactNode; n: number | null }) => {
+  const block = (key: string, tenant: Seat, slot: SeatSlot, title: string, v: SeatView, matches: Thread[], opts: { who?: string; showOwners: boolean; note?: ReactNode; n: number | null; unknown?: boolean }) => {
     const split = isSplit(tenant)
     const keepPid = split ? (pid: string) => g.slotOf(m.byId.get(pid) ?? { prospect_id: pid, client_id: tenant }) === slot : undefined
     return <div key={key} className="dx-seatblock" data-seat-key={slot} data-seat={tenant}>
       {many && <div className="dx-seatblock-h" role="heading" aria-level={3}><b>{title}</b><span>{opts.n == null ? 'needs you unknown' : opts.n ? `${opts.n} need${opts.n === 1 ? 's' : ''} you` : 'nothing waiting'}</span></div>}
       {opts.note}
-      <ColumnBody seat={tenant} seatKey={slot} who={opts.who} keepPid={keepPid} showOwners={opts.showOwners}
+      <ColumnBody seat={tenant} seatKey={slot} who={opts.who} keepPid={keepPid} showOwners={opts.showOwners} unknown={opts.unknown}
         view={v} mode={m.mode} matches={matches} c={rowCtx(m)} byId={m.byId}
         cameBack={d.cameBack} dropCameBack={d.dropCameBack} ownerEngagers={d.ownerEngagers} dropOwnerEngager={d.dropOwnerEngager} warm={d.warm} agent={d.agent} warmVerbs={m.warmVerbs} openWarm={m.openWarm} dated={d.dated.rows} upcoming={d.upcoming} scanDays={d.scanDays}
         stale={slot === 'unresolved' ? [] : split ? m.staleBy[tenant].filter(t => g.slotOf(t) === slot) : m.staleBy[tenant]} toEmail={() => m.setFolder('email')}
@@ -108,8 +110,10 @@ function GroupedBody({ m, g }: { m: PageModel; g: GroupedModel }) {
     {g.blocks.map(b => {
       const split = isSplit(b.tenant)
       const unread = split && !g.own.known
+      // A split client's seat with rows whose owner is not proven: its counts and "nothing waiting" are not known.
+      const unknown = split && (!g.own.known || g.unassigned.some(u => u.tenant === b.tenant))
       return block(b.key, b.tenant, b.key, b.full, g.keyViews[b.key], g.matches.filter(t => g.slotOf(t) === b.key), {
-        who: b.isDefault ? undefined : b.name, showOwners: b.isDefault, n: m.counts.dmsKey[b.key]?.value?.needs ?? null,
+        who: b.isDefault ? undefined : b.name, showOwners: b.isDefault, n: unknown ? null : g.chipCounts[b.key]?.value?.needs ?? null, unknown,
         note: unread ? <Quiet>{g.ownersFailed ? 'Could not read which SwishDM conversations are whose. They are listed under “Seat not proven yet”, not here.' : 'Reading which conversations are whose…'}</Quiet> : undefined,
       })
     })}
@@ -173,7 +177,7 @@ export function DesktopDms({ m }: { m: PageModel }) {
         <SearchV4 ref={m.searchRef} q={m.q} setQ={m.setQ} reach={m.data.threads.length || null} />
       </>} />}
       head={<>
-        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={m.counts.dmsKey} ownersKnown={g.own.known} ownersFailed={g.ownersFailed} />
+        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={g.chipCounts} ownersKnown={g.own.known} ownersFailed={g.ownersFailed} />
         {bulk
           ? <BulkBar checked={m.checked} byId={m.byId} clear={() => m.setChecked(new Set())} onDiscard={ts => { void m.verbs.bulkDiscard(ts, 'The selected drafts.').then(() => m.setChecked(new Set())) }} />
           : <ListHead pick={m.folder ?? ''} folders={<Folders v4 folder={m.folder} setFolder={m.setFolder} views={m.views} />} filter={<TokenBar tokens={m.tokens} setTokens={m.setTokens} />} />}
@@ -231,7 +235,7 @@ export function PhoneDms({ m }: { m: PageModel }) {
       headline={<Headline phone mode={m.mode} views={m.views} counts={m.counts} groups={g.groups} />}
       seats={<>
         <GroupSeg phone groups={g.groups} pick={g.pick} setPick={g.setPick} needs={dmNumbers(m.counts, 'needs')} />
-        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={m.counts.dmsKey} ownersKnown={g.own.known} ownersFailed={g.ownersFailed} />
+        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={g.chipCounts} ownersKnown={g.own.known} ownersFailed={g.ownersFailed} />
       </>}
       stat={<div className="dm-pstat"><span className="dm-pstat-t"><GroupedFoot g={g} /></span><Health data={m.data} /></div>}
       search={<div className="dm-psearch"><SearchField ref={m.searchRef} q={m.q} setQ={m.setQ} reach={m.data.threads.length || null} phone /><TokenBar tokens={m.tokens} setTokens={m.setTokens} /></div>}

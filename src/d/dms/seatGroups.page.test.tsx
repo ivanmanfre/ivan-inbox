@@ -162,5 +162,21 @@ describe('grouped DMs · cross review r1', () => {
       expect(document.querySelector<HTMLTextAreaElement>('.dm-comp textarea')?.value).toBe('my own words')
     } finally { ask.mockRestore() }
   })
+  it('a client this app does not know is offered no stale discard (never another client’s drafts)', async () => {
+    data.threads = [...data.threads, ...threads(drafted('uk', { prospect_name: 'Una Known', client_id: 'unknown-client' }, 2))]
+    const iv = data.threads.find(t => (t as lib.Thread).prospect_id === 'iv') as lib.Thread
+    iv.draftStale = true
+    page('#exp/d/dms?thread=uk')
+    const more = await waitFor(() => { const b = document.querySelector('.dm-pane [data-verb="more"]'); expect(b).not.toBeNull(); return b! })
+    fireEvent.click(more)
+    expect(document.querySelector('.dm-pane [data-verb="stale-discard"]')).toBeNull()
+  })
+  it('with ownership unread and no SwishDM rows yet, the footer and Zeke’s body say unknown, never 0', async () => {
+    data.threads = data.threads.filter(t => (t as lib.Thread).client_id !== 'swishdm')
+    __setSeatGroupsForTest({ own: { known: false, owners: new Map(), unresolved: new Set(), asOf: null }, ownersFailed: true })
+    page('#exp/d/dms?group=swishdm')
+    await waitFor(() => expect(document.querySelector('.dx-seatblock[data-seat-key="swishdm_zeke"]')).not.toBeNull())
+    expect(document.querySelector('.dx-foot')?.textContent).not.toMatch(/replied 7d [0-9]/)
+    expect(document.querySelector('.dx-seatblock[data-seat-key="swishdm_zeke"]')?.textContent).not.toMatch(/Nothing waiting on Zeke/)
+  })
 })
-

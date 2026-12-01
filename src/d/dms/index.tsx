@@ -20,7 +20,7 @@ import { DmAsks } from './asks'
 import type { Mode } from './Column'
 import { DesktopDms, PhoneDms, type PageModel } from './Layouts'
 import type { MenuAct } from './Menu'
-import { outByDay, replied7d, seatView } from './model'
+import { needsCount, outByDay, replied7d, seatView } from './model'
 import { copyText } from './Thread'
 import { useDmsData } from './useDmsData'
 import { useDmVerbs } from './verbs'
@@ -107,8 +107,8 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   const slots = useMemo(() => new Map(threads.map(t => [t.prospect_id, seatKeyOf({ client_id: t.client_id, prospect_id: t.prospect_id, startedAt: threadStart(t) }, own, sg.groups)] as const)), [threads, own, sg.groups])
   const slotOf = useCallback((t: Pick<Thread, 'prospect_id' | 'client_id'>): SeatSlot | null => slots.get(t.prospect_id) ?? seatKeyOf(t, own, sg.groups), [slots, own, sg.groups])
   // The approve copy names the SwishDM seat only when its owner is proven (else "the SwishDM LinkedIn sender").
+  // Grouped or not: the sender is named by the thread's proven owner, never by the layout.
   seatNameRef.current = (t: Thread) => {
-    if (!grouped) return 'Jonathan'
     const k = slotOf(t)
     return k && k !== 'unresolved' ? sg.groups.flatMap(g => g.seats).find(x => x.key === k)?.name ?? null : null
   }
@@ -155,12 +155,20 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     }
     return out
   }, [grouped, sg.groups, threads, now, data.scanDays, data.interestRanks, data.strangers.rows, slotOf, keepOf, strangerKeep])
+  // The chips' numbers: the frame's per-seat number; a split client's seats are counted off this page's own list when
+  // every one of its conversations has a proven seat (the same list the blocks draw), else unknown.
+  const chipCounts = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
+    const tenant = tenantOf(k), base = counts.dmsKey[k]
+    if (!grouped || !isSplitTenant(sg.groups, tenant) || base?.value) return [k, base]
+    const ok = own.known && !unassigned[tenant] && threads.length > 0
+    return [k, ok ? { value: { needs: needsCount(keyViews[k]), drafts: keyViews[k].drafted.length }, failed: false, at: base?.at ?? null } : base]
+  })) as typeof counts.dmsKey, [grouped, sg.groups, counts.dmsKey, own, unassigned, threads.length, keyViews])
   // Each seat's own activity line. Unknown (null) for every seat of a split client while any of its rows is unresolved.
   const keyStats = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
     const tenant = tenantOf(k), split = grouped && isSplitTenant(sg.groups, tenant)
-    if (split && unassigned[tenant]) return [k, null]
+    if (split && (unassigned[tenant] || !own.known || !threads.length)) return [k, null]
     return [k, { days: outByDay(threads, tenant, now, split ? keepOf(k) : undefined), replied: replied7d(threads, tenant, now, split ? keepOf(k) : undefined) }]
-  })) as Record<SeatKey, { days: ReturnType<typeof outByDay>; replied: number } | null>, [grouped, sg.groups, threads, now, keepOf, unassigned])
+  })) as Record<SeatKey, { days: ReturnType<typeof outByDay>; replied: number } | null>, [grouped, sg.groups, threads, now, keepOf, unassigned, own.known])
   const stats = useMemo(() => Object.fromEntries(SEATS.map(s => [s, { days: outByDay(threads, s, now), replied: replied7d(threads, s, now) }])) as PageModel['stats'], [threads, now])
   const matches = useMemo(() => {
     if (mode !== 'search') return { ivan: [], risedtc: [], arch: [] , swishdm: [], anna: [], leah: [] } as Record<Seat, Thread[]>
@@ -178,7 +186,9 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   const shownMatches = grouped ? blocks.flatMap(b => matches[b.tenant].filter(t => slotOf(t) === b.key)) : matches[seat]
   // The stale-draft set a verb may act on, for THIS thread's own seat: a split client's unresolved row gets none.
   const staleFor = (t: Pick<Thread, 'prospect_id' | 'client_id'>): Thread[] => {
-    const tenant = seatOf(t.client_id) ?? 'ivan'
+    // A client this app does not know gets nothing (never another client's drafts).
+    const tenant = seatOf(t.client_id)
+    if (!tenant) return []
     if (!grouped || !isSplitTenant(sg.groups, tenant)) return staleBy[tenant]
     const k = slotOf(t)
     return k == null || k === 'unresolved' ? [] : staleBy[tenant].filter(x => slotOf(x) === k)
@@ -317,7 +327,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     came, dismissCame, seat, setSeat: (s: Seat) => { writeSeat(s); setStored(s); go({ seat: null, thread: null }) }, setFolder: (f: string | null) => go({ folder: f, thread: null }),
     v4, registerGuard,
     staleFor,
-    grouped: grouped ? { groups: sg.groups, pick, setPick, blocks, keyViews, keyStats, slotOf, own, ownersFailed: sg.ownersFailed, state: sg.state, matches: shownMatches,
+    grouped: grouped ? { groups: sg.groups, pick, setPick, blocks, keyViews, keyStats, slotOf, own, chipCounts, ownersFailed: sg.ownersFailed, state: sg.state, matches: shownMatches,
       unassigned: pick.seat === 'all' ? blocks.map(b => b.tenant).filter((t, i, a) => a.indexOf(t) === i && unassigned[t]).map(t => ({ tenant: t, view: unassigned[t]!, matches: matches[t].filter(x => slotOf(x) === 'unresolved') })) : [] } : null,
   }
   const agentChanged = () => { data.reloadAgent(); data.reloadWarm() }
