@@ -78,6 +78,8 @@ export type SeatCardModel = {
   /** The group tab's line for this seat, count first: "Mattan 7/40 today · 0 ready" (Ivan 12-01: "rise doesnt even
    *  say how many invites"). The same invites/cap pair as the card's first line. */
   tab: string
+  /** "7/40": invites today over the cap, null when there is no current count (the phone tab shows only this). */
+  count: string | null
   lines: string[]
   warn: string[]
   waiting: number | null
@@ -91,13 +93,14 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
     const v = studio?.value
     const word = studio?.error ? 'Unverified' : !v ? 'Reading' : !v.enabled ? 'Paused' : v.pause_reason ? 'On hold' : 'Enabled'
     return { ...base, state: { word, tone: studio?.error || v?.pause_reason ? 'warn' : !v?.enabled && v ? 'dim' : 'live', time: null },
-      tab: tabLine(s.name, v ? v.sent_today : null, v ? v.daily_cap : null, word),
+      ...tabOf(s.name, v ? v.sent_today : null, v ? v.daily_cap : null, v?.enabled && !v.pause_reason && v.queued === 0 ? '0 queued' : word),
       lines: v ? [`Invites ${v.sent_today}/${v.daily_cap} today · ${v.pending} awaiting acceptance`, `${v.accepted} accepted · ${v.replied} replied · ${v.queued} queued`] : [studio?.error ? 'Current counts unavailable' : 'Reading…'],
       warn: v?.pause_reason ? [v.pause_reason.replaceAll('_', ' ')] : [] }
   }
   const p = d.cc.value
   const c = clientOf(p, s.key)
-  const w0 = seatWord(c, p ? monitorLiveness(p, now) : 'unknown')
+  const live = p ? monitorLiveness(p, now) : 'unknown'
+  const w0 = seatWord(c, live)
   const t = todayOf(p, s.key, now)
   const v = c ? controlOf(c, now) : null
   const cd = d.counters.value?.find(x => x.seat === s.key && x.action_type === 'dm')
@@ -133,14 +136,16 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
   }
   // "Healthy" with nobody ready to invite reads as all fine while the seat is about to stop: said as it is.
   const w = ready === 0 && w0.word === 'Healthy' ? { word: 'No leads ready', tone: 'warn' } : w0
-  const tab = tabLine(s.name, c ? t?.capUsed ?? t?.inv ?? null : null, c ? t?.cap ?? null : null, w.word === 'No leads ready' ? '0 ready' : w.word)
-  return { ...base, state: { word: w.word, tone: w.tone, time: null }, tab, lines, warn }
+  // A silent monitor's counter may be from before midnight: no count on the tab then, only "unknown, unverified".
+  const fresh = Boolean(c) && live !== 'stale'
+  return { ...base, state: { word: w.word, tone: w.tone, time: null },
+    ...tabOf(s.name, fresh ? t?.capUsed ?? t?.inv ?? null : null, fresh ? t?.cap ?? null : null, w.word === 'No leads ready' ? '0 ready' : w.word), lines, warn }
 }
 
 /** "Mattan 7/40 today · 0 ready"; the count is left out only when the seat has none to show. */
-export function tabLine(name: string, sent: number | null, cap: number | null, word: string): string {
-  const count = sent == null && cap == null ? '' : ` ${q(sent)}/${q(cap)} today`
-  return `${name}${count} · ${word.toLowerCase()}`
+export function tabOf(name: string, sent: number | null, cap: number | null, word: string): { tab: string; count: string | null } {
+  const count = sent == null && cap == null ? null : `${q(sent)}/${q(cap)}`
+  return { tab: `${name}${count ? ` ${count} today` : ''} · ${word.toLowerCase()}`, count }
 }
 
 export function SeatCard({ m, onOpen }: { m: SeatCardModel; onOpen?: () => void }) {
@@ -171,8 +176,13 @@ export function GroupStrip({ groups, pick, setPick, models }: {
           <span className="dl4-tab-head"><span className="dl4-avatar">{x.label[0]}</span><b>{x.label}</b></span>
           {x.seats.map(s => {
             const m = models[s.key]
-            return <span key={s.key} className="dl4-tab-line" data-tab-seat={s.key} title={s.full}>{m ? m.tab : `${s.name} …`}</span>
+            return <span key={s.key} className="dl4-tab-line" data-tab-seat={s.key} title={m?.tab ?? s.full}>{m ? m.tab : `${s.name} …`}</span>
           })}
+          {/* The phone tab is a name only: under it, the invites today of each seat, in chip order. */}
+          <span className="dl4-tab-counts" data-tab-counts={x.key} aria-hidden="true">{(() => {
+            const n = x.seats.map(s => models[s.key]?.count ?? '?')
+            return n.length === 1 ? `${n[0]} today` : n.join(' · ')
+          })()}</span>
         </span>,
       }))} />
     {g && g.seats.length > 1 && <div className="dl4-chips" role="tablist" aria-label={`${g.label} seats`} data-group={g.key}>
