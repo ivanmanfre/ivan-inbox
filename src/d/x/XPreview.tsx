@@ -100,7 +100,9 @@ export function XPostPreview({ text, media, handle, quoteTitle, quoteCover, phot
         )}
         {media && (
           <div className="xs-media">
-            <video src={media} autoPlay muted loop playsInline preload="auto" />
+            {/* No autoplay: a looping autoplay video re-downloaded the whole file every time the desk re-rendered (105 pulls of one 12 MB clip in a day). Click plays it. */}
+            <video src={media} muted loop playsInline preload="metadata" title="Play"
+              onClick={e => { const v = e.currentTarget; if (v.paused) void v.play(); else v.pause() }} />
             <span className="xs-gif">GIF</span>
           </div>
         )}
