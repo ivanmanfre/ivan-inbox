@@ -174,7 +174,9 @@ export function SharedSeatView({ s, m, ctx, defaultName, openDefault }: { s: Sea
   // This seat's own sends (db/20261201c: the prospect's seat stamp; the default seat = the unstamped rows).
   const scope: SeatScope = { seatKey: s.key, isDefault: s.isDefault }
   const [open, toggle] = useOpenSections()
-  return <div className="dl4-seat" data-seat={s.tenant} data-seat-key={s.key}>
+  // Keyed by the seat (here and by the page): a seat change remounts the reads below, so no row of the previous
+  // seat is ever drawn under the new one.
+  return <div key={s.key} className="dl4-seat" data-seat={s.tenant} data-seat-key={s.key}>
     {m && <SeatCard m={m} />}
     <div className="dl-tc">
       {/* No "Detail" sheet here: the control sheet reads the whole client, not this seat. */}

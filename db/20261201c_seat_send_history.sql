@@ -22,7 +22,8 @@ security definer
 set search_path to 'public', 'pg_temp'
 as $function$
   select case
-    when not (auth.role() = 'service_role' or exists (select 1 from public.outreach_agent_accounts a where a.client_id = 'ivan' and auth.uid() = any(a.operator_ids)))
+    -- IS NOT TRUE: a NULL role or uid (no claims) is never authorized.
+    when (auth.role() = 'service_role' or exists (select 1 from public.outreach_agent_accounts a where a.client_id = 'ivan' and auth.uid() = any(a.operator_ids))) is not true
       then 'unauthorized'
     when p.sender_account_id is null then null::text
     else coalesce((

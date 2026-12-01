@@ -162,7 +162,7 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
             <SeatCards seats={shown} models={models} open={k => setGPick({ group: gpick.group, seat: k })} />
             {gTenants.length === 1 && isSplitTenant(sg.groups, gTenants[0]) && <ClientTotals seat={gTenants[0]} label={groupDef(sg.groups, gpick.group)?.label ?? ''} names={shown.map(x => x.name)} />}
           </>
-          : sharedSeat ? <SharedSeatView s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => setGPick({ group: gpick.group, seat: 'all' })} />
+          : sharedSeat ? <SharedSeatView key={sharedSeat.key} s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => setGPick({ group: gpick.group, seat: 'all' })} />
           : isStudioSeat(seat) ? <AnnaLane key={seat} seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} /> : <SeatView4 key={seat} seat={seat} ctx={ctx} range={range} setRange={setRange} retry={refresh} onCustom={() => go({ sheet: 'range', c: null })} sharedTenant={grouped && isSplitTenant(sg.groups, seat)} />}
       </div>
       {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'range' && <RangeSheet key={sheetKey} seats={rangeSeats} from={q.get('from')} to={q.get('to')} setRange={(from, to) => go({ from, to })} onClose={() => go({ sheet: null, from: null, to: null })} />}

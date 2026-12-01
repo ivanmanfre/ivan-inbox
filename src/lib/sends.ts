@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { currentUserId } from './swr'
 import { DO_NOT_SEND_SQL, isIntentionalStopReason, isNotAFailureReason, isUnreachableSend, NOT_A_FAILURE_SQL, UNREACHABLE_MARKS } from './inbox'
 
 export type SendRow = {
@@ -234,7 +235,9 @@ export async function fetchSendLogTotals(
   ])
   if (sent.error) throw sent.error
   if (blocked.error) throw blocked.error
-  return { sent: sent.count ?? 0, blocked: blocked.count ?? 0 }
+  // No exact count in the answer = the total is not known (the sheet says so), never a verified 0.
+  if (sent.count == null || blocked.count == null) throw new Error('The send totals came back without a count.')
+  return { sent: sent.count, blocked: blocked.count }
 }
 
 // The most recent actually-sent rows for one lane — powers the drill-in so you
@@ -510,7 +513,10 @@ export async function fetchLeadTags(prospectIds: string[]): Promise<Map<string, 
 export type SeatRollups = { sends: SendRow[]; daily: DailyRow[]; ledger: import('./kpis').LedgerRow[] }
 const rollupMemo = new Map<string, { at: number; p: Promise<SeatRollups> }>()
 export function fetchSeatRollups(seatKey: string, now = Date.now()): Promise<SeatRollups> {
-  const hit = rollupMemo.get(seatKey)
+  // Shared only within one signed-in user: another session in the tab never gets this user's answer.
+  const user = currentUserId()
+  const memoKey = user ? `${user}:${seatKey}` : null
+  const hit = memoKey ? rollupMemo.get(memoKey) : undefined
   if (hit && now - hit.at < 30_000) return hit.p
   const p = (async () => {
     const { data, error } = await supabase.rpc('operator_seat_send_rollups', { p_seat_key: seatKey })
@@ -519,7 +525,9 @@ export function fetchSeatRollups(seatKey: string, now = Date.now()): Promise<Sea
     if (!r || !Array.isArray(r.sends) || !Array.isArray(r.daily) || !Array.isArray(r.ledger)) throw new Error('The seat send history came back incomplete.')
     return { sends: r.sends as SendRow[], daily: r.daily as DailyRow[], ledger: r.ledger as SeatRollups['ledger'] }
   })()
-  p.catch(() => rollupMemo.delete(seatKey))
-  rollupMemo.set(seatKey, { at: now, p })
+  if (memoKey) {
+    p.catch(() => rollupMemo.delete(memoKey))
+    rollupMemo.set(memoKey, { at: now, p })
+  }
   return p
 }

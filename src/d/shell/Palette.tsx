@@ -70,9 +70,9 @@ export function laneOnScreen(hash: string, stored: string | null = readSeat()): 
   const [path, query = ''] = hash.split('?')
   const q = new URLSearchParams(query)
   const onDms = /^#exp\/d\/dms(?:[/]|$)/.test(path)
-  const v = q.get('lane') ?? q.get('seat') ?? (onDms ? stored ?? '' : '')
+  const v = q.get('lane') ?? q.get('seat') ?? q.get('group') ?? (onDms ? stored ?? '' : '')
   // A LinkedIn seat key (swishdm_zeke) or a group (?group=swishdm) searches its client's lane.
-  const g = v || q.get('group') || ''
+  const g = v
   return g === 'risedtc' || g === 'rise' ? 'risedtc' : g === 'arch' ? 'arch' : g === 'swishdm' || g === 'swishdm_zeke' ? 'swishdm' : 'ivan'
 }
 
