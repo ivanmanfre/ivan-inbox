@@ -75,6 +75,9 @@ const rampOf = (d: LanesData, k: SeatKey): RampCap | null =>
 export type SeatCardModel = {
   key: SeatKey; name: string; full: string
   state: { word: string; tone: string; time: string | null }
+  /** The group tab's line for this seat, count first: "Mattan 7/40 today · 0 ready" (Ivan 12-01: "rise doesnt even
+   *  say how many invites"). The same invites/cap pair as the card's first line. */
+  tab: string
   lines: string[]
   warn: string[]
   waiting: number | null
@@ -88,12 +91,13 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
     const v = studio?.value
     const word = studio?.error ? 'Unverified' : !v ? 'Reading' : !v.enabled ? 'Paused' : v.pause_reason ? 'On hold' : 'Enabled'
     return { ...base, state: { word, tone: studio?.error || v?.pause_reason ? 'warn' : !v?.enabled && v ? 'dim' : 'live', time: null },
+      tab: tabLine(s.name, v ? v.sent_today : null, v ? v.daily_cap : null, word),
       lines: v ? [`Invites ${v.sent_today}/${v.daily_cap} today · ${v.pending} awaiting acceptance`, `${v.accepted} accepted · ${v.replied} replied · ${v.queued} queued`] : [studio?.error ? 'Current counts unavailable' : 'Reading…'],
       warn: v?.pause_reason ? [v.pause_reason.replaceAll('_', ' ')] : [] }
   }
   const p = d.cc.value
   const c = clientOf(p, s.key)
-  const w = seatWord(c, p ? monitorLiveness(p, now) : 'unknown')
+  const w0 = seatWord(c, p ? monitorLiveness(p, now) : 'unknown')
   const t = todayOf(p, s.key, now)
   const v = c ? controlOf(c, now) : null
   const cd = d.counters.value?.find(x => x.seat === s.key && x.action_type === 'dm')
@@ -114,8 +118,10 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
   }
   // Lead stock (Ivan 12-01: "i want to see the lead stock available... like before"). A split client's seats send
   // from one queue, so the same number is said as the shared queue on each card, never added up.
+  let ready: number | null = null
   if (d.ready.value) {
     const su = supplyOf(d, s.tenant, now)
+    ready = su.ready
     if (su.ready != null) lines.push(`Leads ready ${su.ready}${sharedQueue ? ' in the shared queue' : ''}${su.runwayDays != null ? ` · ${su.runwayDays} day${su.runwayDays === 1 ? '' : 's'} at this pace` : ''}`)
   }
   const warn: string[] = []
@@ -125,7 +131,16 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
     const until = d.pauses.value?.byKey?.[k.key]
     if (until && Date.parse(until) > now) warn.push(`${k.label} until ${dm(until)} ${hm(until)}`)
   }
-  return { ...base, state: { word: w.word, tone: w.tone, time: null }, lines, warn }
+  // "Healthy" with nobody ready to invite reads as all fine while the seat is about to stop: said as it is.
+  const w = ready === 0 && w0.word === 'Healthy' ? { word: 'No leads ready', tone: 'warn' } : w0
+  const tab = tabLine(s.name, c ? t?.capUsed ?? t?.inv ?? null : null, c ? t?.cap ?? null : null, w.word === 'No leads ready' ? '0 ready' : w.word)
+  return { ...base, state: { word: w.word, tone: w.tone, time: null }, tab, lines, warn }
+}
+
+/** "Mattan 7/40 today · 0 ready"; the count is left out only when the seat has none to show. */
+export function tabLine(name: string, sent: number | null, cap: number | null, word: string): string {
+  const count = sent == null && cap == null ? '' : ` ${q(sent)}/${q(cap)} today`
+  return `${name}${count} · ${word.toLowerCase()}`
 }
 
 export function SeatCard({ m, onOpen }: { m: SeatCardModel; onOpen?: () => void }) {
@@ -154,10 +169,10 @@ export function GroupStrip({ groups, pick, setPick, models }: {
       options={groups.map(x => ({
         id: x.key, label: <span className="dl4-tab" data-group={x.key}>
           <span className="dl4-tab-head"><span className="dl4-avatar">{x.label[0]}</span><b>{x.label}</b></span>
-          <span className="dl4-tab-line" title={x.seats.map(s => s.full).join(', ')}>{x.seats.map(s => {
+          {x.seats.map(s => {
             const m = models[s.key]
-            return `${s.name} ${m ? m.state.word.toLowerCase() : '…'}`
-          }).join(' · ')}</span>
+            return <span key={s.key} className="dl4-tab-line" data-tab-seat={s.key} title={s.full}>{m ? m.tab : `${s.name} …`}</span>
+          })}
         </span>,
       }))} />
     {g && g.seats.length > 1 && <div className="dl4-chips" role="tablist" aria-label={`${g.label} seats`} data-group={g.key}>
