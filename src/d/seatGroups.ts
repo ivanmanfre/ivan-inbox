@@ -89,25 +89,48 @@ export function parseRegistry(raw: unknown): Registry | null {
   return { enabled: r.enabled !== false, groups }
 }
 
-/** prospect_id -> the non-default seat that owns that conversation. Missing = the tenant's default seat. */
-export type Owners = ReadonlyMap<string, SeatKey>
+/** Who owns which conversation of a split client (operator_seat_owned_prospects, 20261201b).
+ *  `known` false = not read, read failed, or a seat's account is not configured: every row of a split client is
+ *  then UNRESOLVED, never the default seat's. `asOf` = when the database answered: a conversation that started
+ *  after it is unresolved until the next read. `unresolved` = rows whose evidence disagrees with their stamp. */
+export type Ownership = { known: boolean; owners: ReadonlyMap<string, SeatKey>; unresolved: ReadonlySet<string>; asOf: number | null }
+export const UNKNOWN_OWNERSHIP: Ownership = { known: false, owners: new Map(), unresolved: new Set(), asOf: null }
 
-export function parseOwners(raw: unknown): Map<string, SeatKey> {
-  const out = new Map<string, SeatKey>()
-  if (!Array.isArray(raw)) throw new Error('The seat owners read returned no list.')
-  for (const r of raw as Array<{ prospect_id?: unknown; seat_key?: unknown }>) {
-    if (r && typeof r.prospect_id === 'string' && isSeatKey(r.seat_key)) out.set(r.prospect_id, r.seat_key)
+/** The answer, strictly. A malformed answer throws (a failed read, never an empty map that looks like "nobody"). */
+export function parseOwnership(raw: unknown): Ownership {
+  const r = raw as { ok?: unknown; as_of?: unknown; owners?: unknown; unresolved?: unknown } | null
+  if (!r || typeof r !== 'object' || typeof r.ok !== 'boolean' || !Array.isArray(r.owners) || !Array.isArray(r.unresolved)) throw new Error('The seat owners read returned no usable answer.')
+  const asOf = typeof r.as_of === 'string' ? Date.parse(r.as_of) : NaN
+  if (!r.ok || !Number.isFinite(asOf)) return UNKNOWN_OWNERSHIP
+  const owners = new Map<string, SeatKey>()
+  for (const x of r.owners as Array<{ prospect_id?: unknown; seat_key?: unknown }>) {
+    if (!x || typeof x.prospect_id !== 'string' || !isSeatKey(x.seat_key)) throw new Error('The seat owners read returned a row it should not.')
+    owners.set(x.prospect_id, x.seat_key)
   }
-  return out
+  const unresolved = new Set((r.unresolved as unknown[]).filter((x): x is string => typeof x === 'string'))
+  return { known: true, owners, unresolved, asOf }
 }
 
-/** The LinkedIn seat a row belongs to. Null for a client this app does not know (sending refused, as seatOf).
- *  The owner map can only move a row between seats of its OWN tenant. */
-export function seatKeyOf(t: { client_id: string | null | undefined; prospect_id: string }, owners: Owners): SeatKey | null {
+/** Where a row sits: a LinkedIn seat, 'unresolved' (a split client's row whose owner is not proven), or null for a
+ *  client this app does not know (sending refused, as seatOf). The owner map only moves a row inside its own tenant.
+ *  `startedAt`: the conversation's first message, to catch one newer than the ownership read. */
+export type SeatSlot = SeatKey | 'unresolved'
+export function seatKeyOf(t: { client_id: string | null | undefined; prospect_id: string; startedAt?: string | null }, own: Ownership, groups: readonly GroupDef[] = FALLBACK_GROUPS): SeatSlot | null {
   const tenant = seatOf(t.client_id)
   if (!tenant) return null
-  const o = owners.get(t.prospect_id)
-  return o && TENANT[o] === tenant ? o : tenant
+  if (!isSplitTenant(groups, tenant)) return tenant
+  if (!own.known || own.unresolved.has(t.prospect_id)) return 'unresolved'
+  const o = own.owners.get(t.prospect_id)
+  if (o) return TENANT[o] === tenant ? o : 'unresolved'
+  if (t.startedAt && own.asOf != null && Date.parse(t.startedAt) > own.asOf) return 'unresolved'
+  return groups.flatMap(g => g.seats).find(x => x.tenant === tenant && x.isDefault)?.key ?? 'unresolved'
+}
+
+/** A thread's first message time (for the ownership read's cover check). */
+export function threadStart(t: { messages: ReadonlyArray<{ created_at?: string | null; sent_at?: string | null }> }): string | null {
+  let min: string | null = null
+  for (const m of t.messages) { const v = m.created_at ?? m.sent_at ?? null; if (v && (min == null || v < min)) min = v }
+  return min
 }
 
 /** Does a tenant have more than one seat in this list (so its rows must be split by owner)? */

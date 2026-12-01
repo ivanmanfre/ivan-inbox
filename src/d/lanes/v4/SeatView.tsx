@@ -32,7 +32,9 @@ import { InterestPerformance } from './InterestPerformance'
 const noop = () => {}
 
 
-export function SeatView4({ seat, ctx, range, setRange, onCustom, retry }: { seat: Seat; ctx: BandCtx; range: Range; setRange: (r: Range) => void; onCustom: () => void; retry: () => void }) {
+/** `sharedTenant`: grouped, the client has more than one LinkedIn seat (SwishDM: Jonathan + Zeke). Channels and the
+ *  Send log read by client only, so they would mix both seats' sends: hidden on a seat's page until they read by account. */
+export function SeatView4({ seat, ctx, range, setRange, onCustom, retry, sharedTenant = false }: { seat: Seat; ctx: BandCtx; range: Range; setRange: (r: Range) => void; onCustom: () => void; retry: () => void; sharedTenant?: boolean }) {
   const [open, toggle] = useOpenSections()
   const c = clientOf(ctx.d.cc.value, seat)
   const v = c ? controlOf(c, ctx.now) : null
@@ -70,12 +72,12 @@ export function SeatView4({ seat, ctx, range, setRange, onCustom, retry }: { sea
           <ClientCost seat={seat} />
         </Section>
         <Inline>
-          <Section id="channels" title="Channels" open={open.channels} onToggle={toggle} summary="invites, DMs and InMail, each on its own">
+          {!sharedTenant && <Section id="channels" title="Channels" open={open.channels} onToggle={toggle} summary="invites, DMs and InMail, each on its own">
             <ChannelsSheet seat={seat} setSeat={noop} now={ctx.now} onClose={noop} />
-          </Section>
-          <Section id="log" title="Send log" open={open.log} onToggle={toggle} summary={`${SEAT_NAME[seat]}'s sends and blocked sends, newest first`}>
+          </Section>}
+          {!sharedTenant && <Section id="log" title="Send log" open={open.log} onToggle={toggle} summary={`${SEAT_NAME[seat]}'s sends and blocked sends, newest first`}>
             <LogSheet seat={seat} setSeat={noop} now={ctx.now} onClose={noop} />
-          </Section>
+          </Section>}
           <Section id="problems" title="Recurring problems" open={open.problems} onToggle={toggle}
             summary={ctx.d.cc.value ? `${probs} picked today, every seat` : null}>
             <ProblemsSheet p={ctx.d.cc.value} pFailed={ctx.d.cc.failed} onClose={noop} />

@@ -36,7 +36,8 @@ import { LinkedInConnectionLane } from '../LinkedInConnectionLane'
 import { LanesSheet, type SheetKind } from '../Sheets'
 import { failedCount, useLanesData } from '../useLanesData'
 import { GroupStrip, SeatCards, SharedSeatView, seatCardModel, useRamps, type SeatCardModel } from './SeatGroups'
-import { groupDef, groupOf, pickSeats, pickToStored, resolvePick, type SeatKey, type SeatPick } from '../../seatGroups'
+import { groupDef, isSeatKey, isSplitTenant, pickSeats, pickToStored, resolvePick, type SeatKey, type SeatPick } from '../../seatGroups'
+import { SEAT_KEY as LANES_SEAT_KEY } from '../prefs'
 import { useSeatGroups } from '../../useSeatGroups'
 import { useFrameCounts } from '../../counts/useFrameCounts'
 import '../lanes.css'
@@ -45,6 +46,7 @@ import './lanes4.css'
 
 const LANES_PICK = 'd-lanes-pick-v2'
 function readLanesPick(): string | null { try { return localStorage.getItem(LANES_PICK) } catch { return null } }
+function rawStoredSeat(): string | null { try { return localStorage.getItem(LANES_SEAT_KEY) } catch { return null } }
 function writeLanesPick(p: SeatPick) { try { localStorage.setItem(LANES_PICK, pickToStored(p)) } catch { /* private mode */ } }
 
 const SHEETS: SheetKind[] = ['decisions', 'log', 'ledger', 'delivery', 'problems']
@@ -75,7 +77,8 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const counts = useFrameCounts()
   const grouped = sg.on && !setupKey
   const [keptPick, setKeptPick] = useState<string | null>(readLanesPick)
-  const gpick: SeatPick = resolvePick(sg.groups, setupSeat ?? q.get('seat'), q.get('group'), keptPick ?? `g:${groupOf(kept)}`, 'ivan')
+  // A remembered old Lanes tab (d-lanes-seat-v1) passes straight through as its seat; nothing saved = Ivan's All.
+  const gpick: SeatPick = resolvePick(sg.groups, setupSeat ?? q.get('seat'), q.get('group'), keptPick ?? rawStoredSeat(), 'ivan')
   const shown = pickSeats(sg.groups, gpick)
   const one = gpick.seat === 'all' ? null : shown[0] ?? null
   const seat: Seat = grouped ? (one && one.key !== 'swishdm_zeke' ? one.tenant : one?.tenant ?? 'ivan') : setupSeat ?? (isSeat(q.get('seat')) ? (q.get('seat') as Seat) : cols.includes(kept) ? kept : cols[0])
@@ -104,6 +107,9 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
 
   const ans = answerOf(data.cc.value, cols, now, null)
   const forSeat = isSeat(q.get('for')) ? (q.get('for') as Seat) : null
+  // A sheet asked for a seat that has no sheets of its own (Zeke: his numbers are on his page), or opened while a
+  // shared seat's page is up: withheld, never the default seat's sheet in its place.
+  const noSheet = Boolean(sharedSeat) || (q.get('for') != null && !forSeat && isSeatKey(q.get('for')))
 
   // Every read that failed or timed out (12 s) besides the monitor, said once, with Retry.
   const otherFailed = failedCount(data) - (data.cc.failed && !data.cc.value ? 1 : 0)
@@ -133,13 +139,13 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
         {setupKey ? <LinkedInConnectionLane setup={setup} read={anna.read} refresh={anna.refresh} />
           : groupAll ? <SeatCards seats={shown} models={models} open={k => setGPick({ group: gpick.group, seat: k })} />
           : sharedSeat ? <SharedSeatView s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => { const d0 = groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault); if (d0) setGPick({ group: gpick.group, seat: d0.key }) }} />
-          : isStudioSeat(seat) ? <AnnaLane key={seat} seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} /> : <SeatView4 key={seat} seat={seat} ctx={ctx} range={range} setRange={setRange} retry={refresh} onCustom={() => go({ sheet: 'range', c: null })} />}
+          : isStudioSeat(seat) ? <AnnaLane key={seat} seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} /> : <SeatView4 key={seat} seat={seat} ctx={ctx} range={range} setRange={setRange} retry={refresh} onCustom={() => go({ sheet: 'range', c: null })} sharedTenant={grouped && isSplitTenant(sg.groups, seat)} />}
       </div>
-      {!setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'range' && <RangeSheet from={q.get('from')} to={q.get('to')} setRange={(from, to) => go({ from, to })} onClose={() => go({ sheet: null, from: null, to: null })} />}
-      {!setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'channels' && <ChannelsSheet seat={forSeat ?? seat} setSeat={s => go({ for: s })} now={now} onClose={close} />}
-      {!setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'control' && <ControlSheet seat={forSeat ?? seat} p={data.cc.value} pFailed={data.cc.failed} gov={data.gov.value?.find(x => x.client_id === (forSeat ?? seat)) ?? null}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'range' && <RangeSheet from={q.get('from')} to={q.get('to')} setRange={(from, to) => go({ from, to })} onClose={() => go({ sheet: null, from: null, to: null })} />}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'channels' && <ChannelsSheet seat={forSeat ?? seat} setSeat={s => go({ for: s })} now={now} onClose={close} />}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'control' && <ControlSheet seat={forSeat ?? seat} p={data.cc.value} pFailed={data.cc.failed} gov={data.gov.value?.find(x => x.client_id === (forSeat ?? seat)) ?? null}
         pauses={data.pauses.value} pausesFailed={data.pauses.failed} now={now} onClose={close} />}
-      {!setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet && (SHEETS as string[]).includes(sheet) &&<LanesSheet kind={sheet as SheetKind} seat={forSeat} p={data.cc.value} pFailed={data.cc.failed} range={range} now={now} setSeat={s => go({ for: s })} onClose={close} />}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet && (SHEETS as string[]).includes(sheet) &&<LanesSheet kind={sheet as SheetKind} seat={forSeat} p={data.cc.value} pFailed={data.cc.failed} range={range} now={now} setSeat={s => go({ for: s })} onClose={close} />}
     </div>
   )
 }

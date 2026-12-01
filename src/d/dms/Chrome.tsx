@@ -3,7 +3,7 @@
 import type { Thread } from '../../lib/inbox'
 import { dmNumbers, type FrameCounts } from '../counts/useFrameCounts'
 import { SEATS, SEAT_NAME, type Seat } from '../seats'
-import { groupSum, type GroupDef } from '../seatGroups'
+import { groupSum, groupTenants, type GroupDef } from '../seatGroups'
 import { AnswerRow, N } from '../ui/AnswerRow'
 import { Btn } from '../ui/Key'
 import { warsawHm } from '../ui/time'
@@ -23,6 +23,11 @@ export function Headline({ mode, views, counts, tools, noSub = false, phone = fa
   /** Brief 4: the sub line is drawn by the page's band tools instead. */ noSub?: boolean
   /** Grouped DMs: the needs line names the four groups (each the sum of its seats' needs you). */ groups?: readonly GroupDef[] }) {
   const needs = dmNumbers(counts, 'needs')
+  // Grouped: Likely spam and Email name the client groups (each its own tenants' rows), never one seat for a client.
+  if (groups && (mode === 'spam' || mode === 'email')) {
+    const per = groups.map(g => ({ g, n: groupTenants(g).reduce((a, t) => a + (mode === 'spam' ? spamCount(views[t]) : views[t].emailWaiting.length), 0) }))
+    return <AnswerRow title={<>{mode === 'spam' ? 'Likely spam' : 'Email waiting on you'}: {per.map((x, i) => <span key={x.g.key}>{i > 0 ? ', ' : ''}{x.g.label} <N v={x.n} /></span>)}.</>} tools={tools} />
+  }
   if (groups && mode === 'conversations') {
     const per = groups.map(g => ({ g, n: groupSum(g, needs) }))
     const said = per.map(x => `${x.g.label} ${x.n ?? 'unknown'}`).join(', ')

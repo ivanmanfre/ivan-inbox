@@ -55,7 +55,7 @@ const studio = { ai_model: 'inbox_on_demand_reply' }
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true }); vi.setSystemTime(NOW); vi.clearAllMocks(); localStorage.clear()
   __resetSkinForTests(new Set(V4))
-  __setSeatGroupsForTest({ groups: FALLBACK_GROUPS, state: 'registry', on: true, owners: new Map([['z1', 'swishdm_zeke']]), ownersKnown: true, ownersFailed: false })
+  __setSeatGroupsForTest({ groups: FALLBACK_GROUPS, state: 'registry', on: true, own: { known: true, owners: new Map([['z1', 'swishdm_zeke']]), unresolved: new Set(), asOf: NOW }, ownersFailed: false })
   data.threads = [
     ...threads(drafted('iv', { prospect_name: 'Ida Vance', client_id: 'ivan' }, 5)),
     ...threads(drafted('an', { prospect_name: 'Ana Nunes', client_id: 'anna', ...studio }, 6)),
@@ -109,3 +109,58 @@ describe('grouped DMs', () => {
     expect(draftOf('an').draft.client_id).toBe('anna')
   })
 })
+
+// Cross review r1 (Codex gpt-6.2-sol) reproducers, kept as regressions.
+describe('grouped DMs · cross review r1', () => {
+  it('a remembered old tab (anna) opens Anna’s chip', async () => {
+    localStorage.setItem('d.dms.seat.v1', 'anna')
+    page('#exp/d/dms')
+    await waitFor(() => expect(document.querySelector('[data-chip][aria-selected="true"]')?.getAttribute('data-chip')).toBe('anna'))
+  })
+  it('a thread-only link opens that thread in its own group', async () => {
+    page('#exp/d/dms?thread=ar')
+    await waitFor(() => expect(document.querySelector('.dm-pane')?.textContent).toContain('Arne Roe'))
+    expect(document.querySelector('[data-group][role="tab"][aria-selected="true"]')?.getAttribute('data-group')).toBe('arch')
+  })
+  it('with ownership unread, SwishDM rows sit under “Seat not proven yet”, never under Jonathan; activity is unknown', async () => {
+    __setSeatGroupsForTest({ own: { known: false, owners: new Map(), unresolved: new Set(), asOf: null }, ownersFailed: true })
+    page('#exp/d/dms?group=swishdm')
+    await waitFor(() => expect(document.querySelector('.dx-seatblock[data-seat-key="unresolved"]')).not.toBeNull())
+    expect(rowIds('.dx-seatblock[data-seat-key="swishdm"]')).toEqual([])
+    expect(rowIds('.dx-seatblock[data-seat-key="unresolved"]')).toEqual(expect.arrayContaining(['j1', 'z1']))
+    expect(document.querySelector('.dx-foot')?.textContent).not.toMatch(/replied 7d [0-9]/)
+    expect(document.querySelector('[data-chip="swishdm"] .dx-badge')?.textContent).toBe('?')
+  })
+  it('a conversation that started after the ownership read is unresolved, not Jonathan’s', async () => {
+    __setSeatGroupsForTest({ own: { known: true, owners: new Map(), unresolved: new Set(), asOf: NOW - 3_600_000 * 27.5 } })
+    page('#exp/d/dms?group=swishdm')
+    // j1's first message is older than asOf (kept), z1 started after it (unresolved).
+    await waitFor(() => expect(rowIds('.dx-seatblock[data-seat-key="unresolved"]')).toContain('z1'))
+    expect(rowIds('.dx-seatblock[data-seat-key="swishdm"]')).toContain('j1')
+    expect(rowIds('.dx-seatblock[data-seat-key="swishdm"]')).not.toContain('z1')
+  })
+  it('Discard stale from Zeke’s pane only touches Zeke’s drafts', async () => {
+    const jon = data.threads.find(t => (t as lib.Thread).prospect_id === 'j1') as lib.Thread
+    const zeke = data.threads.find(t => (t as lib.Thread).prospect_id === 'z1') as lib.Thread
+    jon.draftStale = zeke.draftStale = true
+    page('#exp/d/dms?seat=swishdm_zeke&thread=z1')
+    fireEvent.click(await waitFor(() => { const b = document.querySelector('.dm-pane [data-verb="more"]'); expect(b).not.toBeNull(); return b! }))
+    fireEvent.click(await waitFor(() => { const b = document.querySelector('.dm-pane [data-verb="stale-discard"]'); expect(b).not.toBeNull(); return b! }))
+    fireEvent.click(await waitFor(() => { const b = document.querySelector('[data-verb="confirm-bulk"]'); expect(b).not.toBeNull(); return b! }))
+    const ids = await waitFor(() => { expect(lib.discardLegs).toHaveBeenCalledTimes(1); return vi.mocked(lib.discardLegs).mock.calls[0][0].map(m => m!.id) })
+    expect(ids).toEqual([zeke.draft!.id])
+  })
+  it('cancelling a group change keeps the pick and the typed reply', async () => {
+    page('#exp/d/dms?group=ivan')
+    const box = await waitFor(() => { const b = document.querySelector<HTMLTextAreaElement>('.dm-comp textarea'); expect(b).not.toBeNull(); return b! })
+    fireEvent.change(box, { target: { value: 'my own words' } })
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+    try {
+      fireEvent.click(document.querySelector('[data-group="arch"][role="tab"]')!)
+      expect(ask).toHaveBeenCalledTimes(1)
+      expect(localStorage.getItem('d.dms.pick.v2')).toBeNull()
+      expect(document.querySelector<HTMLTextAreaElement>('.dm-comp textarea')?.value).toBe('my own words')
+    } finally { ask.mockRestore() }
+  })
+})
+

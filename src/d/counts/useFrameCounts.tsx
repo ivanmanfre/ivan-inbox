@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fetchSystemAlerts, shapeAlerts, type AlertGroup, type SystemAlert } from '../../lib/systemAlerts'
-import { SEATS, isStudioSeat, type Seat, type SeatNumbers } from '../seats'
+import { SEATS, isStudioSeat, seatOf, type Seat, type SeatNumbers } from '../seats'
 import { fetchBellCounts, type BellCounts } from './bell'
 import { fetchContentWaiting } from './content'
 import { countDmSeat, fetchDmSeatCount, type DmSeatCount } from './dmDrafts'
@@ -10,8 +10,8 @@ import { fetchNextCall, type NextCall } from './nextCall'
 import { supabase } from '../../lib/supabase'
 import { fetchOpsWaiting } from './ops'
 import { ReadTimeout, RETRY_MS, withTimeout } from '../ui/timeout'
-import { SEAT_KEYS, isSplitTenant, seatKeyOf, tenantOf, type SeatKey } from '../seatGroups'
-import { useSeatGroups, type SeatGroupsState } from '../useSeatGroups'
+import { SEAT_KEYS, isSplitTenant, seatKeyOf, tenantOf, threadStart, type SeatKey } from '../seatGroups'
+import { refreshOwners, useSeatGroups, type SeatGroupsState } from '../useSeatGroups'
 import type { Thread } from '../../lib/inbox'
 
 // ---------------------------------------------------------------------------
@@ -278,6 +278,15 @@ export function FrameCountsProvider({ children, readers = LIVE, savedSeed }: { c
 
   const sg = useSeatGroups()
   const dmsKey = useMemo(() => splitDms(dmsLive ?? dms, dmsLive ? inboxThreads ?? null : null, sg, Date.now()), [dmsLive, dms, inboxThreads, sg])
+  // A split client's conversation newer than the ownership read stays unresolved: read ownership again (at most
+  // every 30 s; the store shares one request in flight).
+  useEffect(() => {
+    if (!inboxThreads?.length || !sg.on) return
+    const asOf = sg.own.asOf
+    if (asOf != null && Date.now() - asOf < 30_000) return
+    const stale = inboxThreads.some(t => { const s = seatOf(t.client_id); if (!s || !isSplitTenant(sg.groups, s)) return false; const st = threadStart(t); return !sg.own.known || (st != null && asOf != null && Date.parse(st) > asOf) })
+    if (stale) void refreshOwners()
+  }, [inboxThreads, sg.on, sg.own, sg.groups])
   const value = useMemo<FrameCounts>(
     () => ({ dms: dmsLive ?? dms, dmsKey, content, ops, nextCall, bell, alerts, health, magnets, calls, refresh }),
     [dmsLive, dms, dmsKey, content, ops, nextCall, bell, alerts, health, magnets, calls, refresh],
@@ -285,20 +294,22 @@ export function FrameCountsProvider({ children, readers = LIVE, savedSeed }: { c
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
-/** Per LinkedIn seat. A one-seat tenant is its tenant's slice. A split tenant's seats are counted off the
- *  live inbox threads by owner; while the owner map or the live list is missing, the default seat keeps the
- *  tenant's number only when nobody is owned by another seat, and every other case is unknown (never a guess). */
-export function splitDms(base: Record<Seat, Slice<DmSeatCount>>, liveThreads: Thread[] | null, sg: Pick<SeatGroupsState, 'groups' | 'owners' | 'ownersKnown' | 'ownersFailed'>, now: number): Record<SeatKey, Slice<DmSeatCount>> {
+/** Per LinkedIn seat. A one-seat tenant is its tenant's slice. A split tenant's seats (SwishDM: Jonathan, Zeke) are
+ *  counted off the live inbox threads by proven owner, and only when ownership covers every conversation of that
+ *  tenant on the list: one unresolved conversation (owner not read, evidence in conflict, or newer than the read)
+ *  makes every seat of the tenant unknown. Never the tenant's number under one seat, never a guessed 0. */
+export function splitDms(base: Record<Seat, Slice<DmSeatCount>>, liveThreads: Thread[] | null, sg: Pick<SeatGroupsState, 'groups' | 'own' | 'ownersFailed'>, now: number): Record<SeatKey, Slice<DmSeatCount>> {
   const out = {} as Record<SeatKey, Slice<DmSeatCount>>
+  const slots = new Map<string, ReturnType<typeof seatKeyOf>>()
+  const slotOf = (t: Thread) => { let v = slots.get(t.prospect_id); if (v === undefined) { v = seatKeyOf({ client_id: t.client_id, prospect_id: t.prospect_id, startedAt: threadStart(t) }, sg.own, sg.groups); slots.set(t.prospect_id, v) } return v }
   for (const k of SEAT_KEYS) {
     const tenant = tenantOf(k)
     const b = base[tenant]
     if (!isSplitTenant(sg.groups, tenant)) { out[k] = b; continue }
-    const isDefault = sg.groups.flatMap(g => g.seats).find(s => s.key === k)?.isDefault ?? k === tenant
-    const anyOwned = [...sg.owners.values()].some(o => tenantOf(o) === tenant)
-    if (sg.ownersKnown && !anyOwned) { out[k] = isDefault ? b : { value: b.value ? { drafts: 0, needs: 0 } : null, failed: b.failed, at: b.at }; continue }
-    if (sg.ownersKnown && liveThreads) { out[k] = { value: countDmSeat(liveThreads, tenant, now, t => seatKeyOf(t, sg.owners) === k), failed: false, at: b.at }; continue }
-    out[k] = { value: null, failed: b.failed || sg.ownersFailed, at: null }
+    const covered = liveThreads != null && sg.own.known && !liveThreads.some(t => seatOf(t.client_id) === tenant && slotOf(t) === 'unresolved')
+    out[k] = covered
+      ? { value: countDmSeat(liveThreads!, tenant, now, t => slotOf(t) === k), failed: false, at: b.at }
+      : { value: null, failed: b.failed || sg.ownersFailed, at: null }
   }
   return out
 }

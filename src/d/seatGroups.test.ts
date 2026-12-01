@@ -1,6 +1,6 @@
 // Seat groups (2026-12-01). Invented data only: this repo is public.
 import { describe, expect, it } from 'vitest'
-import { FALLBACK_GROUPS, colValue, localGroupsOverride, panelCols, parseOwners, parseRegistry, resolvePick, seatKeyOf, type GroupDef } from './seatGroups'
+import { FALLBACK_GROUPS, UNKNOWN_OWNERSHIP, colValue, localGroupsOverride, panelCols, parseOwnership, parseRegistry, resolvePick, seatKeyOf, type GroupDef, type Ownership } from './seatGroups'
 import { splitDms } from './counts/useFrameCounts'
 import { SEATS, SEAT_NAME } from './seats'
 import { groupThreads } from '../lib/inbox'
@@ -30,17 +30,24 @@ describe('the registry', () => {
 })
 
 describe('who a conversation belongs to', () => {
-  const owners = parseOwners([{ prospect_id: 'p-zeke', seat_key: 'swishdm_zeke' }, { prospect_id: 'p-ivan', seat_key: 'swishdm_zeke' }, { bad: 1 }])
-  it('moves a row only between seats of its own tenant', () => {
-    expect(seatKeyOf({ client_id: 'swishdm', prospect_id: 'p-zeke' }, owners)).toBe('swishdm_zeke')
-    expect(seatKeyOf({ client_id: 'swishdm', prospect_id: 'p-other' }, owners)).toBe('swishdm')
-    // An owner entry for an Ivan row can never pull it into SwishDM.
-    expect(seatKeyOf({ client_id: 'ivan', prospect_id: 'p-ivan' }, owners)).toBe('ivan')
-    expect(seatKeyOf({ client_id: null, prospect_id: 'x' }, owners)).toBe('ivan')
-    expect(seatKeyOf({ client_id: 'unknown-client', prospect_id: 'x' }, owners)).toBeNull()
+  const own = parseOwnership({ ok: true, as_of: '2026-12-01T10:00:00Z', owners: [{ prospect_id: 'p-zeke', seat_key: 'swishdm_zeke' }, { prospect_id: 'p-ivan', seat_key: 'swishdm_zeke' }], unresolved: ['p-odd'] })
+  it('moves a row only between seats of its own tenant; a cross-tenant owner entry is unresolved, never moved', () => {
+    expect(seatKeyOf({ client_id: 'swishdm', prospect_id: 'p-zeke' }, own)).toBe('swishdm_zeke')
+    expect(seatKeyOf({ client_id: 'swishdm', prospect_id: 'p-other', startedAt: '2026-11-30T10:00:00Z' }, own)).toBe('swishdm')
+    expect(seatKeyOf({ client_id: 'ivan', prospect_id: 'p-ivan' }, own)).toBe('ivan')
+    expect(seatKeyOf({ client_id: null, prospect_id: 'x' }, own)).toBe('ivan')
+    expect(seatKeyOf({ client_id: 'unknown-client', prospect_id: 'x' }, own)).toBeNull()
   })
-  it('throws on a non-list owners answer (never an empty map that looks like "nobody is Zeke’s")', () => {
-    expect(() => parseOwners(null)).toThrow()
+  it('conflicting evidence, an unread answer, or a conversation newer than the read are unresolved', () => {
+    expect(seatKeyOf({ client_id: 'swishdm', prospect_id: 'p-odd' }, own)).toBe('unresolved')
+    expect(seatKeyOf({ client_id: 'swishdm', prospect_id: 'p-new', startedAt: '2026-12-01T11:00:00Z' }, own)).toBe('unresolved')
+    expect(seatKeyOf({ client_id: 'swishdm', prospect_id: 'p-zeke' }, UNKNOWN_OWNERSHIP)).toBe('unresolved')
+    expect(seatKeyOf({ client_id: 'arch', prospect_id: 'x' }, UNKNOWN_OWNERSHIP)).toBe('arch')
+  })
+  it('an unconfigured seat account is not "nobody is Zeke’s"; a malformed answer throws', () => {
+    expect(parseOwnership({ ok: false, reason: 'account_unavailable', as_of: '2026-12-01T10:00:00Z', owners: [], unresolved: [] }).known).toBe(false)
+    expect(() => parseOwnership([])).toThrow()
+    expect(() => parseOwnership(null)).toThrow()
   })
 })
 
@@ -59,6 +66,7 @@ describe('old links and saved picks', () => {
     expect(pick(null, null, 'g:ivan')).toEqual({ group: 'ivan', seat: 'all' })
     expect(pick(null, null, 'leah')).toEqual({ group: 'ivan', seat: 'leah' })
     expect(pick(null, null, 'junk')).toEqual({ group: 'arch', seat: 'arch' })
+    expect(pick(null, null, 'ivan')).toEqual({ group: 'ivan', seat: 'ivan' })
     expect(pick('junk', 'junk', null)).toEqual({ group: 'arch', seat: 'arch' })
   })
 })
@@ -71,28 +79,30 @@ describe('numbers are never added across seats except needs-you inside one group
     expect(cols.map(c => colValue(c, n).n)).toEqual([6, 4, 0, null])
     expect(panelCols(false, G, SEATS, SEAT_NAME).map(c => c.key)).toEqual([...SEATS])
   })
-  it('splits SwishDM by owner; Zeke is unknown, never Jonathan’s number, while the owner map is missing', () => {
+  it('splits SwishDM by proven owner; every SwishDM seat is unknown while any SwishDM row is unresolved', () => {
     const threads = groupThreads([
       ...drafted('p-jon', { client_id: 'swishdm' }), ...owedNoDraft('p-zeke', { client_id: 'swishdm' }), ...drafted('p-ivan', { client_id: 'ivan' }),
     ], new Set(), NOW)
     const base = Object.fromEntries(SEATS.map(s => [s, { value: { drafts: 9, needs: 9 }, failed: false, at: 1 }])) as Parameters<typeof splitDms>[0]
-    const owners = new Map([['p-zeke', 'swishdm_zeke' as const]])
-    const known = splitDms(base, threads, { groups: G, owners, ownersKnown: true, ownersFailed: false }, NOW)
+    const own: Ownership = { known: true, owners: new Map([['p-zeke', 'swishdm_zeke' as const]]), unresolved: new Set(), asOf: NOW }
+    const known = splitDms(base, threads, { groups: G, own, ownersFailed: false }, NOW)
     expect(known.swishdm.value).toEqual({ drafts: 1, needs: 1 })
     expect(known.swishdm_zeke.value).toEqual({ drafts: 0, needs: 1 })
     expect(known.ivan).toBe(base.ivan)
-    const unknown = splitDms(base, threads, { groups: G, owners: new Map(), ownersKnown: false, ownersFailed: true }, NOW)
+    const unknown = splitDms(base, threads, { groups: G, own: UNKNOWN_OWNERSHIP, ownersFailed: true }, NOW)
     expect(unknown.swishdm_zeke.value).toBeNull()
     expect(unknown.swishdm.value).toBeNull()
-    // Nobody owned by Zeke yet: Jonathan keeps the tenant's number, Zeke is a real 0.
-    const none = splitDms(base, null, { groups: G, owners: new Map(), ownersKnown: true, ownersFailed: false }, NOW)
-    expect(none.swishdm.value).toEqual({ drafts: 9, needs: 9 })
-    expect(none.swishdm_zeke.value).toEqual({ drafts: 0, needs: 0 })
+    const conflict = splitDms(base, threads, { groups: G, own: { ...own, unresolved: new Set(['p-jon']) }, ownersFailed: false }, NOW)
+    expect(conflict.swishdm.value).toBeNull()
+    expect(conflict.swishdm_zeke.value).toBeNull()
+    // No live list to check coverage against: unknown, never the tenant's number under Jonathan.
+    const noList = splitDms(base, null, { groups: G, own: { ...own, owners: new Map() }, ownersFailed: false }, NOW)
+    expect(noList.swishdm.value).toBeNull()
   })
   it('with only one SwishDM seat in the list, the tenant is not split', () => {
     const one: GroupDef[] = G.map(g => g.key === 'swishdm' ? { ...g, seats: g.seats.filter(s => s.isDefault) } : g)
     const base = Object.fromEntries(SEATS.map(s => [s, { value: { drafts: 2, needs: 2 }, failed: false, at: 1 }])) as Parameters<typeof splitDms>[0]
-    expect(splitDms(base, null, { groups: one, owners: new Map(), ownersKnown: false, ownersFailed: false }, NOW).swishdm).toBe(base.swishdm)
+    expect(splitDms(base, null, { groups: one, own: UNKNOWN_OWNERSHIP, ownersFailed: false }, NOW).swishdm).toBe(base.swishdm)
   })
 })
 

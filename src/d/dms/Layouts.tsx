@@ -6,7 +6,7 @@ import type { FilterToken } from '../../lib/filterTokens'
 import type { Thread } from '../../lib/inbox'
 import { dmNumbers, type FrameCounts } from '../counts/useFrameCounts'
 import type { Layout } from '../places'
-import { SEATS, SEAT_NAME, seatOf, type Seat } from '../seats'
+import { SEATS, SEAT_NAME, type Seat } from '../seats'
 import { usePull } from './usePull'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Empty, Failed, Skeleton } from '../ui/states'
@@ -28,7 +28,7 @@ import { SearchV4 } from './v4/SearchV4'
 import { ListHead, SeatSeg } from './v4/Chrome'
 import { DesktopDmsV4, ListScroll, PhoneDmsV4 } from './v4/Layout'
 import { GroupSeg, SeatChips } from './v4/Groups'
-import { groupDef, seatKeyOf, type GroupDef, type Owners, type SeatDef, type SeatKey, type SeatPick } from '../seatGroups'
+import { groupDef, type GroupDef, type Ownership, type SeatDef, type SeatKey, type SeatPick, type SeatSlot } from '../seatGroups'
 import { Quiet } from './Row'
 
 /** Grouped DMs (seatGroups): present when the grouping is on, null for the old one-tab-per-tenant layout. */
@@ -36,10 +36,16 @@ export type GroupedModel = {
   groups: GroupDef[]; pick: SeatPick; setPick: (p: SeatPick) => void
   /** The seats the pick shows, in order (All = every seat of the group). */
   blocks: SeatDef[]
-  keyViews: Record<SeatKey, SeatView>; keyStats: Record<SeatKey, { days: DayOut[]; replied: number }>
-  owners: Owners; ownersKnown: boolean; ownersFailed: boolean; state: 'loading' | 'registry' | 'fallback'
+  keyViews: Record<SeatKey, SeatView>
+  /** Each seat's own activity; null = unknown (a split client with rows whose owner is not proven). */
+  keyStats: Record<SeatKey, { days: DayOut[]; replied: number } | null>
+  /** Where a row sits: its seat, or 'unresolved' for a split client's row whose owner is not proven. */
+  slotOf: (t: Pick<Thread, 'prospect_id' | 'client_id'>) => SeatSlot | null
+  own: Ownership; ownersFailed: boolean; state: 'loading' | 'registry' | 'fallback'
   /** Search hits for the shown seats. */
   matches: Thread[]
+  /** In a group's All: each split client's conversations whose owner is not proven, listed apart. */
+  unassigned: Array<{ tenant: Seat; view: SeatView; matches: Thread[] }>
 }
 
 export type PageModel = {
@@ -52,6 +58,8 @@ export type PageModel = {
   openThread: (t: Thread) => void; closeThread: () => void; ask: (t: Thread, i: 'ask' | 'draft') => void
   onMenu: (t: Thread, a: MenuAct) => void; staleN: number; pre: PreReadHandle
   staleBy: Record<Seat, Thread[]>; rowMore: (t: Thread) => void; refreshAll: () => void
+  /** The stale drafts a verb on this thread may discard: its own seat's only (grouped), none while its owner is unproven. */
+  staleFor: (t: Pick<Thread, 'prospect_id' | 'client_id'>) => Thread[]
   seat: Seat; setSeat: (s: Seat) => void; setFolder: (f: string | null) => void
   /** Came-back tags by person, and their Dismiss (today's came_back_dismiss + Undo). */
   came: ReadonlyMap<string, CameTag>; dismissCame: (pid: string, name: string) => Promise<void>
@@ -81,31 +89,41 @@ function GroupedBody({ m, g }: { m: PageModel; g: GroupedModel }) {
   const d = m.data
   if (!d.threads.length && d.loading) return <Skeleton lines={6} label="Reading the conversations" />
   if (!d.threads.length && d.error) return <Failed what="the conversations" detail={d.error} onRetry={d.refreshAll} />
-  const many = g.blocks.length > 1
-  return <>{g.blocks.map(b => {
-    const split = g.blocks.length > 0 && g.groups.flatMap(x => x.seats).filter(x => x.tenant === b.tenant).length > 1
-    const keepPid = split ? (pid: string) => seatKeyOf({ client_id: b.tenant, prospect_id: pid }, g.owners) === b.key : undefined
-    const v = g.keyViews[b.key]
-    const n = m.counts.dmsKey[b.key]?.value?.needs ?? null
-    const unread = split && !g.ownersKnown
-    return <div key={b.key} className="dx-seatblock" data-seat-key={b.key} data-seat={b.tenant}>
-      {many && <div className="dx-seatblock-h" role="heading" aria-level={3}><b>{b.full}</b><span>{n == null ? 'needs you unknown' : n ? `${n} need${n === 1 ? 's' : ''} you` : 'nothing waiting'}</span></div>}
-      {unread && (b.isDefault
-        ? <Quiet>{g.ownersFailed ? 'Could not read which conversations are Zeke’s: every SwishDM conversation is listed here for now.' : 'Reading which conversations are whose…'}</Quiet>
-        : <Quiet>{g.ownersFailed ? 'Could not read which conversations are this seat’s. They are listed under the default seat for now.' : 'Reading which conversations are this seat’s…'}</Quiet>)}
-      <ColumnBody seat={b.tenant} seatKey={b.key} who={b.isDefault ? undefined : b.name} keepPid={keepPid} showOwners={b.isDefault}
-        view={v} mode={m.mode} matches={g.matches.filter(t => seatKeyOf(t, g.owners) === b.key)} c={rowCtx(m)} byId={m.byId}
+  const many = g.blocks.length > 1 || g.unassigned.length > 0
+  const isSplit = (t: Seat) => g.groups.flatMap(x => x.seats).filter(x => x.tenant === t).length > 1
+  const block = (key: string, tenant: Seat, slot: SeatSlot, title: string, v: SeatView, matches: Thread[], opts: { who?: string; showOwners: boolean; note?: ReactNode; n: number | null }) => {
+    const split = isSplit(tenant)
+    const keepPid = split ? (pid: string) => g.slotOf(m.byId.get(pid) ?? { prospect_id: pid, client_id: tenant }) === slot : undefined
+    return <div key={key} className="dx-seatblock" data-seat-key={slot} data-seat={tenant}>
+      {many && <div className="dx-seatblock-h" role="heading" aria-level={3}><b>{title}</b><span>{opts.n == null ? 'needs you unknown' : opts.n ? `${opts.n} need${opts.n === 1 ? 's' : ''} you` : 'nothing waiting'}</span></div>}
+      {opts.note}
+      <ColumnBody seat={tenant} seatKey={slot} who={opts.who} keepPid={keepPid} showOwners={opts.showOwners}
+        view={v} mode={m.mode} matches={matches} c={rowCtx(m)} byId={m.byId}
         cameBack={d.cameBack} dropCameBack={d.dropCameBack} ownerEngagers={d.ownerEngagers} dropOwnerEngager={d.dropOwnerEngager} warm={d.warm} agent={d.agent} warmVerbs={m.warmVerbs} openWarm={m.openWarm} dated={d.dated.rows} upcoming={d.upcoming} scanDays={d.scanDays}
-        stale={m.staleBy[b.tenant].filter(t => !keepPid || keepPid(t.prospect_id))} toEmail={() => m.setFolder('email')}
+        stale={slot === 'unresolved' ? [] : split ? m.staleBy[tenant].filter(t => g.slotOf(t) === slot) : m.staleBy[tenant]} toEmail={() => m.setFolder('email')}
         retry={{ warm: d.reloadWarm, came: d.reloadCame, owners: d.reloadOwners, upcoming: () => d.reloadDated(), agent: d.reloadAgent }} />
     </div>
-  })}</>
+  }
+  return <>
+    {g.blocks.map(b => {
+      const split = isSplit(b.tenant)
+      const unread = split && !g.own.known
+      return block(b.key, b.tenant, b.key, b.full, g.keyViews[b.key], g.matches.filter(t => g.slotOf(t) === b.key), {
+        who: b.isDefault ? undefined : b.name, showOwners: b.isDefault, n: m.counts.dmsKey[b.key]?.value?.needs ?? null,
+        note: unread ? <Quiet>{g.ownersFailed ? 'Could not read which SwishDM conversations are whose. They are listed under “Seat not proven yet”, not here.' : 'Reading which conversations are whose…'}</Quiet> : undefined,
+      })
+    })}
+    {g.unassigned.map(u => block(`unresolved:${u.tenant}`, u.tenant, 'unresolved', 'Seat not proven yet', u.view, u.matches, {
+      who: 'this seat', showOwners: false, n: u.view.owner.length + u.view.drafted.length + u.view.nodraft.length,
+      note: <Quiet>These conversations are not shown under a seat until the database proves whose they are (owner not read yet, or the records disagree).</Quiet>,
+    }))}
+  </>
 }
 
 /** The footer stat for a pick: one seat's line, or each seat's own line in All (never added). */
 function GroupedFoot({ g }: { g: GroupedModel }) {
   return <div className="dx-foot" data-foot-seats={g.blocks.map(b => b.key).join(' ')}>
-    {g.blocks.map((b, i) => { const st = g.keyStats[b.key]; const t = st.days.at(-1); return <span key={b.key}>{i > 0 ? ' · ' : ''}{b.name}: replied 7d <b>{st.replied}</b>, today <b>{t?.msg ?? 0}</b> msgs <b>{t?.inv ?? 0}</b> inv</span> })}
+    {g.blocks.map((b, i) => { const st = g.keyStats[b.key]; const t = st?.days.at(-1); return <span key={b.key}>{i > 0 ? ' · ' : ''}{b.name}: {st ? <>replied 7d <b>{st.replied}</b>, today <b>{t?.msg ?? 0}</b> msgs <b>{t?.inv ?? 0}</b> inv</> : 'activity unknown until every conversation’s seat is proven'}</span> })}
   </div>
 }
 
@@ -123,7 +141,7 @@ function Pane({ m, phone }: { m: PageModel; phone: boolean }) {
   return <ThreadPane key={t.prospect_id} t={t} auto={m.auto} all={m.threads} phone={phone} verbs={m.verbs} now={m.now} onBack={m.closeThread} v4={m.v4} registerGuard={m.registerGuard} reading={!m.data.loadedAt && !m.data.fromCache}
     engagements={engagements} reportOpens={reportOpens}
     signal={tag ? <CameSignal tag={tag} onDismiss={() => m.dismissCame(t.prospect_id, t.prospect_name)} /> : null}
-    onAsk={() => m.ask(t, 'ask')} onDraftStart={() => m.openThread(t)} onMenu={a => m.onMenu(t, a)} staleN={m.staleBy[seatOf(t.client_id) ?? 'ivan'].length} pre={m.pre} reload={m.data.refreshAll} />
+    onAsk={() => m.ask(t, 'ask')} onDraftStart={() => m.openThread(t)} onMenu={a => m.onMenu(t, a)} staleN={m.staleFor(t).length} pre={m.pre} reload={m.data.refreshAll} />
 }
 
 function squareStats(m: PageModel): Record<Seat, SquareStat> {
@@ -155,7 +173,7 @@ export function DesktopDms({ m }: { m: PageModel }) {
         <SearchV4 ref={m.searchRef} q={m.q} setQ={m.setQ} reach={m.data.threads.length || null} />
       </>} />}
       head={<>
-        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={m.counts.dmsKey} ownersKnown={g.ownersKnown} ownersFailed={g.ownersFailed} />
+        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={m.counts.dmsKey} ownersKnown={g.own.known} ownersFailed={g.ownersFailed} />
         {bulk
           ? <BulkBar checked={m.checked} byId={m.byId} clear={() => m.setChecked(new Set())} onDiscard={ts => { void m.verbs.bulkDiscard(ts, 'The selected drafts.').then(() => m.setChecked(new Set())) }} />
           : <ListHead pick={m.folder ?? ''} folders={<Folders v4 folder={m.folder} setFolder={m.setFolder} views={m.views} />} filter={<TokenBar tokens={m.tokens} setTokens={m.setTokens} />} />}
@@ -213,7 +231,7 @@ export function PhoneDms({ m }: { m: PageModel }) {
       headline={<Headline phone mode={m.mode} views={m.views} counts={m.counts} groups={g.groups} />}
       seats={<>
         <GroupSeg phone groups={g.groups} pick={g.pick} setPick={g.setPick} needs={dmNumbers(m.counts, 'needs')} />
-        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={m.counts.dmsKey} ownersKnown={g.ownersKnown} ownersFailed={g.ownersFailed} />
+        <SeatChips group={gd} pick={g.pick} setPick={g.setPick} byKey={m.counts.dmsKey} ownersKnown={g.own.known} ownersFailed={g.ownersFailed} />
       </>}
       stat={<div className="dm-pstat"><span className="dm-pstat-t"><GroupedFoot g={g} /></span><Health data={m.data} /></div>}
       search={<div className="dm-psearch"><SearchField ref={m.searchRef} q={m.q} setQ={m.setQ} reach={m.data.threads.length || null} phone /><TokenBar tokens={m.tokens} setTokens={m.setTokens} /></div>}

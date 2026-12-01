@@ -75,6 +75,12 @@ export function SeatHead() {
   return <div className={`d-seathead${sg.on ? ' d-grouped' : ''}`} aria-hidden="true" data-seat-groups={sg.on ? sg.state : 'off'}>{panelCols(sg.on, sg.groups, SEATS, SEAT_NAME).map(c => <i key={c.key} title={c.title}>{c.label}</i>)}</div>
 }
 
+/** Desktop panel, grouped: the client names once over the count columns. */
+function GroupHead() {
+  const sg = useSeatGroups()
+  return sg.on ? <SeatHead /> : null
+}
+
 /** The InboundOnSteroids wordmark (inboundonsteroids.com: INBOUND ON STEROIDS, "ON" heavy in red).
  *  Collapsed, only the ON mark shows (the site's favicon). */
 export function Brand() {
@@ -120,9 +126,11 @@ export function WorkflowsKey({ onOpen, hidden }: { onOpen?: () => void; hidden?:
 }
 
 function PlaceLink({ i, on, min }: { i: NavItem; on: boolean; min: boolean }) {
+  // Grouped: one number per client group (never one total across clients); the old layout keeps the one total.
+  const grouped = useSeatGroups().on
   return (
     <a href={dHash(i.id)} className={on ? 'd-on' : undefined} aria-current={on ? 'page' : undefined} title={min ? i.label : undefined}>
-      <DIcon name={PLACES[i.id].icon} /><span>{i.label}</span><NavCount item={i} total />
+      <DIcon name={PLACES[i.id].icon} /><span>{i.label}</span>{!(grouped && min) && <NavCount item={i} total={!grouped} />}
       {min && i.failed > 0 && <em className="d-side-pip" aria-label={`${i.failed} failed`}>!</em>}
     </a>
   )
@@ -173,6 +181,7 @@ export function Side({ min = false, setMin }: { min?: boolean; setMin?: (m: bool
         <Brand />
       </div>
       {!min && <div className="d-navgroup" role="presentation">Workspace</div>}
+      {!min && <GroupHead />}
       <nav className="d-nav" data-glide={top.ready ? 'ready' : ''} ref={top.ref} onPointerOver={top.onPointerOver} onPointerLeave={top.onPointerLeave}>
         {pills(top)}
         {main.map(i => i.id === 'content' ? <ContentGroup key={i.id} i={i} min={min} /> : (

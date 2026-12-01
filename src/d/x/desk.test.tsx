@@ -115,7 +115,8 @@ describe('X desk count', () => {
   it('the left panel opens X under Content and the Content number counts X (3 waiting: article + 2 drafts)', async () => {
     renderInFrame(<Side />, { layout: 'desktop', hash: '#exp/d/content/x' })
     const link = await waitFor(() => { const a = document.querySelector<HTMLAnchorElement>('a[href="#exp/d/content"]'); expect(a?.textContent).toContain('3'); return a! })
-    expect(link.querySelector('.d-nt')?.getAttribute('aria-label')).toMatch(/^Waiting on you: Ivan 3/)
+    // Grouped by client (2026-12-01): one column per group on the desktop panel, Ivan's first.
+    expect(link.querySelector('.d-nc')?.getAttribute('aria-label')).toMatch(/^Waiting on you: Ivan \(Iván, Anna, Leah\) 3/)
     // the panel draws one Content link (no child links); on Content's X page it is the current place
     expect(link.getAttribute('aria-current')).toBe('page')
     expect(document.querySelectorAll('.d-side a[href^="#exp/d/content"]')).toHaveLength(1)

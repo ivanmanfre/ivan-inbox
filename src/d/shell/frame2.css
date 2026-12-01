@@ -114,7 +114,8 @@
 .d-seathead i{font:500 10.5px var(--f);letter-spacing:.01em;position:relative}
 .d-seathead i+i::before{content:'·';position:absolute;left:3px;color:var(--sideM);opacity:.6}
 .d-nc{margin-left:auto;display:flex;flex:none}
-.d-seathead.d-grouped i,.d-nc.d-grouped i{width:38px}
+.d-seathead.d-grouped i,.d-nc.d-grouped i{width:32px}
+.d-side .d-seathead.d-grouped{margin-top:0;padding-right:12px}
 .d-nc i{font-size:12.5px;color:var(--sideM)}
 .d-nc i.d-hot{color:var(--lime)}.d-nc i.d-unk{color:var(--warn)}
 .d-nav a>.d-nct{margin-left:auto;min-width:0;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11.5px var(--m);color:var(--sideM)}
