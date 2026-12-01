@@ -50,7 +50,7 @@ export function TodayCell({ seat, ctx }: { seat: SeatKey; ctx: CellCtx }) {
         {t ? <>
           Invite cap <b>{num(b.sent)}</b>/{num(b.cap)} today{b.byWeek && ' (week cap)'}
           {b.wCap != null && <><Sep /><b>{num(b.wUsed)}</b>/{b.wCap} week</>}
-          {t.resets && <><Sep />resets {t.resets}</>}
+          {b.byWeek && b.wResets ? <><Sep />week resets {dm(b.wResets)} {hm(b.wResets)}</> : t.resets && <><Sep />resets {t.resets}</>}
           {t.attempted != null && t.attempted > 0 && <><br />Tried <b>{t.attempted}</b> today, <b>{t.failed ?? 0}</b> refused</>}
         </> : <span className="dl-unk">{ctx.d.cc.failed ? 'Caps could not be read.' : 'Reading caps…'}</span>}
         <br />

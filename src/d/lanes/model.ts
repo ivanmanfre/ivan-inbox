@@ -10,7 +10,7 @@
         it is never 0.
    ========================================================================== */
 import {
-  isOpenIncident, isQueueEmptyClient, rateLimitIncident, rateLimitSentence,
+  isOpenIncident, isQueueEmptyClient, QUEUE_EMPTY_FAMILY, rateLimitIncident, rateLimitSentence,
   type CcClient, type CcCompareRow, type CcIncident, type CcPayload, type CcRangeRow, type CcLiveness,
 } from '../../lib/campaignControl'
 import type { Seat } from '../seats'
@@ -102,18 +102,25 @@ export function todayOf(p: CcPayload | null, seat: SeatKey, now: number): TodayV
    - the week budget the sender stops on (seat_invite_budget: <seat>_invite_week_cap, from Monday 00:00 UTC).
    Today's cap = the lowest daily gate, lowered to what the week budget still allows today. Without a budget read
    (Zeke, or the read failed) the monitor's own weekly numbers stay. */
-export type Binding = { sent: number | null; cap: number | null; byWeek: boolean; wUsed: number | null; wCap: number | null }
+export type Binding = { sent: number | null; cap: number | null; byWeek: boolean; wUsed: number | null; wCap: number | null; wResets: string | null }
 export function bindingOf(t: TodayView | null, seat: SeatKey, counters: Counter[] | null | undefined, budgets: InviteBudget[] | null | undefined): Binding {
-  const sent = t ? t.capUsed ?? t.inv : null
-  const lda = counters?.find(x => x.seat === seat && x.action_type === 'connection_request')?.daily_limit ?? null
+  const row = counters?.find(x => x.seat === seat && x.action_type === 'connection_request')
+  const lda = row?.daily_limit ?? null
+  // The counter row is what the gate compares: when the monitor's count lags it, the counter's count is today's use.
+  const mon = t ? t.capUsed ?? t.inv : null
+  const sent = row && Number.isFinite(row.count) ? Math.max(mon ?? 0, row.count) : mon
   const caps = [t?.cap ?? null, lda].filter((n): n is number => n != null && Number.isFinite(n))
   const day = caps.length ? Math.min(...caps) : null
   const b = budgets?.find(x => x.seat === seat && !x.error && Number.isFinite(x.cap) && Number.isFinite(x.sent_week) && Number.isFinite(x.remaining))
-  if (!b) return { sent, cap: day, byWeek: false, wUsed: t?.wUsed ?? null, wCap: t?.wCap ?? null }
+  if (!b) return { sent, cap: day, byWeek: false, wUsed: t?.wUsed ?? null, wCap: t?.wCap ?? null, wResets: null }
   const weekToday = sent != null ? sent + b.remaining! : null
   const byWeek = weekToday != null && (day == null || weekToday < day)
-  return { sent, cap: byWeek ? weekToday : day, byWeek, wUsed: b.sent_week!, wCap: b.cap! }
+  return { sent, cap: byWeek ? weekToday : day, byWeek, wUsed: b.sent_week!, wCap: b.cap!, wResets: b.resets_at ?? null }
 }
+
+/** At its binding cap: used it up, or a week budget already spent before today's first send (cap 0). A daily cap of 0
+ *  on its own is a seat switched off, not a full one. */
+export const atBindingCap = (b: Binding): boolean => b.cap != null && b.sent != null && (b.cap > 0 ? b.sent >= b.cap : b.byWeek)
 
 export type Bar = { day: string; dow: string; v: number | null; today: boolean }
 /** Fourteen local days, oldest first. A day the payload does not carry is null, never 0. */
@@ -219,7 +226,8 @@ export function controlOf(c: CcClient, now: number): ControlView {
   const opens = next ? `${dayKey(next) === dayKey(now) ? 'today' : fmt(next, { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(next)}` : null
   const open = (c.incidents ?? []).filter(isOpenIncident)
   const rl = rateLimitIncident(c)
-  const inc = rl ?? open[0] ?? null
+  // A real fault outranks an empty queue beside it: its text and its Acknowledge, never the empty queue's.
+  const inc = rl ?? open.find(i => i.failure_family !== QUEUE_EMPTY_FAMILY) ?? open[0] ?? null
   const na = (inc?.next_action ?? {}) as { cooldown_until?: string | null; earliest_safe_at?: string | null }
   const pausedAt = na.cooldown_until ?? na.earliest_safe_at ?? null
   return {

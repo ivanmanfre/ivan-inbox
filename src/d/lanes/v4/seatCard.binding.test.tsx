@@ -77,3 +77,19 @@ it('a confirmed rate limit stays a rate limit', () => {
   const m = seatCardModel(def('arch', 'arch', 'Davorin'), data({ id: 'arch', status: 'incident', incidents: [rl] }, { counters: lda('arch', 40) }), now, undefined, undefined, {})
   expect(m.tab).toBe('Davorin 30/40 today · rate limited')
 })
+
+it('the counter the gate compares is ahead of the monitor: its count is today’s use, and at 40/40 the seat is at capacity', () => {
+  const counters = [{ seat: 'arch', action_type: 'connection_request', count: 40, daily_limit: 40 }]
+  const m = seatCardModel(def('arch', 'arch', 'Davorin'), data({ id: 'arch', used: 38 }, { counters, budgets: week('arch', 80, 120) }), now, undefined, undefined, {})
+  expect(m.tab).toBe('Davorin 40/40 today · capacity reached')
+})
+it('a week spent before today’s first send: 0/0 today, week cap reached', () => {
+  const m = seatCardModel(def('arch', 'arch', 'Davorin'), data({ id: 'arch', used: 0 }, { counters: lda('arch', 40), budgets: week('arch', 200, 0) }), now, undefined, undefined, {})
+  expect(m.tab).toBe('Davorin 0/0 today · week cap reached')
+  expect(m.lines[0]).toBe('Invites 0/0 today (week cap) · 200/200 this week')
+})
+it('a real fault beside an empty queue: the fault’s own text is the one shown', () => {
+  const d = data({ id: 'swishdm_zeke', status: 'incident', incidents: [inc('no_eligible_prospects', { plain_cause: 'Queue ran dry' }), inc('provider_rejection', { plain_cause: 'The provider refused the send' })] })
+  render(<ControlCell seat="swishdm_zeke" ctx={{ d, now }} />)
+  expect(document.querySelector('.dl-inc .dl-lead')?.textContent).toBe('The provider refused the send')
+})

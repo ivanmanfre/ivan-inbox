@@ -12,7 +12,7 @@ import type { DmSeatCount } from '../../counts/dmDrafts'
 import type { Slice } from '../../counts/useFrameCounts'
 import { groupDef, type GroupDef, type SeatDef, type SeatKey, type SeatPick } from '../../seatGroups'
 import type { AnnaRead } from '../anna'
-import { bindingOf, clientOf, controlOf, dm, hm, seatWord, todayOf } from '../model'
+import { atBindingCap, bindingOf, clientOf, controlOf, dm, hm, seatWord, todayOf } from '../model'
 import { QUEUE_EMPTY_WORD } from '../../../lib/campaignControl'
 import { CHANNEL_PAUSE_KEYS } from '../reads'
 import { ControlCell, TodayCell } from '../seatCells'
@@ -140,7 +140,7 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
   // "Healthy" with nobody ready to invite reads as all fine while the seat is about to stop: said as it is.
   // Said as it is: a seat with nobody to invite (an empty-queue incident, or healthy with 0 ready) is "No leads ready",
   // never "Healthy" or "Incident"; a healthy seat at its binding cap is at capacity. Real faults keep the monitor's word.
-  const atCap = bnd.sent != null && bnd.cap != null && bnd.sent >= bnd.cap
+  const atCap = atBindingCap(bnd)
   const w = w0.word === QUEUE_EMPTY_WORD || (ready === 0 && w0.word === 'Healthy') ? { word: 'No leads ready', tone: 'warn' }
     : atCap && w0.word === 'Healthy' ? { word: bnd.byWeek ? 'Week cap reached' : 'Capacity reached', tone: 'warn' } : w0
   // A silent monitor's counter may be from before midnight: no count on the tab then, only "unknown, unverified".
