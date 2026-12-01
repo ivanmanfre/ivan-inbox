@@ -35,7 +35,7 @@ import { useAnnaLane } from '../anna'
 import { LinkedInConnectionLane } from '../LinkedInConnectionLane'
 import { LanesSheet, type SheetKind } from '../Sheets'
 import { failedCount, useLanesData } from '../useLanesData'
-import { ClientTotals, GroupStrip, SeatCards, SharedSeatView, seatCardModel, useRamps, type SeatCardModel } from './SeatGroups'
+import { ClientTotals, GroupStrip, GroupSupply, SeatCards, SharedSeatView, seatCardModel, useRamps, type SeatCardModel } from './SeatGroups'
 import { groupDef, isSeatKey, isSplitTenant, pickSeats, pickToStored, resolvePick, type SeatKey, type SeatPick } from '../../seatGroups'
 import { SEAT_KEY as LANES_SEAT_KEY } from '../prefs'
 import { useSeatGroups } from '../../useSeatGroups'
@@ -98,7 +98,7 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const pick = (s: Seat) => { storeSeat(s); setKept(s); go({ seat: s, setup: null, sheet: null, for: null, c: null }) }
   const setGPick = (p: SeatPick) => { writeLanesPick(p); setKeptPick(pickToStored(p)); go({ seat: null, group: null, setup: null, sheet: null, for: null, c: null }) }
   const ramps = useRamps(sg.groups.flatMap(g => g.seats).map(x => ((data.cc.value?.clients.find(c => c.client_id === x.key)?.invitation?.capacity ?? null) as { ramp?: { key?: string } } | null)?.ramp?.key ?? ''))
-  const models: Partial<Record<SeatKey, SeatCardModel>> = Object.fromEntries(sg.groups.flatMap(g => g.seats).map(x => [x.key, seatCardModel(x, data, now, x.key === 'leah' ? leah.read : x.key === 'anna' ? anna.read : undefined, counts.dmsKey[x.key], ramps)]))
+  const models: Partial<Record<SeatKey, SeatCardModel>> = Object.fromEntries(sg.groups.flatMap(g => g.seats).map(x => [x.key, seatCardModel(x, data, now, x.key === 'leah' ? leah.read : x.key === 'anna' ? anna.read : undefined, counts.dmsKey[x.key], ramps, isSplitTenant(sg.groups, x.tenant))]))
   const ctx: BandCtx = {
     d: data, now, range, selected: sheet === 'campaign' ? q.get('c') : null,
     openCampaign: id => go({ sheet: 'campaign', c: id }),
@@ -160,6 +160,8 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
         {setupKey ? <LinkedInConnectionLane setup={setup} read={anna.read} refresh={anna.refresh} />
           : groupAll ? <>
             <SeatCards seats={shown} models={models} open={k => setGPick({ group: gpick.group, seat: k })} />
+            {gTenants.filter(t => !isStudioSeat(t)).map(t => <GroupSupply key={t} seat={t} d={data} now={now} retry={refresh}
+              shared={isSplitTenant(sg.groups, t) ? shown.filter(x => x.tenant === t).map(x => x.name).join(' and ') : null} />)}
             {gTenants.length === 1 && isSplitTenant(sg.groups, gTenants[0]) && <ClientTotals seat={gTenants[0]} label={groupDef(sg.groups, gpick.group)?.label ?? ''} names={shown.map(x => x.name)} />}
           </>
           : sharedSeat ? <SharedSeatView key={sharedSeat.key} s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => setGPick({ group: gpick.group, seat: 'all' })} />
