@@ -30,6 +30,16 @@ function Page({ phone = false }: { phone?: boolean }) {
 beforeEach(() => { Object.defineProperty(globalThis, 'CSS', { configurable: true, value: { escape: (s: string) => s } }); drafts = [a, b, rise]; error = ''; loading = false; reactions = []; vi.clearAllMocks(); __resetSkinForTests(new Set(['ops'])) })
 afterEach(() => { cleanup(); __resetSkinForTests() })
 describe('Ops v4 page', () => {
+  it('grouped: the Ivan tab holds Iván’s and Anna’s lanes as chips, and a chip shows only that lane', () => {
+    drafts.push({ ...a, id: 'an', client_id: 'anna', context: { prospect_name: 'Ana' } })
+    renderInFrame(<Page />)
+    const ivan = [...document.querySelectorAll('[role=tab]')].find(x => x.textContent?.includes('Ivan'))!
+    expect(ivan.textContent).toContain('3')
+    expect(Array.from(document.querySelectorAll('.op4-chip'), c => c.getAttribute('data-chip'))).toEqual(['ivan', 'anna', 'leah'])
+    fireEvent.click(document.querySelector('.op4-chip[data-chip="anna"]')!)
+    expect(document.querySelector('[data-queue-lane]')?.getAttribute('data-queue-lane')).toBe('anna')
+    expect(Array.from(document.querySelectorAll('[data-op-row]'), r => r.getAttribute('data-op-row'))).toEqual(['an'])
+  })
   it('uses one seat list, keeps proper case and navigates across seats and the unknown lane', () => {
     drafts.push({ ...a, id: 'other', client_id: 'acme' })
     renderInFrame(<Page />)
@@ -37,7 +47,8 @@ describe('Ops v4 page', () => {
     expect(document.querySelectorAll('[data-op-row]')).toHaveLength(2)
     expect(document.body.textContent).toContain('acme')
     fireEvent.keyDown(window, { key: 'j' }); fireEvent.keyDown(window, { key: 'j' })
-    expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Rise')
+    // Grouped by client (2026-12-01): the tabs are the client groups (Ivan · SwishDM · ARCH · RISE).
+    expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('RISE')
     expect(document.querySelector('.op-eb')?.textContent).toBe('Reply under Mattan’s post')
     expect(document.querySelector('[data-op-row=rise]')?.textContent).toContain('Reply under Mattan’s post')
     fireEvent.keyDown(window, { key: 'j' })
@@ -45,7 +56,7 @@ describe('Ops v4 page', () => {
   })
   it('selecting an empty seat clears detail, retains tasks and a quiet empty line', () => {
     renderInFrame(<Page />)
-    fireEvent.click([...document.querySelectorAll('[role=tab]')].find(x => x.textContent?.includes('Arch'))!)
+    fireEvent.click([...document.querySelectorAll('[role=tab]')].find(x => x.textContent?.includes('ARCH'))!)
     expect(document.body.textContent).toContain('Nothing waiting in Arch’s lane.')
     expect(document.querySelector('[data-card]')).toBeNull()
     expect(document.querySelector('.op-strip')).toBeNull()

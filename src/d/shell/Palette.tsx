@@ -9,6 +9,8 @@ import type { IconName } from '../../ds'
 import { PLACES, PLACE_ORDER, type PlaceId } from '../places'
 import { dHash, hitHash } from '../route'
 import { seatOf } from '../seats'
+import { seatKeyOf, threadStart } from '../seatGroups'
+import { useSeatGroups } from '../useSeatGroups'
 import { readSeat } from '../dms/SeatSquares'
 import { peopleFromThreads } from '../../exp/v2c/commandVerbs'
 import { useDInbox } from '../counts/inbox'
@@ -69,7 +71,9 @@ export function laneOnScreen(hash: string, stored: string | null = readSeat()): 
   const q = new URLSearchParams(query)
   const onDms = /^#exp\/d\/dms(?:[/]|$)/.test(path)
   const v = q.get('lane') ?? q.get('seat') ?? (onDms ? stored ?? '' : '')
-  return v === 'risedtc' || v === 'rise' ? 'risedtc' : v === 'arch' ? 'arch' : v === 'swishdm' ? 'swishdm' : 'ivan'
+  // A LinkedIn seat key (swishdm_zeke) or a group (?group=swishdm) searches its client's lane.
+  const g = v || q.get('group') || ''
+  return g === 'risedtc' || g === 'rise' ? 'risedtc' : g === 'arch' ? 'arch' : g === 'swishdm' || g === 'swishdm_zeke' ? 'swishdm' : 'ivan'
 }
 
 export function DPalette({ onClose, navigate, toggleClaude, openBell, lane: startLane = laneOnScreen(location.hash), desktop = true }: Props) {
@@ -84,7 +88,19 @@ export function DPalette({ onClose, navigate, toggleClaude, openBell, lane: star
   useEffect(() => { if (desktop) askAll() }, [desktop, askAll])
   const people = useMemo(() => (desktop ? peopleFromThreads(inbox.threads) : []), [desktop, inbox.threads])
   // Each person's seat, so Open lands on that seat's list and not the remembered one.
-  const personSeat = useMemo(() => new Map(inbox.threads.map(t => [t.prospect_id, seatOf(t.client_id)])), [inbox.threads])
+  // Grouped (seatGroups): the person's own LinkedIn seat (Zeke inside SwishDM); a row whose seat is not proven
+  // opens on its client's All. Old layout: the tenant, as before.
+  const sg = useSeatGroups()
+  const personSeat = useMemo(() => new Map(inbox.threads.map(t => {
+    if (!sg.on) return [t.prospect_id, seatOf(t.client_id)] as const
+    const k = seatKeyOf({ client_id: t.client_id, prospect_id: t.prospect_id, startedAt: threadStart(t) }, sg.own, sg.groups)
+    return [t.prospect_id, k === 'unresolved' ? null : k] as const
+  })), [inbox.threads, sg.on, sg.own, sg.groups])
+  const groupCmds = useMemo<WbCommand[]>(() => !sg.on ? [] : sg.groups.flatMap(g => [
+    { id: `go.dms.group.${g.key}`, title: `DMs: ${g.label}`, group: 'Go', icon: PLACE_ICON.dms, key: null, hint: `${g.label}: ${g.seats.map(x => x.name).join(', ')}.`, ready: true, run: () => navigate(dHash('dms', null, { group: g.key })) },
+    { id: `go.lanes.group.${g.key}`, title: `Lanes: ${g.label}`, group: 'Go', icon: PLACE_ICON.lanes, key: null, hint: `${g.label}: one card per seat.`, ready: true, run: () => navigate(dHash('lanes', null, { group: g.key })) },
+    ...(g.seats.length > 1 ? g.seats.map<WbCommand>(x => ({ id: `go.dms.seat.${x.key}`, title: `DMs: ${x.full}`, group: 'Go', icon: PLACE_ICON.dms, key: null, hint: `${g.label} · ${x.name}’s conversations only.`, ready: true, run: () => navigate(dHash('dms', null, { seat: x.key })) })) : []),
+  ]), [sg.on, sg.groups, navigate])
   const [q, setQ] = useState('')
   const [lane, setLane] = useState<ContentLane>(startLane)
   const [res, setRes] = useState<CrossResults>(EMPTY)
@@ -152,6 +168,7 @@ export function DPalette({ onClose, navigate, toggleClaude, openBell, lane: star
       id: `go.${id}`, title: `Go to ${PLACES[id].label}`, group: 'Go', icon: PLACE_ICON[id], key: null,
       hint: `Opens ${PLACES[id].label}.`, ready: true, run: () => navigate(dHash(id)),
     })),
+    ...groupCmds,
     ...GO_SUBS.map<WbCommand>(g => ({
       id: g.id, title: g.title, group: 'Go', icon: g.icon, key: null, hint: `Opens ${g.title.slice(6)}.`, ready: true, run: () => navigate(g.hash),
     })),
@@ -163,7 +180,7 @@ export function DPalette({ onClose, navigate, toggleClaude, openBell, lane: star
       id: `person.${p.id}`, title: `Open ${p.name}`, group: 'People', icon: 'person', key: null,
       hint: p.sub, search: p.search, ready: true, run: () => navigate(dHash('dms', null, personSeat.get(p.id) ? { seat: personSeat.get(p.id)!, thread: p.id } : { thread: p.id })),
     })),
-  ]), [page, layer, people, personSeat, toggleClaude, openBell, navigate])
+  ]), [page, layer, people, personSeat, groupCmds, toggleClaude, openBell, navigate])
 
   const pick = (h: CrossHit) => {
     window.dispatchEvent(new CustomEvent('d-open', { detail: h }))

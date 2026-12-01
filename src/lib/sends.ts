@@ -170,9 +170,21 @@ export function buildSendLog(sent: LogRow[], failed: LogRow[]): SendLogItem[] {
   return items.sort((a, b) => b.event_at.localeCompare(a.event_at))
 }
 
+/** One LinkedIn seat of a client with several (SwishDM: Jonathan or Zeke), by the prospect's own seat stamp
+ *  (db/20261201c `sender_seat`): the default seat is the unstamped rows, any other seat its own key. */
+export type SeatScope = { seatKey: string; isDefault: boolean }
+// The computed field sender_seat (db/20261201c) is filterable like a column; the default seat is its NULL.
+type Filterable = { is: (c: string, v: null) => Filterable; eq: (c: string, v: string) => Filterable }
+function scoped<Q>(q: Q, scope?: SeatScope): Q {
+  if (!scope) return q
+  const f = q as unknown as Filterable
+  return (scope.isDefault ? f.is('sender_seat', null) : f.eq('sender_seat', scope.seatKey)) as unknown as Q
+}
+
 export async function fetchSendLog(
   client: 'all' | 'ivan' | 'risedtc' | 'arch' | 'swishdm' | 'anna' | 'leah',
   limit = 120,
+  scope?: SeatScope,
 ): Promise<SendLogItem[]> {
   const cols = 'id, prospect_id, prospect_name, client_id, message_type, ai_model, message_text, sent_at, send_blocked_at, send_blocked_reason'
   let sentQ = supabase.from('inbox_messages_v').select(cols)
@@ -183,6 +195,8 @@ export async function fetchSendLog(
     .or(LOGGED_BLOCK_FILTER)
     .order('send_blocked_at', { ascending: false }).limit(60)
   if (client !== 'all') { sentQ = sentQ.eq('client_id', client); failQ = failQ.eq('client_id', client) }
+  if (scope && client === 'all') throw new Error('A seat scope needs its client.')
+  sentQ = scoped(sentQ, scope); failQ = scoped(failQ, scope)
   const [sent, fail] = await Promise.all([sentQ, failQ])
   if (sent.error) throw sent.error
   if (fail.error) throw fail.error
@@ -204,12 +218,14 @@ export type SendLogTotals = { sent: number; blocked: number }
 
 export async function fetchSendLogTotals(
   client: 'all' | 'ivan' | 'risedtc' | 'arch' | 'swishdm' | 'anna' | 'leah',
+  scope?: SeatScope,
 ): Promise<SendLogTotals> {
+  if (scope && client === 'all') throw new Error('A seat scope needs its client.')
   const base = () => {
     const q = supabase.from('inbox_messages_v')
       .select('id', { count: 'exact', head: true })
       .eq('direction', 'outbound')
-    return client === 'all' ? q : q.eq('client_id', client)
+    return scoped(client === 'all' ? q : q.eq('client_id', client), scope)
   }
   const [sent, blocked] = await Promise.all([
     base().not('sent_at', 'is', null),
@@ -230,7 +246,9 @@ export async function fetchLaneRecent(
   key: LaneKey,
   client: 'all' | 'ivan' | 'risedtc' | 'arch' | 'swishdm' | 'anna' | 'leah',
   limit = 25,
+  scope?: SeatScope,
 ): Promise<RecentSend[]> {
+  if (scope && client === 'all') throw new Error('A seat scope needs its client.')
   let q = supabase.from('inbox_messages_v')
     .select('id, prospect_id, prospect_name, message_text, sent_at, client_id')
     .eq('message_type', key)
@@ -239,6 +257,7 @@ export async function fetchLaneRecent(
     .order('sent_at', { ascending: false })
     .limit(400)
   if (client !== 'all') q = q.eq('client_id', client)
+  q = scoped(q, scope)
   const { data, error } = await q
   if (error) throw error
 
@@ -484,4 +503,23 @@ export async function fetchLeadTags(prospectIds: string[]): Promise<Map<string, 
     .select('id, country, enrichment_data').in('id', ids)
   if (error) throw error
   return buildLeadTags((data ?? []) as TagRow[])
+}
+
+/** One seat of a split client: the same rows as inbox_sends_v, inbox_sends_daily_v and inbox_day_ledger_v, for that
+ *  seat only (operator_seat_send_rollups, db/20261201c). A malformed answer throws, never an empty seat. */
+export type SeatRollups = { sends: SendRow[]; daily: DailyRow[]; ledger: import('./kpis').LedgerRow[] }
+const rollupMemo = new Map<string, { at: number; p: Promise<SeatRollups> }>()
+export function fetchSeatRollups(seatKey: string, now = Date.now()): Promise<SeatRollups> {
+  const hit = rollupMemo.get(seatKey)
+  if (hit && now - hit.at < 30_000) return hit.p
+  const p = (async () => {
+    const { data, error } = await supabase.rpc('operator_seat_send_rollups', { p_seat_key: seatKey })
+    if (error) throw error
+    const r = data as { sends?: unknown; daily?: unknown; ledger?: unknown } | null
+    if (!r || !Array.isArray(r.sends) || !Array.isArray(r.daily) || !Array.isArray(r.ledger)) throw new Error('The seat send history came back incomplete.')
+    return { sends: r.sends as SendRow[], daily: r.daily as DailyRow[], ledger: r.ledger as SeatRollups['ledger'] }
+  })()
+  p.catch(() => rollupMemo.delete(seatKey))
+  rollupMemo.set(seatKey, { at: now, p })
+  return p
 }

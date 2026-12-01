@@ -72,3 +72,9 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .op4.op4-phone .d-pans h1{display:none}
 :root[data-skin-on~='ops'] .op4 .op4-support .op-rm{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
 :root[data-skin-on~='ops'] .op4 :is(.op4-support,.op4-batch-tools) .d-btn{min-height:44px}
+/* Grouped (seatGroups, 2026-12-01): the lanes inside a multi-client group (Ivan: Iván, Anna, Leah). */
+:root[data-skin-on~='ops'] .op4 .op4-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+:root[data-skin-on~='ops'] .op4 .op4-chip{all:unset;box-sizing:border-box;height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border-radius:999px;border:1px solid var(--ds-line,rgba(19,18,16,.12));font-size:13px;color:var(--t2);cursor:pointer}
+:root[data-skin-on~='ops'] .op4 .op4-chip b{font-weight:500;color:var(--t1)}
+:root[data-skin-on~='ops'] .op4 .op4-chip-on{color:var(--t1);border-color:var(--t3);background:rgba(19,18,16,.05)}
+:root[data-skin-on~='ops'] .op4 .op4-chip:focus-visible{outline:2px solid var(--ds-focus);outline-offset:1px}

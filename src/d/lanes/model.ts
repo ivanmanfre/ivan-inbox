@@ -95,7 +95,7 @@ export function todayOf(p: CcPayload | null, seat: SeatKey, now: number): TodayV
 
 export type Bar = { day: string; dow: string; v: number | null; today: boolean }
 /** Fourteen local days, oldest first. A day the payload does not carry is null, never 0. */
-export function seriesOf(p: CcPayload | null, seat: Seat, now: number, ch: 'invitation' | 'dm', field: 'sent' | 'replies_people' = 'sent', n = 14): Bar[] {
+export function seriesOf(p: CcPayload | null, seat: SeatKey, now: number, ch: 'invitation' | 'dm', field: 'sent' | 'replies_people' = 'sent', n = 14): Bar[] {
   const tz = p?.ranges.tz || WARSAW
   const today = dayKey(now, tz)
   return Array.from({ length: n }, (_, i) => {
