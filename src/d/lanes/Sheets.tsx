@@ -15,11 +15,12 @@ import { dm, type Range } from './model'
 
 export type SheetKind = 'decisions' | 'log' | 'ledger' | 'delivery' | 'problems'
 
-export function LanesSheet({ kind, seat, p, pFailed, range, now, setSeat, onClose }: { kind: SheetKind; seat: Seat | null; p: CcPayload | null; pFailed: string | null; range: Range; now: number; setSeat: (s: Seat | null) => void; onClose: () => void }) {
-  if (kind === 'log') return <LogSheet seat={seat} setSeat={setSeat} now={now} onClose={onClose} />
-  if (kind === 'ledger') return <LedgerSheet p={p} range={range} onClose={onClose} />
-  if (kind === 'decisions') return <DecisionsSheet seat={seat ?? 'ivan'} onClose={onClose} />
-  if (kind === 'delivery') return <DeliverySheet p={p} pFailed={pFailed} range={range} onClose={onClose} />
+/** `scope`: grouped Lanes, the one client the sheet may read (validated by the page); every list in it is that client's. */
+export function LanesSheet({ kind, seat, p, pFailed, range, now, setSeat, onClose, scope }: { kind: SheetKind; seat: Seat | null; p: CcPayload | null; pFailed: string | null; range: Range; now: number; setSeat: (s: Seat | null) => void; onClose: () => void; scope?: Seat }) {
+  if (kind === 'log') return <LogSheet seat={scope ?? seat} setSeat={scope ? () => {} : setSeat} now={now} onClose={onClose} />
+  if (kind === 'ledger') return <LedgerSheet p={p} range={range} onClose={onClose} seats={scope ? [scope] : undefined} />
+  if (kind === 'decisions') return <DecisionsSheet seat={scope ?? seat ?? 'ivan'} onClose={onClose} />
+  if (kind === 'delivery') return <DeliverySheet p={p} pFailed={pFailed} range={range} onClose={onClose} seats={scope ? [scope] : undefined} />
   return <ProblemsSheet p={p} pFailed={pFailed} onClose={onClose} />
 }
 

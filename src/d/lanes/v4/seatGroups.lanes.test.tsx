@@ -43,14 +43,25 @@ it('Jonathan’s chip is his own seat page: his today and control cells, no clie
   expect(document.querySelector('.dl4-first')).toBeNull()
   expect(document.querySelector('[data-client-totals]')).toBeNull()
 })
-it('SwishDM All shows the client-wide numbers labelled as both seats together', async () => {
+it('SwishDM All shows only per-client interest, labelled as both seats together (no mislabelled send history)', async () => {
   page('#exp/d/lanes?group=swishdm')
   await waitFor(() => expect(document.querySelector('[data-client-totals="swishdm"]')).not.toBeNull())
   expect(document.querySelector('[data-client-totals="swishdm"] h2')?.textContent).toMatch(/both seats together/)
+  expect(document.querySelector('[data-client-totals="swishdm"] [data-band="history"], [data-client-totals="swishdm"] .dl4-below')).toBeNull()
+})
+it('an old ?seat=swishdm&sheet=range link still opens Custom range', async () => {
+  page('#exp/d/lanes?seat=swishdm&sheet=range')
+  await waitFor(() => expect(document.querySelector('.dl4-seat[data-seat-key="swishdm"]')).not.toBeNull())
+  await waitFor(() => expect(document.querySelector(".dl-rng")).not.toBeNull())
 })
 
 it('does not open Ivan’s channels from a SwishDM All link', async () => {
   page('#exp/d/lanes?group=swishdm&sheet=channels')
   await waitFor(() => expect(document.querySelector('[data-seat-groups="registry"]')).not.toBeNull())
   expect(document.querySelector('[data-review-channels-scope="ivan"]')).toBeNull()
+})
+it('ARCH group sheets read ARCH only (log, decisions, delivery)', async () => {
+  page('#exp/d/lanes?group=arch&sheet=log')
+  await waitFor(() => expect(document.querySelector('[data-review-log-scope]')).not.toBeNull())
+  expect(document.querySelector('[data-review-log-scope]')?.getAttribute('data-review-log-scope')).toBe('arch')
 })

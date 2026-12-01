@@ -16,10 +16,7 @@ import { clientOf, controlOf, dm, hm, seatWord, todayOf } from '../model'
 import { CHANNEL_PAUSE_KEYS } from '../reads'
 import { ControlCell, TodayCell, type CellCtx } from '../seatCells'
 import type { LanesData } from '../useLanesData'
-import type { BandCtx } from '../bandCells'
 import type { Seat } from '../../seats'
-import { Numbers } from './Numbers'
-import { History } from './History'
 import { InterestPerformance } from './InterestPerformance'
 
 const q = (v: number | null | undefined) => (v == null ? '?' : String(v))
@@ -169,8 +166,9 @@ export function SharedSeatView({ s, m, ctx, defaultName, openDefault }: { s: Sea
   return <div className="dl4-seat" data-seat={s.tenant} data-seat-key={s.key}>
     {m && <SeatCard m={m} />}
     <div className="dl-tc">
-      <div data-band="today" data-seat={s.key}><TodayCell seat={s.key} ctx={ctx} /></div>
-      <div data-band="control" data-seat={s.key}><ControlCell seat={s.key} ctx={ctx} /></div>
+      {/* No "Detail" sheet here: the control sheet reads the whole client, not this seat. */}
+      <div data-band="today" data-seat={s.key}><TodayCell seat={s.key} ctx={{ ...ctx, openControl: undefined }} /></div>
+      <div data-band="control" data-seat={s.key}><ControlCell seat={s.key} ctx={{ ...ctx, openControl: undefined }} /></div>
     </div>
     <p className="dl-notice">{s.isDefault ? `${s.name} shares SwishDM’s queue, sequence and campaigns with the other seat.` : `${s.name} sends from the same SwishDM queue, sequence and campaigns as ${defaultName}.`} Results, history and interest for both seats together are under <button type="button" className="dl-more" onClick={openDefault}>All ›</button></p>
   </div>
@@ -178,12 +176,13 @@ export function SharedSeatView({ s, m, ctx, defaultName, openDefault }: { s: Sea
 
 /** Grouped, a split client's All (SwishDM): the client-wide results, history and interest, said as both seats
  *  together. These reads are per client, not per LinkedIn seat, so they never sit on one seat's page. */
-export function ClientTotals({ seat, label, names, ctx, retry }: { seat: Seat; label: string; names: string[]; ctx: BandCtx; retry: () => void }) {
+export function ClientTotals({ seat, label, names }: { seat: Seat; label: string; names: string[] }) {
+  // Only what is truly read per client is shown here (interest by source). The send monitor's numbers and history are
+  // per LinkedIn account, so a two-seat total would need its own rollup: until then each seat's card is the answer.
   return <section className="dl4-seat dl4-client-totals" data-client-totals={seat} aria-label={`${label}, all seats together`}>
     <h2 className="dl4-more-head">{label}, both seats together ({names.join(' + ')})</h2>
-    <p className="dl-notice">Results, history and interest are read per client, so they add every {label} seat. Each seat’s own sends and caps are on its card above.</p>
-    <Numbers seat={seat} ctx={ctx} retry={retry} />
-    <div className="dl4-below"><History seat={seat} ctx={ctx} /><InterestPerformance seat={seat} /></div>
+    <p className="dl-notice">Interest by source is read per client, so it covers every {label} seat. Sends, caps and history are per seat, on each card above (a combined send history is not built yet).</p>
+    <InterestPerformance seat={seat} />
   </section>
 }
 
