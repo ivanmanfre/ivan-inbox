@@ -12,7 +12,8 @@ import type { DmSeatCount } from '../../counts/dmDrafts'
 import type { Slice } from '../../counts/useFrameCounts'
 import { groupDef, type GroupDef, type SeatDef, type SeatKey, type SeatPick } from '../../seatGroups'
 import type { AnnaRead } from '../anna'
-import { clientOf, controlOf, dm, hm, seatWord, todayOf } from '../model'
+import { bindingOf, clientOf, controlOf, dm, hm, seatWord, todayOf } from '../model'
+import { QUEUE_EMPTY_WORD } from '../../../lib/campaignControl'
 import { CHANNEL_PAUSE_KEYS } from '../reads'
 import { ControlCell, TodayCell } from '../seatCells'
 import type { LanesData } from '../useLanesData'
@@ -102,6 +103,8 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
   const live = p ? monitorLiveness(p, now) : 'unknown'
   const w0 = seatWord(c, live)
   const t = todayOf(p, s.key, now)
+  // The cap that stops the seat today: the lowest daily gate, lowered by the week budget (model.ts bindingOf).
+  const bnd = bindingOf(t, s.key, d.counters.value, d.budgets.value)
   const v = c ? controlOf(c, now) : null
   const cd = d.counters.value?.find(x => x.seat === s.key && x.action_type === 'dm')
   const dmCap = cd?.daily_limit ?? c?.dm?.capacity?.daily_cap ?? null
@@ -113,7 +116,7 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
   else if (!c) lines.push('Not on the send monitor yet.')
   else {
     // The cap counts the sender's own counter (capUsed), the same pair the Today cell prints.
-    lines.push(`Invites ${q(t?.capUsed ?? t?.inv)}/${q(t?.cap)} today${t?.wCap != null ? ` · ${q(t.wUsed)}/${t.wCap} this week` : ''}`)
+    lines.push(`Invites ${q(bnd.sent)}/${q(bnd.cap)} today${bnd.byWeek ? ' (week cap)' : ''}${bnd.wCap != null ? ` · ${q(bnd.wUsed)}/${bnd.wCap} this week` : ''}`)
     lines.push(`DMs ${q(t?.dm)}/${q(dmCap)} today · ${c.inmail ? `InMail ${q(t?.inmail)}${inCap != null ? `/${inCap}` : ''}` : 'no InMail on this seat'}`)
     if (rampCfg) lines.push(rampLine(rampCfg, now))
     else if (ramp?.stage) lines.push(`Ramp: ${ramp.stage.replaceAll('_', ' ')}`)
@@ -135,11 +138,15 @@ export function seatCardModel(s: SeatDef, d: LanesData, now: number, studio: Ann
     if (until && Date.parse(until) > now) warn.push(`${k.label} until ${dm(until)} ${hm(until)}`)
   }
   // "Healthy" with nobody ready to invite reads as all fine while the seat is about to stop: said as it is.
-  const w = ready === 0 && w0.word === 'Healthy' ? { word: 'No leads ready', tone: 'warn' } : w0
+  // Said as it is: a seat with nobody to invite (an empty-queue incident, or healthy with 0 ready) is "No leads ready",
+  // never "Healthy" or "Incident"; a healthy seat at its binding cap is at capacity. Real faults keep the monitor's word.
+  const atCap = bnd.sent != null && bnd.cap != null && bnd.sent >= bnd.cap
+  const w = w0.word === QUEUE_EMPTY_WORD || (ready === 0 && w0.word === 'Healthy') ? { word: 'No leads ready', tone: 'warn' }
+    : atCap && w0.word === 'Healthy' ? { word: bnd.byWeek ? 'Week cap reached' : 'Capacity reached', tone: 'warn' } : w0
   // A silent monitor's counter may be from before midnight: no count on the tab then, only "unknown, unverified".
   const fresh = Boolean(c) && live !== 'stale'
   return { ...base, state: { word: w.word, tone: w.tone, time: null },
-    ...tabOf(s.name, fresh ? t?.capUsed ?? t?.inv ?? null : null, fresh ? t?.cap ?? null : null, w.word === 'No leads ready' ? '0 ready' : w.word), lines, warn }
+    ...tabOf(s.name, fresh ? bnd.sent : null, fresh ? bnd.cap : null, w.word === 'No leads ready' ? '0 ready' : w.word), lines, warn }
 }
 
 /** "Mattan 7/40 today · 0 ready"; the count is left out only when the seat has none to show. */

@@ -16,6 +16,7 @@ import {
 import type { Seat } from '../seats'
 import type { SeatKey } from '../seatGroups'
 import { SEAT_NAME } from '../seats'
+import type { Counter, InviteBudget } from './reads'
 
 export type Range = '7d' | '30d' | '90d'
 export const RANGES: Range[] = ['7d', '30d', '90d']
@@ -91,6 +92,27 @@ export function todayOf(p: CcPayload | null, seat: SeatKey, now: number): TodayV
     capUsed: cap.daily_used ?? null, cap: cap.daily_cap ?? null, wUsed: cap.weekly_used ?? null, wCap: cap.weekly_cap ?? null,
     resets: cap.daily_window_from ? hm(Date.parse(cap.daily_window_from) + 864e5) : null,
   }
+}
+
+/* The invite cap that really stops the seat today (Ivan 12-01, Davorin's card read 30/100 while his sender stops at 40).
+   Three gates, all on the UTC day / UTC week the senders count in:
+   - the monitor's daily cap (the sender-side key it reads; for ARCH that key is a floor-keeper, the ramp is what binds);
+   - the seat's linkedin_daily_actions.daily_limit, which linkedin_check_and_increment enforces on every send (the ARCH
+     sender writes its ramp cap there each run);
+   - the week budget the sender stops on (seat_invite_budget: <seat>_invite_week_cap, from Monday 00:00 UTC).
+   Today's cap = the lowest daily gate, lowered to what the week budget still allows today. Without a budget read
+   (Zeke, or the read failed) the monitor's own weekly numbers stay. */
+export type Binding = { sent: number | null; cap: number | null; byWeek: boolean; wUsed: number | null; wCap: number | null }
+export function bindingOf(t: TodayView | null, seat: SeatKey, counters: Counter[] | null | undefined, budgets: InviteBudget[] | null | undefined): Binding {
+  const sent = t ? t.capUsed ?? t.inv : null
+  const lda = counters?.find(x => x.seat === seat && x.action_type === 'connection_request')?.daily_limit ?? null
+  const caps = [t?.cap ?? null, lda].filter((n): n is number => n != null && Number.isFinite(n))
+  const day = caps.length ? Math.min(...caps) : null
+  const b = budgets?.find(x => x.seat === seat && !x.error && Number.isFinite(x.cap) && Number.isFinite(x.sent_week) && Number.isFinite(x.remaining))
+  if (!b) return { sent, cap: day, byWeek: false, wUsed: t?.wUsed ?? null, wCap: t?.wCap ?? null }
+  const weekToday = sent != null ? sent + b.remaining! : null
+  const byWeek = weekToday != null && (day == null || weekToday < day)
+  return { sent, cap: byWeek ? weekToday : day, byWeek, wUsed: b.sent_week!, wCap: b.cap! }
 }
 
 export type Bar = { day: string; dow: string; v: number | null; today: boolean }

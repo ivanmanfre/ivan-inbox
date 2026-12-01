@@ -22,6 +22,7 @@ import { Btn } from '../../ui/Key'
 import { LogSheet } from '../LogSheet'
 import { Inline } from '../LSheet'
 import { clientOf, controlOf, incidentLine, type Range } from '../model'
+import { isQueueEmptyClient } from '../../../lib/campaignControl'
 import { useOpenSections } from '../prefs'
 import { ProblemsSheet } from '../ProblemsSheet'
 import { Section } from '../Section'
@@ -41,8 +42,10 @@ export function SeatView4({ seat, ctx, range, setRange, onCustom, retry, sharedT
   const [open, toggle] = useOpenSections()
   const c = clientOf(ctx.d.cc.value, seat)
   const v = c ? controlOf(c, ctx.now) : null
+  // An empty-queue "incident" is supply, not a fault: no red banner (the card says "No leads ready").
+  const fault = c && !isQueueEmptyClient(c) ? v?.incident ?? null : null
   const s = supplyOf(ctx.d, seat, ctx.now)
-  const [acked, ack] = useAck(v?.incident ? ackId(v.incident) : null, Boolean(v?.incident?.acknowledged))
+  const [acked, ack] = useAck(fault ? ackId(fault) : null, Boolean(fault?.acknowledged))
   const probs = (ctx.d.cc.value?.recurrence?.items ?? []).filter(i => i.rank?.daily_pick).slice(0, 3).length
   const inbound = ctx.d.inbound.value?.filter(r => r.client_id === seat).reduce((a, r) => a + r.d7, 0) ?? null
   const control = (
@@ -53,7 +56,7 @@ export function SeatView4({ seat, ctx, range, setRange, onCustom, retry, sharedT
   )
   return (
     <div className="dl4-seat" data-seat={seat}>
-      {v?.incident && <div className="dl4-incident" data-bx-block><div><b>{v.incident.lead}</b><p>{incidentLine(v.incident)}{acked && ' Acknowledged, not recovered.'}</p></div><Btn verb="acknowledge" disabled={acked} onClick={ack}>{acked ? 'Acknowledged' : 'Acknowledge'}</Btn></div>}
+      {fault && <div className="dl4-incident" data-bx-block><div><b>{fault.lead}</b><p>{incidentLine(fault)}{acked && ' Acknowledged, not recovered.'}</p></div><Btn verb="acknowledge" disabled={acked} onClick={ack}>{acked ? 'Acknowledged' : 'Acknowledge'}</Btn></div>}
       {card && <SeatCard m={card} />}
       <div className="dl4-filter"><b>{SEAT_NAME[seat]}</b><Segmented markerId="dl4-range" label="Window for the totals" value={range} options={['7d','30d','90d','custom'].map(r => ({ id:r, label:r === 'custom' ? 'Custom' : r }))} onChange={r => r === 'custom' ? onCustom() : setRange(r as Range)} /></div>
       <Numbers seat={seat} ctx={ctx} retry={retry} />

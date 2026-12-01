@@ -7,7 +7,7 @@ import { AnswerRow } from '../../ui/AnswerRow'
 import { Figure, mapRead, slotRead } from '../../ui/Figure'
 import { FailLine, Offline } from '../../ui/states'
 import { useOnline } from '../../ui/useOnline'
-import { seriesOf, todayOf } from '../../lanes/model'
+import { bindingOf, seriesOf, todayOf } from '../../lanes/model'
 import { useSeatGroups } from '../../useSeatGroups'
 import { readyOf } from '../../lanes/glance/ready'
 import { useHome, type HomeData } from '../reads'
@@ -102,7 +102,8 @@ function SeatSplit({ seat, h }: { seat: Seat; h: HomeData }) {
       const n = counts.dmsKey[s.key]?.value?.needs
       const t = todayOf(h.lanes.cc.value, s.key, h.now)
       // The cap counter's own use; without it '?' (a confirmed-send count is not cap spent).
-      const inv = t ? ` · invites ${t.capUsed ?? '?'}/${t.cap ?? '?'}` : ''
+      const b = t ? bindingOf(t, s.key, h.lanes.counters?.value, h.lanes.budgets?.value) : null
+      const inv = t && b ? ` · invites ${t.capUsed ?? '?'}/${b.cap ?? '?'}` : ''
       return <a key={s.key} href={dHash('dms', null, { seat: s.key })} data-seat-key={s.key}><b>{s.name}</b> {n == null ? '?' : n} waiting{inv}</a>
     })}
   </div>

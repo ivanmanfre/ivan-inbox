@@ -19,6 +19,19 @@ export async function fetchCounters(now = Date.now()): Promise<Counter[]> {
   return (data ?? []) as Counter[]
 }
 
+/** One seat's invite week budget, as its sender checks it (seat_invite_budget: <seat>_invite_week_cap over the
+ *  calendar week from Monday 00:00 UTC). A seat whose budget could not be read carries `error`. */
+export type InviteBudget = { seat: string; cap?: number; sent_week?: number; remaining?: number; resets_at?: string; error?: string }
+
+/** The week budgets the Ivan, ARCH, RISE and SwishDM (Jonathan) invite senders stop on (db/20261201d). */
+export async function fetchInviteBudgets(): Promise<InviteBudget[]> {
+  const { data, error } = await supabase.rpc('operator_seat_invite_budgets')
+  if (error) throw error
+  const seats = (data as { seats?: unknown } | null)?.seats
+  if (!Array.isArray(seats)) throw new Error('invite budgets returned no seats')
+  return seats as InviteBudget[]
+}
+
 export async function fetchCameBack(): Promise<CameBackCard[]> {
   const { data, error } = await supabase.rpc('inbox_interest_cards')
   if (error) throw error

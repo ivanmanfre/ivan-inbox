@@ -6,7 +6,8 @@ import type { Seat } from '../seats'
 import type { SeatKey } from '../seatGroups'
 import { Key } from '../ui/Key'
 import { ackId, useAck } from './ack'
-import { clientOf, controlOf, dm, hm, todayOf } from './model'
+import { bindingOf, clientOf, controlOf, dm, hm, todayOf } from './model'
+import { isQueueEmptyClient } from '../../lib/campaignControl'
 import { CHANNEL_PAUSE_KEYS } from './reads'
 import type { LanesData } from './useLanesData'
 
@@ -30,6 +31,8 @@ function Fig({ label, v, sub }: { label: string; v: number | null | undefined; s
 
 export function TodayCell({ seat, ctx }: { seat: SeatKey; ctx: CellCtx }) {
   const t = todayOf(ctx.d.cc.value, seat, ctx.now)
+  // The same binding cap the seat card shows (lowest daily gate, lowered by the week budget).
+  const b = bindingOf(t, seat, ctx.d.counters.value, ctx.d.budgets.value)
   const cd = ctx.d.counters.value?.find(x => x.seat === seat && x.action_type === 'dm')
   const g = ctx.d.gov.value?.find(x => x.client_id === seat)
   // The DM cap: the sender's own counter row, else the monitor's payload, else the ratified 50.
@@ -45,8 +48,8 @@ export function TodayCell({ seat, ctx }: { seat: SeatKey; ctx: CellCtx }) {
       </div>
       <div className="dl-caps">
         {t ? <>
-          Invite cap <b>{num(t.capUsed)}</b>/{num(t.cap)} today
-          {t.wCap != null && <><Sep /><b>{num(t.wUsed)}</b>/{t.wCap} week</>}
+          Invite cap <b>{num(b.sent)}</b>/{num(b.cap)} today{b.byWeek && ' (week cap)'}
+          {b.wCap != null && <><Sep /><b>{num(b.wUsed)}</b>/{b.wCap} week</>}
           {t.resets && <><Sep />resets {t.resets}</>}
           {t.attempted != null && t.attempted > 0 && <><br />Tried <b>{t.attempted}</b> today, <b>{t.failed ?? 0}</b> refused</>}
         </> : <span className="dl-unk">{ctx.d.cc.failed ? 'Caps could not be read.' : 'Reading caps…'}</span>}
@@ -64,7 +67,10 @@ export function TodayCell({ seat, ctx }: { seat: SeatKey; ctx: CellCtx }) {
 export function ControlCell({ seat, ctx }: { seat: SeatKey; ctx: CellCtx }) {
   const c = clientOf(ctx.d.cc.value, seat)
   const v = c ? controlOf(c, ctx.now) : null
-  const inc = v?.incident ?? null
+  // An empty queue (every open incident is no_eligible_prospects) is not a fault: no incident block, no Acknowledge,
+  // one plain line (Ivan 2026-09-21; Zeke 12-01). A real fault beside it keeps the incident.
+  const queueEmpty = Boolean(c && isQueueEmptyClient(c))
+  const inc = queueEmpty ? null : v?.incident ?? null
   const [acked, ack] = useAck(inc ? ackId(inc) : null, Boolean(inc?.acknowledged))
   const pause = ctx.d.pauses.value?.[seat]
   const kill = ctx.d.pauses.value?.all
@@ -94,7 +100,8 @@ export function ControlCell({ seat, ctx }: { seat: SeatKey; ctx: CellCtx }) {
         </div>
       ) : null}
       {/* With an incident open, the monitor's own reading of it is the same fact: said once (tooltip keeps it). */}
-      {!inc && <p className="dl-lead dl-clamp" title={v.lead}>{v.lead}</p>}
+      {queueEmpty && <p className="dl-lead" data-queue-empty="">0 ready: nobody passes this seat’s picking rules right now. An empty queue, not a LinkedIn refusal.</p>}
+      {!inc && !queueEmpty && <p className="dl-lead dl-clamp" title={v.lead}>{v.lead}</p>}
       {(bare || stop || channel) && <p className="dl-kv dl-al">{[stop, bare, channel].filter(Boolean).join(' ')}</p>}
       {v.blockers.length > 0 && <p className="dl-kv dl-al">Cannot send right now: {v.blockers.join('; ')}.</p>}
       <div className="dl-kv"><span className="dl-k">Window</span> {v.window}<Sep />
