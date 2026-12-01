@@ -28,18 +28,21 @@ export function Batch({ lane, cards, refresh, look = 'v3', onActed, onHighlight,
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(null)
   const [note, setNote] = useState<Record<string, string>>({})
+  const [noteLane, setNoteLane] = useState<Record<string, string>>({})
   const [one, setOne] = useState<Record<string, Note>>({})
-  const [running, setRunning] = useState<{ ids: string[]; verb: 'approve' | 'discard'; batch: SeatBatch } | null>(null)
+  // Each running batch by its key: two lanes can run at once, and each label and each finish is its own.
+  const [running, setRunning] = useState<Record<string, { ids: string[]; verb: 'approve' | 'discard'; batch: SeatBatch }>>({})
   // A failed singleton retains its reason and retry controls after its siblings leave.
   const current = seatBatches(lane, cards.filter(d => !done.has(d.id) && isStillPending(d)), 1)
     .filter(b => b.cards.length > 1 || b.cards.some(d => one[d.id]))
   // One bar for every lane (never remounted on a lane switch), so its in-flight ids keep blocking a second verb on
   // the same cards. What it draws is the lane on screen only: another lane's running batch and receipts stay hidden
   // until that lane is shown again.
-  const runningHere = running && running.batch.lane === lane ? running : null
-  const batches = runningHere ? [runningHere.batch, ...current.filter(b => b.key !== runningHere.batch.key)] : current
-  // A batch that just emptied itself still says what happened (the result line outlives the row).
-  const gone = Object.keys(note).filter(k => k.endsWith(`:${lane}`) && !batches.some(b => b.key === k))
+  const runningHere = Object.values(running).filter(r => r.batch.lane === lane)
+  const batches = [...runningHere.map(r => r.batch), ...current.filter(b => !running[b.key])]
+  // A batch that just emptied itself still says what happened (the result line outlives the row). A receipt shows
+  // on its own lane only: its lane is matched exactly, never by a key suffix (studio:anna is not anna).
+  const gone = Object.keys(note).filter(k => noteLane[k] === lane && !batches.some(b => b.key === k))
   if (batches.length === 0 && gone.length === 0) return null
 
   const mark = (ids: string[], on: boolean) => setBusy(s => {
@@ -81,7 +84,7 @@ export function Batch({ lane, cards, refresh, look = 'v3', onActed, onHighlight,
     if (!(await confirm(ask))) return
     const byId = new Map(list.map(d => [d.id, d]))
     const ids = list.map(d => d.id)
-    if (look === 'v4') setRunning({ ids, verb, batch: b })
+    if (look === 'v4') setRunning(s => ({ ...s, [b.key]: { ids, verb, batch: b } }))
     mark(ids, true)
     const r = await runBatch(ids, async id => {
       const d = byId.get(id)!
@@ -98,8 +101,9 @@ export function Batch({ lane, cards, refresh, look = 'v3', onActed, onHighlight,
       for (const f of r.failed) if (!next[f.id]) next[f.id] = { message: f.error, outcome: 'error' }
       return next
     })
-    if (look === 'v4') setRunning(null)
+    if (look === 'v4') setRunning(s => { const { [b.key]: _drop, ...rest } = s; return rest })
     mark(ids, false)
+    setNoteLane(s => ({ ...s, [b.key]: b.lane }))
     setNote(s => ({ ...s, [b.key]: batchResultLine(r, n, verb === 'approve' ? 'approved' : 'discarded').replace(/: open$/, ', open the list') }))
     if (r.succeeded.length > 0) refresh()
   }
@@ -110,12 +114,13 @@ export function Batch({ lane, cards, refresh, look = 'v3', onActed, onHighlight,
       {batches.map(b => {
         const isOpen = open === b.key
         const any = b.cards.some(d => busy.has(d.id))
+        const mine = running[b.key]
         return (
           <div className={`op-qb${look === 'v4' ? ' op4-batch' : ''}`} key={b.key} data-batch={b.key}
             onMouseEnter={() => onHighlight?.(b.cards.map(d => d.id))} onMouseLeave={() => onHighlight?.([])}
             onFocus={() => onHighlight?.(b.cards.map(d => d.id))} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) onHighlight?.([]) }}>
             <button type="button" className="op-qbl" aria-expanded={isOpen} data-verb="batch-open" onClick={() => setOpen(isOpen ? null : b.key)}>
-              <small>{look === 'v4' && any && running ? <Working>{running.verb === 'approve' ? 'Approving' : 'Discarding'} {Math.min(running.ids.filter(id => done.has(id)).length + 1, running.ids.length)} of {running.ids.length}…</Working> : <>{look === 'v3' ? 'Quick batch · ' : ''}{b.label} {isOpen ? '▾' : '▸'}</>}</small>
+              <small>{look === 'v4' && mine ? <Working>{mine.verb === 'approve' ? 'Approving' : 'Discarding'} {Math.min(mine.ids.filter(id => done.has(id)).length + 1, mine.ids.length)} of {mine.ids.length}…</Working> : <>{look === 'v3' ? 'Quick batch · ' : ''}{b.label} {isOpen ? '▾' : '▸'}</>}</small>
             </button>
             <div className="op-qbk">
               <Btn verb="batch-discard" disabled={any} onClick={() => void run(b, 'discard')}>Discard all</Btn>

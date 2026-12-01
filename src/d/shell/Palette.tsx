@@ -70,8 +70,9 @@ export function laneOnScreen(hash: string, stored: string | null = readSeat()): 
   const [path, query = ''] = hash.split('?')
   const q = new URLSearchParams(query)
   const onDms = /^#exp\/d\/dms(?:[/]|$)/.test(path)
-  // An empty parameter (?seat=) is absent, never the answer.
-  const v = q.get('lane') || q.get('seat') || q.get('group') || (onDms ? stored ?? '' : '')
+  // An empty or blank parameter (?seat= or ?seat=%20) is absent, never the answer.
+  const p = (k: string) => (q.get(k) ?? '').trim()
+  const v = p('lane') || p('seat') || p('group') || (onDms ? (stored ?? '').trim() : '')
   // A LinkedIn seat key (swishdm_zeke) or a group (?group=swishdm) searches its client's lane.
   const g = v
   return g === 'risedtc' || g === 'rise' ? 'risedtc' : g === 'arch' ? 'arch' : g === 'swishdm' || g === 'swishdm_zeke' ? 'swishdm' : 'ivan'
