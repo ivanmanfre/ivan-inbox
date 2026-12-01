@@ -35,7 +35,7 @@ import { useAnnaLane } from '../anna'
 import { LinkedInConnectionLane } from '../LinkedInConnectionLane'
 import { LanesSheet, type SheetKind } from '../Sheets'
 import { failedCount, useLanesData } from '../useLanesData'
-import { GroupStrip, SeatCards, SharedSeatView, seatCardModel, useRamps, type SeatCardModel } from './SeatGroups'
+import { ClientTotals, GroupStrip, SeatCards, SharedSeatView, seatCardModel, useRamps, type SeatCardModel } from './SeatGroups'
 import { groupDef, isSeatKey, isSplitTenant, pickSeats, pickToStored, resolvePick, type SeatKey, type SeatPick } from '../../seatGroups'
 import { SEAT_KEY as LANES_SEAT_KEY } from '../prefs'
 import { useSeatGroups } from '../../useSeatGroups'
@@ -83,7 +83,10 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const one = gpick.seat === 'all' ? null : shown[0] ?? null
   const seat: Seat = grouped ? (one && one.key !== 'swishdm_zeke' ? one.tenant : one?.tenant ?? 'ivan') : setupSeat ?? (isSeat(q.get('seat')) ? (q.get('seat') as Seat) : cols.includes(kept) ? kept : cols[0])
   const groupAll = grouped && !one
-  const sharedSeat = grouped && one && !one.isDefault ? one : null
+  // Every seat of a split client (SwishDM: Jonathan and Zeke) gets its own seat page: his card, today and control off
+  // the monitor's entry for his account. The client-wide numbers (results, history, interest) sit under the group's
+  // All, labelled as both seats together, never on one seat's page.
+  const sharedSeat = grouped && one && isSplitTenant(sg.groups, one.tenant) ? one : null
   const studio = seat === 'leah' ? leah : anna
   const range = (RANGES as string[]).includes(q.get('range') ?? '') ? (q.get('range') as Range) : '7d'
   const sheet = q.get('sheet')
@@ -110,7 +113,12 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   // A sheet asked for a seat that has no sheets of its own (Zeke: his numbers are on his page), or opened while a
   // shared seat's page is up: withheld, never the default seat's sheet in its place.
   // Channels and the Send log read by client only: on a split client (SwishDM) they would mix both seats' sends.
-  const tenantWideSheet = (sheet === 'channels' || sheet === 'log') && grouped && isSplitTenant(sg.groups, forSeat ?? seat)
+  // Grouped: a sheet reads one client. Its client comes from the link's for=, else the picked seat, else a one-client
+  // group. None (a multi-client group's All) or a split client = no sheet: never Ivan's sheet under SwishDM.
+  const gTenants = groupDef(sg.groups, gpick.group)?.seats.map(x => x.tenant).filter((t, i, a) => a.indexOf(t) === i) ?? []
+  const sheetTenant: Seat | null = forSeat ?? (one ? one.tenant : gTenants.length === 1 ? gTenants[0] : null)
+  const seatBound = sheet != null && sheet !== 'range' && sheet !== 'problems' && sheet !== 'campaign'
+  const tenantWideSheet = grouped && seatBound && (sheetTenant == null || isSplitTenant(sg.groups, sheetTenant) || (forSeat != null && !gTenants.includes(forSeat)))
   const noSheet = Boolean(sharedSeat) || tenantWideSheet || (q.get('for') != null && !forSeat && isSeatKey(q.get('for')))
 
   // Every read that failed or timed out (12 s) besides the monitor, said once, with Retry.
@@ -139,8 +147,11 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
           ? <GroupStrip groups={sg.groups} pick={gpick} setPick={setGPick} models={models} />
           : <Strip setupKey={setupKey} pickSetup={key => go({ setup: key, sheet: null, for: null, c: null })} anna={anna.read} leah={leah.read} seats={cols} seat={seat} pick={pick} d={data} now={now} phone={layout === 'phone'} />}
         {setupKey ? <LinkedInConnectionLane setup={setup} read={anna.read} refresh={anna.refresh} />
-          : groupAll ? <SeatCards seats={shown} models={models} open={k => setGPick({ group: gpick.group, seat: k })} />
-          : sharedSeat ? <SharedSeatView s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => { const d0 = groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault); if (d0) setGPick({ group: gpick.group, seat: d0.key }) }} />
+          : groupAll ? <>
+            <SeatCards seats={shown} models={models} open={k => setGPick({ group: gpick.group, seat: k })} />
+            {gTenants.length === 1 && isSplitTenant(sg.groups, gTenants[0]) && <ClientTotals seat={gTenants[0]} label={groupDef(sg.groups, gpick.group)?.label ?? ''} names={shown.map(x => x.name)} ctx={ctx} retry={refresh} />}
+          </>
+          : sharedSeat ? <SharedSeatView s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => setGPick({ group: gpick.group, seat: 'all' })} />
           : isStudioSeat(seat) ? <AnnaLane key={seat} seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} /> : <SeatView4 key={seat} seat={seat} ctx={ctx} range={range} setRange={setRange} retry={refresh} onCustom={() => go({ sheet: 'range', c: null })} sharedTenant={grouped && isSplitTenant(sg.groups, seat)} />}
       </div>
       {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'range' && <RangeSheet from={q.get('from')} to={q.get('to')} setRange={(from, to) => go({ from, to })} onClose={() => go({ sheet: null, from: null, to: null })} />}

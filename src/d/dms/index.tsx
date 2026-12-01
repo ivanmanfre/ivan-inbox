@@ -160,15 +160,17 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   const chipCounts = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
     const tenant = tenantOf(k), base = counts.dmsKey[k]
     if (!grouped || !isSplitTenant(sg.groups, tenant) || base?.value) return [k, base]
-    const ok = own.known && !unassigned[tenant] && threads.length > 0
+    // Only off a full live read (not the saved copy or the needs-you-first read).
+    const ok = own.known && !unassigned[tenant] && threads.length > 0 && Boolean(data.loadedAt)
     return [k, ok ? { value: { needs: needsCount(keyViews[k]), drafts: keyViews[k].drafted.length }, failed: false, at: base?.at ?? null } : base]
-  })) as typeof counts.dmsKey, [grouped, sg.groups, counts.dmsKey, own, unassigned, threads.length, keyViews])
+  })) as typeof counts.dmsKey, [grouped, sg.groups, counts.dmsKey, own, unassigned, threads.length, keyViews, data.loadedAt])
   // Each seat's own activity line. Unknown (null) for every seat of a split client while any of its rows is unresolved.
   const keyStats = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
     const tenant = tenantOf(k), split = grouped && isSplitTenant(sg.groups, tenant)
-    if (split && (unassigned[tenant] || !own.known || !threads.length)) return [k, null]
+    // Activity counts history: only off a full live read, and only while every row of the client has a proven seat.
+    if (split && (unassigned[tenant] || !own.known || !threads.length || !data.loadedAt)) return [k, null]
     return [k, { days: outByDay(threads, tenant, now, split ? keepOf(k) : undefined), replied: replied7d(threads, tenant, now, split ? keepOf(k) : undefined) }]
-  })) as Record<SeatKey, { days: ReturnType<typeof outByDay>; replied: number } | null>, [grouped, sg.groups, threads, now, keepOf, unassigned, own.known])
+  })) as Record<SeatKey, { days: ReturnType<typeof outByDay>; replied: number } | null>, [grouped, sg.groups, threads, now, keepOf, unassigned, own.known, data.loadedAt])
   const stats = useMemo(() => Object.fromEntries(SEATS.map(s => [s, { days: outByDay(threads, s, now), replied: replied7d(threads, s, now) }])) as PageModel['stats'], [threads, now])
   const matches = useMemo(() => {
     if (mode !== 'search') return { ivan: [], risedtc: [], arch: [] , swishdm: [], anna: [], leah: [] } as Record<Seat, Thread[]>
@@ -328,6 +330,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     v4, registerGuard,
     staleFor,
     grouped: grouped ? { groups: sg.groups, pick, setPick, blocks, keyViews, keyStats, slotOf, own, chipCounts, ownersFailed: sg.ownersFailed, state: sg.state, matches: shownMatches,
+      uncertain: SEATS.filter(t => isSplitTenant(sg.groups, t) && (!own.known || Boolean(unassigned[t]) || !data.loadedAt)),
       unassigned: pick.seat === 'all' ? blocks.map(b => b.tenant).filter((t, i, a) => a.indexOf(t) === i && unassigned[t]).map(t => ({ tenant: t, view: unassigned[t]!, matches: matches[t].filter(x => slotOf(x) === 'unresolved') })) : [] } : null,
   }
   const agentChanged = () => { data.reloadAgent(); data.reloadWarm() }

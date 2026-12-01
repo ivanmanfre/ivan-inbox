@@ -16,6 +16,11 @@ import { clientOf, controlOf, dm, hm, seatWord, todayOf } from '../model'
 import { CHANNEL_PAUSE_KEYS } from '../reads'
 import { ControlCell, TodayCell, type CellCtx } from '../seatCells'
 import type { LanesData } from '../useLanesData'
+import type { BandCtx } from '../bandCells'
+import type { Seat } from '../../seats'
+import { Numbers } from './Numbers'
+import { History } from './History'
+import { InterestPerformance } from './InterestPerformance'
 
 const q = (v: number | null | undefined) => (v == null ? '?' : String(v))
 
@@ -167,8 +172,19 @@ export function SharedSeatView({ s, m, ctx, defaultName, openDefault }: { s: Sea
       <div data-band="today" data-seat={s.key}><TodayCell seat={s.key} ctx={ctx} /></div>
       <div data-band="control" data-seat={s.key}><ControlCell seat={s.key} ctx={ctx} /></div>
     </div>
-    <p className="dl-notice">{s.name} sends from the same SwishDM queue, sequence and campaigns as {defaultName}. Supply, campaigns and results are on <button type="button" className="dl-more" onClick={openDefault}>{defaultName}’s page ›</button></p>
+    <p className="dl-notice">{s.isDefault ? `${s.name} shares SwishDM’s queue, sequence and campaigns with the other seat.` : `${s.name} sends from the same SwishDM queue, sequence and campaigns as ${defaultName}.`} Results, history and interest for both seats together are under <button type="button" className="dl-more" onClick={openDefault}>All ›</button></p>
   </div>
+}
+
+/** Grouped, a split client's All (SwishDM): the client-wide results, history and interest, said as both seats
+ *  together. These reads are per client, not per LinkedIn seat, so they never sit on one seat's page. */
+export function ClientTotals({ seat, label, names, ctx, retry }: { seat: Seat; label: string; names: string[]; ctx: BandCtx; retry: () => void }) {
+  return <section className="dl4-seat dl4-client-totals" data-client-totals={seat} aria-label={`${label}, all seats together`}>
+    <h2 className="dl4-more-head">{label}, both seats together ({names.join(' + ')})</h2>
+    <p className="dl-notice">Results, history and interest are read per client, so they add every {label} seat. Each seat’s own sends and caps are on its card above.</p>
+    <Numbers seat={seat} ctx={ctx} retry={retry} />
+    <div className="dl4-below"><History seat={seat} ctx={ctx} /><InterestPerformance seat={seat} /></div>
+  </section>
 }
 
 export { useRamps }

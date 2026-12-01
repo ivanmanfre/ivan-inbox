@@ -6,7 +6,7 @@
 -- · Any other evidence that disagrees with the stamp (a message stamped with another account, a message that rode a
 --   chat on a registered seat's account other than the stamped one, or a stamp that matches no registry seat of that
 --   tenant) makes the prospect UNRESOLVED: the app lists it apart, never under a seat.
--- · A non-default seat whose account key is missing or blank makes the whole answer ok=false: the app then treats
+-- · Any seat of a split client (default included) whose account key is missing or blank makes the whole answer ok=false: the app then treats
 --   every row of that tenant as unresolved, never as "nobody is Zeke's".
 -- · as_of = the read's own time. The app treats a conversation that started after it as unresolved until the next read.
 -- Readers (who-reads 2026-12-01): none outside the seat-groups branches (web useSeatGroups.ts, native SeatGroups.swift).
@@ -20,10 +20,14 @@ as $function$
 declare v_missing text[];
 begin
   perform public.anna_assert_operator();
+  -- Every active seat of a split client (default seat included) needs its account: without one of them a chat on
+  -- that account cannot be told apart, so the answer is not known.
   select array_agg(r.seat_key order by r.seat_key) into v_missing
   from public.outreach_seat_registry r
   left join public.integration_config c on c.key = r.account_key
-  where r.active and not r.is_default_seat and nullif(btrim(btrim(coalesce(c.value, '')), '"'), '') is null;
+  where r.active
+    and r.client_id in (select client_id from public.outreach_seat_registry where active group by client_id having count(*) > 1)
+    and nullif(btrim(btrim(coalesce(c.value, '')), '"'), '') is null;
   if v_missing is not null then
     return jsonb_build_object('ok', false, 'reason', 'account_unavailable', 'seats', to_jsonb(v_missing), 'as_of', now(),
       'owners', '[]'::jsonb, 'unresolved', '[]'::jsonb);

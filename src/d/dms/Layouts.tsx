@@ -46,6 +46,9 @@ export type GroupedModel = {
   chipCounts: FrameCounts['dmsKey']
   /** Search hits for the shown seats. */
   matches: Thread[]
+  /** Split clients whose seat numbers are not known now (ownership unread, an unproven row, or no full read yet),
+   *  whatever chip is picked. */
+  uncertain: Seat[]
   /** In a group's All: each split client's conversations whose owner is not proven, listed apart. */
   unassigned: Array<{ tenant: Seat; view: SeatView; matches: Thread[] }>
 }
@@ -111,7 +114,7 @@ function GroupedBody({ m, g }: { m: PageModel; g: GroupedModel }) {
       const split = isSplit(b.tenant)
       const unread = split && !g.own.known
       // A split client's seat with rows whose owner is not proven: its counts and "nothing waiting" are not known.
-      const unknown = split && (!g.own.known || g.unassigned.some(u => u.tenant === b.tenant))
+      const unknown = split && g.uncertain.includes(b.tenant)
       return block(b.key, b.tenant, b.key, b.full, g.keyViews[b.key], g.matches.filter(t => g.slotOf(t) === b.key), {
         who: b.isDefault ? undefined : b.name, showOwners: b.isDefault, n: unknown ? null : g.chipCounts[b.key]?.value?.needs ?? null, unknown,
         note: unread ? <Quiet>{g.ownersFailed ? 'Could not read which SwishDM conversations are whose. They are listed under “Seat not proven yet”, not here.' : 'Reading which conversations are whose…'}</Quiet> : undefined,
