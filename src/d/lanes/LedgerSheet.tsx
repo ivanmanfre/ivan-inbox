@@ -66,7 +66,8 @@ export function LedgerSheet({ p, range, onClose, seats = SEATS }: { p: CcPayload
 
 const iso = (t: number) => warsawDate(t)
 
-export function RangeSheet({ from, to, setRange, onClose }: { from: string | null; to: string | null; setRange: (from: string, to: string) => void; onClose: () => void }) {
+/** `seats`: grouped Lanes, the one client the page may show (never every client's rows). Absent = every seat. */
+export function RangeSheet({ from, to, setRange, onClose, seats = SEATS }: { from: string | null; to: string | null; setRange: (from: string, to: string) => void; onClose: () => void; seats?: readonly Seat[] }) {
   const [f, setF] = useState(from ?? iso(Date.now() - 13 * 864e5))
   const [t, setT] = useState(to ?? iso(Date.now()))
   const ok = Boolean(from && to && validRateDates({ from, to }, warsawDate(Date.now())))
@@ -82,7 +83,7 @@ export function RangeSheet({ from, to, setRange, onClose }: { from: string | nul
       {!ok ? <p className="dl-sl">Pick two days and press Show.</p> : <LoadLine l={rows} what="the range">{rs => <>
         <Shs>{dm(`${from}T12:00:00Z`)} to {dm(`${to}T12:00:00Z`)}</Shs>
         <table className="dl-steps"><thead><tr><th>Seat</th><th>Invites</th><th>Accepted</th><th>Conversations</th><th>Calls</th></tr></thead><tbody>
-          {SEATS.map(s => {
+          {seats.map(s => {
             const r = rs.find(x => (x.client_id ?? 'ivan') === s || (s === 'ivan' && !x.client_id))
             return <tr key={s}><td>{SEAT_NAME[s]}</td>{r ? <>
               <td className="dl-m">{r.sent}</td><td className="dl-m">{r.accepted}<span className="dl-dimt">{r.sent ? ` ${Math.round((r.accepted / r.sent) * 100)}%` : ''}</span></td>
@@ -93,7 +94,7 @@ export function RangeSheet({ from, to, setRange, onClose }: { from: string | nul
       </>}</LoadLine>}
       {ok && <section className="dl-date-rates" aria-label="Custom reply and acceptance rates">
         <RatePeriodNote dates={{ from: from!, to: to! }} />
-        {SEATS.map(seat => <div key={seat}><Shs>{SEAT_NAME[seat]}</Shs>
+        {seats.map(seat => <div key={seat}><Shs>{SEAT_NAME[seat]}</Shs>
           <RateComparisonRead key={`${seat}:${from}:${to}`} seat={seat} dates={{ from: from!, to: to! }} />
         </div>)}
         <p className="dl-date-note">Acceptance and reply comparisons use confirmed first touches with a full 72-hour observation window. Pending sends stay separate. The acceptance total above includes later accepts.</p>

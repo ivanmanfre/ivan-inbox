@@ -121,8 +121,13 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const tenantWideSheet = grouped && seatBound && (sheetTenant == null || isSplitTenant(sg.groups, sheetTenant) || (forSeat != null && !gTenants.includes(forSeat)))
   // The Custom range sheet reads no client: an old ?seat=swishdm&sheet=range link still opens it.
   const noSheet = (Boolean(sharedSeat) && sheet !== 'range') || tenantWideSheet || (q.get('for') != null && !forSeat && isSeatKey(q.get('for')))
+  // Custom range, grouped: only the picked client's rows (a SwishDM seat page shows SwishDM's, never another client's).
+  const rangeSeats: Seat[] | undefined = grouped ? (sharedSeat ? [sharedSeat.tenant] : sheetTenant ? [sheetTenant] : gTenants) : undefined
+
   // The client every grouped sheet reads: the validated one, never the old fallback seat.
   const sheetSeat: Seat = grouped && sheetTenant ? sheetTenant : forSeat ?? seat
+  // Every grouped sheet is keyed by its client: a client change remounts it, so no row of the previous client is drawn.
+  const sheetKey = `${sheet}:${grouped ? sheetSeat : 'legacy'}`
 
   // Every read that failed or timed out (12 s) besides the monitor, said once, with Retry.
   const otherFailed = failedCount(data) - (data.cc.failed && !data.cc.value ? 1 : 0)
@@ -157,11 +162,11 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
           : sharedSeat ? <SharedSeatView s={sharedSeat} m={models[sharedSeat.key]} ctx={ctx} defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'} openDefault={() => setGPick({ group: gpick.group, seat: 'all' })} />
           : isStudioSeat(seat) ? <AnnaLane key={seat} seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} /> : <SeatView4 key={seat} seat={seat} ctx={ctx} range={range} setRange={setRange} retry={refresh} onCustom={() => go({ sheet: 'range', c: null })} sharedTenant={grouped && isSplitTenant(sg.groups, seat)} />}
       </div>
-      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'range' && <RangeSheet from={q.get('from')} to={q.get('to')} setRange={(from, to) => go({ from, to })} onClose={() => go({ sheet: null, from: null, to: null })} />}
-      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'channels' && <ChannelsSheet seat={sheetSeat} setSeat={s => go({ for: s })} now={now} onClose={close} />}
-      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'control' && <ControlSheet seat={sheetSeat} p={data.cc.value} pFailed={data.cc.failed} gov={data.gov.value?.find(x => x.client_id === sheetSeat) ?? null}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'range' && <RangeSheet key={sheetKey} seats={rangeSeats} from={q.get('from')} to={q.get('to')} setRange={(from, to) => go({ from, to })} onClose={() => go({ sheet: null, from: null, to: null })} />}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'channels' && <ChannelsSheet key={sheetKey} seat={sheetSeat} setSeat={s => go({ for: s })} now={now} onClose={close} />}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet === 'control' && <ControlSheet key={sheetKey} seat={sheetSeat} p={data.cc.value} pFailed={data.cc.failed} gov={data.gov.value?.find(x => x.client_id === sheetSeat) ?? null}
         pauses={data.pauses.value} pausesFailed={data.pauses.failed} now={now} onClose={close} />}
-      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet && (SHEETS as string[]).includes(sheet) &&<LanesSheet kind={sheet as SheetKind} seat={forSeat} scope={grouped && sheetTenant ? sheetTenant : undefined} p={data.cc.value} pFailed={data.cc.failed} range={range} now={now} setSeat={s => go({ for: s })} onClose={close} />}
+      {!noSheet && !setupKey && !isStudioSeat(seat) && !isStudioSeat(forSeat) && sheet && (SHEETS as string[]).includes(sheet) &&<LanesSheet key={sheetKey} kind={sheet as SheetKind} seat={forSeat} scope={grouped && sheetTenant ? sheetTenant : undefined} p={data.cc.value} pFailed={data.cc.failed} range={range} now={now} setSeat={s => go({ for: s })} onClose={close} />}
     </div>
   )
 }

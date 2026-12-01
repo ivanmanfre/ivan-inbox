@@ -170,7 +170,7 @@ export function SharedSeatView({ s, m, ctx, defaultName, openDefault }: { s: Sea
       <div data-band="today" data-seat={s.key}><TodayCell seat={s.key} ctx={{ ...ctx, openControl: undefined }} /></div>
       <div data-band="control" data-seat={s.key}><ControlCell seat={s.key} ctx={{ ...ctx, openControl: undefined }} /></div>
     </div>
-    <p className="dl-notice">{s.isDefault ? `${s.name} shares SwishDM’s queue, sequence and campaigns with the other seat.` : `${s.name} sends from the same SwishDM queue, sequence and campaigns as ${defaultName}.`} Results, history and interest for both seats together are under <button type="button" className="dl-more" onClick={openDefault}>All ›</button></p>
+    <p className="dl-notice">{s.isDefault ? `${s.name} shares SwishDM’s queue, sequence and campaigns with the other seat.` : `${s.name} sends from the same SwishDM queue, sequence and campaigns as ${defaultName}.`} Interest by source for both seats together is under <button type="button" className="dl-more" onClick={openDefault}>All ›</button></p>
   </div>
 }
 
@@ -181,7 +181,7 @@ export function ClientTotals({ seat, label, names }: { seat: Seat; label: string
   // per LinkedIn account, so a two-seat total would need its own rollup: until then each seat's card is the answer.
   return <section className="dl4-seat dl4-client-totals" data-client-totals={seat} aria-label={`${label}, all seats together`}>
     <h2 className="dl4-more-head">{label}, both seats together ({names.join(' + ')})</h2>
-    <p className="dl-notice">Interest by source is read per client, so it covers every {label} seat. Sends, caps and history are per seat, on each card above (a combined send history is not built yet).</p>
+    <p className="dl-notice">Interest by source is read per client, so it covers every {label} seat. Each seat’s own sends and caps for today are on its card above; a send history per seat is not built yet.</p>
     <InterestPerformance seat={seat} />
   </section>
 }
