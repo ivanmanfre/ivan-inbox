@@ -24,6 +24,7 @@ import { warsawHm } from '../ui/time'
 import { ComingUp } from './v4/ComingUp'
 import { dismissOwnerEngager, type OwnerEngagerCard } from './ownerEngagers'
 import { WarmDm4Review } from './WarmDm4Review'
+import { RiseReviewAd } from './RiseReviewAd'
 
 export type Mode = 'conversations' | 'email' | 'spam' | 'search'
 
@@ -186,6 +187,7 @@ export function ColumnBody(p: ColumnProps) {
 
       <div className="dx-grp" aria-hidden="true">More</div>
       {seat === 'ivan' && <WarmDm4Review folds={folds} v4 />}
+      {seat === 'risedtc' && <RiseReviewAd folds={folds} v4 />}
       <SignalsSection p={p} folds={folds} came={came} />
       {v.thrown.length > 0 && <Section id="thrown" foldable defaultOpen={false} label="Discarded, 3 days" n={v.thrown.length} folds={folds}
         rows={v.thrown.map(t => <ThrownRow key={t.prospect_id} t={t} c={c} />)} />}
@@ -232,6 +234,7 @@ export function ColumnBody(p: ColumnProps) {
           line="a follow-up drafts that morning" right={dayMonth(i.at)} rightKind="later" selected={c.selected === i.t.prospect_id} onOpen={() => c.open(i.t)} />)} />}
 
     {seat === 'ivan' && <WarmDm4Review folds={folds} />}
+    {seat === 'risedtc' && <RiseReviewAd folds={folds} />}
     <SignalsSection p={p} folds={folds} came={came} />
 
     {v.thrown.length > 0 && <Section id="thrown" foldable defaultOpen={false} label="Discarded, 3 days" n={v.thrown.length} folds={folds}
