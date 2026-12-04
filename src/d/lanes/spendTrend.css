@@ -1,0 +1,24 @@
+.dl-sp{padding-top:12px;min-width:0;color:var(--t1)}
+.dl-sp-note,.dl-sp-read{font:400 12px/1.5 var(--f);color:var(--t2);margin:0 0 12px}
+.dl-sp-read{font-family:var(--m);font-size:11px;margin:12px 0 0}
+.dl-sp-list{display:flex;flex-direction:column;gap:10px}
+.dl-sp-row{min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.dl-sp-row[data-lane=all]{border-color:var(--strong)}
+.dl-sp-row[data-lane=unassigned]{border-style:dashed}
+.dl-sp-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:14px;row-gap:6px;align-items:end}
+.dl-sp-name{grid-column:1/-1;font:600 14px var(--f);overflow-wrap:anywhere}
+.dl-sp-now{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dl-sp-now strong{font:600 20px var(--m);font-variant-numeric:tabular-nums}
+.dl-sp-k{font:400 11px/1.3 var(--m);color:var(--t2)}
+.dl-sp-bars{display:flex;align-items:flex-end;gap:3px;height:34px;min-width:64px;justify-self:end}
+.dl-sp-bars i{display:block;width:8px;background:var(--t2);border-radius:2px 2px 0 0;min-height:1px}
+.dl-sp-bars i:last-child{background:var(--lime)}
+.dl-sp-chgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.dl-sp-chg{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dl-sp-chg b{font:600 13px var(--m);font-variant-numeric:tabular-nums}
+.dl-sp-chg[data-dir=down] b{color:var(--t2)}
+.dl-sp-sub{font:400 11px/1.4 var(--m);color:var(--t2);overflow-wrap:anywhere}
+.dl-sp-empty{font:400 12px var(--m);color:var(--t2)}
+.dl-sp-error{font:400 12px/1.5 var(--f);color:var(--critT)}
+.dl-sp-error button{min-height:44px;font:500 12px var(--m);color:var(--t1);background:var(--p3);border:1px solid var(--line2);border-radius:7px;padding:7px 12px;cursor:pointer}
+@media(max-width:600px){.dl-sp-chgs{grid-template-columns:minmax(0,1fr)}.dl-sp-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dl-sp-bars{grid-column:1/-1;justify-self:stretch;height:30px}.dl-sp-bars i{flex:1;width:auto}}

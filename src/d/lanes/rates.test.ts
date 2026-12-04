@@ -58,9 +58,9 @@ describe('Lanes 3 rates', () => {
 })
 
 describe('Lanes remembered sections', () => {
-  it('every folded section starts closed (Ivan 09-28); a stored choice wins; junk falls back', () => {
+  it('every folded section starts closed (Ivan 09-28) except Spend, which he asked to see; a stored choice wins; junk falls back', () => {
     expect(parseOpen(null)).toEqual(DEFAULT_OPEN)
-    expect(Object.values(DEFAULT_OPEN).filter(Boolean)).toHaveLength(0)
+    expect(Object.entries(DEFAULT_OPEN).filter(([, o]) => o).map(([k]) => k)).toEqual(['spend'])
     expect(parseOpen('{"log":true,"perf":true}')).toMatchObject({ log: true, problems: false })
     expect(parseOpen('{"log":true,"perf":true}')).not.toHaveProperty('perf')
     expect(parseOpen('not json')).toEqual(DEFAULT_OPEN)

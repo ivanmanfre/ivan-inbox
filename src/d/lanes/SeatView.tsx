@@ -21,6 +21,7 @@ import { useOpenSections } from './prefs'
 import { ProblemsSheet } from './ProblemsSheet'
 import { Refill } from './Refill'
 import { Section } from './Section'
+import { SpendTrend } from './SpendTrend'
 import { SendMix } from './SendMix'
 import { ControlCell, TodayCell } from './seatCells'
 import { supplyOf } from './supply'
@@ -79,6 +80,9 @@ export function SeatView({ seat, ctx, range, setRange, onCustom }: { seat: Seat;
         </Section>
         <Section id="detail" title="Numbers in detail" open={open.detail} onToggle={toggle} summary="per campaign, delivery by lane, daily ledger">
           <PerfDetail seat={seat} ctx={ctx} />
+        </Section>
+        <Section id="spend" title="Spend" open={open.spend} onToggle={toggle} summary="every client, days in UTC">
+          <SpendTrend />
         </Section>
         <Section id="cost" title="Cost" open={open.cost} onToggle={toggle} summary="recorded allocation · partial coverage">
           <ClientCost seat={seat} />
