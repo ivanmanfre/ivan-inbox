@@ -4,7 +4,7 @@ import { emailDetails, instantlyReplySubject } from '../../lib/emailPresentation
 // rider, and the warnings today's card carries (held, email check failed, you already replied).
 // The tape IS the editor: typing saves (useAutosave); Send sends what is in it.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { draftSendVia, type DraftSendVia, emailSenderLabel, eventTime, holdReason, isFollowUp, isSwishdmReply, messageChannel, operatorWords, type Thread, rowEmailSender } from '../../lib/inbox'
+import { draftSendVia, type DraftSendVia, emailSenderLabel, type InboxMessage, eventTime, holdReason, isFollowUp, isSwishdmReply, messageChannel, operatorWords, type Thread, rowEmailSender } from '../../lib/inbox'
 import { DIcon } from '../ui/icons'
 import { warsawHm } from '../ui/time'
 import { Explain } from './Explain'
@@ -13,6 +13,7 @@ import { dayMonth } from './threadRows'
 import type { Edits } from './verbs'
 import type { SaveState } from './useAutosave'
 import { DraftFile } from './DraftFile'
+import { adFor, useDraftAds } from './ReviewAdImage'
 import { EmailCcField, EmailDraftEditor } from './EmailDraftEditor'
 
 const SCAN_DELIVERY_MODEL = 'rise_dm2_scan_delivery_v1'
@@ -72,11 +73,14 @@ export function removeBubble(b: Bubbles, i: number): Bubbles {
  *  (21 of his 33 edits on his seat only cut whole bubbles). Same text, same autosave. One bubble is
  *  drawn as one plain box, in the same tree, so typing a `---` line never drops focus: the caret
  *  moves on to the new bubble. */
-export function BubbleEdit({ value, onChange, onBlur, label, max, onKeyDown }: { value: string; onChange: (s: string) => void; onBlur?: () => void; label: string; max: number; onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void }) {
+export function BubbleEdit({ value, onChange, onBlur, label, max, onKeyDown, row }: { value: string; onChange: (s: string) => void; onBlur?: () => void; label: string; max: number; onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void
+  /** The draft row: a RISE review-ad draft shows its stored ad in place of each "[ad image]" bubble. */
+  row?: InboxMessage }) {
   const box = useRef<HTMLDivElement>(null)
   const focusNext = useRef<{ i: number; at: number } | null>(null)
   const b = splitBubbles(value)
   const n = b.parts.length
+  const ads = useDraftAds(row, b.parts)
   useEffect(() => {
     const f = focusNext.current
     if (f == null) return
@@ -104,8 +108,8 @@ export function BubbleEdit({ value, onChange, onBlur, label, max, onKeyDown }: {
   }
   return <div ref={box} className={n > 1 ? 'dm-bubs' : 'dm-bubs dm-bubs-1'} role={n > 1 ? 'group' : undefined} aria-label={n > 1 ? `${label}, ${n} bubbles` : undefined}>
     {b.parts.map((p, i) => <div key={i} className="dm-bub-ed">
-      <Grow value={p} onChange={s => edit(i, s)} onBlur={onBlur}
-        label={i === 0 ? label : `${label}, bubble ${i + 1}`} max={max} onKeyDown={onKeyDown} rows={n > 1 ? 1 : 2} />
+      {adFor(b.parts, i, ads) ?? <Grow value={p} onChange={s => edit(i, s)} onBlur={onBlur}
+        label={i === 0 ? label : `${label}, bubble ${i + 1}`} max={max} onKeyDown={onKeyDown} rows={n > 1 ? 1 : 2} />}
       {n > 1 && <button type="button" className="dm-bub-x" data-verb="remove-bubble" aria-label={`Remove bubble ${i + 1}`} title="Remove this bubble"
         onClick={() => onChange(joinBubbles(removeBubble(b, i)))}>✕</button>}
     </div>)}
@@ -218,7 +222,7 @@ export function Draft({ t, edits, setEdits, save, onBlur, onRetrySave, now, onRe
           onClick={e => { if (!(e.target as HTMLElement).closest('textarea,input,button,a')) e.currentTarget.querySelector<HTMLTextAreaElement>('textarea.dm-edit')?.focus() }}>
           {inmail && <p className="dm-meta">InMail to {t.prospect_name}</p>}
           {email ? mainEmail : inmail ? <EmailEdit subjectLabel="InMail subject" fixedSubject={fixedSubject} value={edits.main} onChange={main => setEdits({ ...edits, main })} onBlur={onBlur} label="The draft" onKeyDown={sendKey} />
-            : <BubbleEdit value={edits.main} onChange={main => setEdits({ ...edits, main })} onBlur={onBlur} label="The draft" max={grow} onKeyDown={sendKey} />}
+            : <BubbleEdit row={draft} value={edits.main} onChange={main => setEdits({ ...edits, main })} onBlur={onBlur} label="The draft" max={grow} onKeyDown={sendKey} />}
           {files}
         </div> : null}
         {comp && (
@@ -272,7 +276,7 @@ export function Draft({ t, edits, setEdits, save, onBlur, onRetrySave, now, onRe
         </div>
         {inmail && <p className="dm-meta">InMail to {t.prospect_name}</p>}
         {email ? mainEmail : inmail ? <EmailEdit subjectLabel="InMail subject" fixedSubject={fixedSubject} value={edits.main} onChange={main => setEdits({ ...edits, main })} onBlur={onBlur} label="The draft" />
-          : <BubbleEdit value={edits.main} onChange={main => setEdits({ ...edits, main })} onBlur={onBlur} label="The draft" max={grow} />}
+          : <BubbleEdit row={draft} value={edits.main} onChange={main => setEdits({ ...edits, main })} onBlur={onBlur} label="The draft" max={grow} />}
         {files}
       </div> : null}
       {comp && (

@@ -18,6 +18,8 @@ import { warsawDay, warsawDayTime, warsawDayWord, warsawHm } from '../ui/time'
 import { seatOf } from '../seats'
 import { isReaction } from './model'
 import { Grow } from './Draft'
+import { adFor, useDraftAds } from './ReviewAdImage'
+import { isReviewAdDraft } from '../../lib/riseReviewAd'
 import { engagementSignals, type CameBackSignal } from '../../wb/dms/cameBackData'
 import { emailDetails } from '../../lib/emailPresentation'
 import { EmailPreview } from './EmailMessage'
@@ -51,6 +53,15 @@ export function statusPill(m: InboxMessage, stage: string): { text: string; fail
   // Today's outLabel: an invite note on a person still at connection_sent was not accepted yet.
   if (m.message_type === 'connection_note' && stage === 'connection_sent') return { text: 'Not accepted yet', fail: false }
   return null
+}
+
+/** A RISE review-ad draft not yet sent: its "[ad image]" bubbles show the stored ad. */
+function AdBubbles({ m, parts }: { m: InboxMessage; parts: string[] }) {
+  const ads = useDraftAds(m, parts)
+  return <>{parts.map((p, i) => {
+    const ad = adFor(parts, i, ads)
+    return <span key={i} className="dm-bub">{i > 0 && !ad && <br />}{ad ?? <Linkified text={p} />}</span>
+  })}</>
 }
 
 /** The dispatcher's multi-bubble split (a delimiter-only line), as today's thread renders it. */
@@ -326,6 +337,7 @@ function HistoryRead({ onSendAnyways, onDiscardHeld, onEditHeld, heldLater = fal
                   onKeyDown={e => { if (e.key === 'Escape' && !editBusy) { e.preventDefault(); setEditing(null) } }} />
               </div> : files && !blank && parts.length === 0 ? null : <div className="dm-b-body">
                 {blank ? <em className="dm-b-blank">Invite sent with no note, by design</em> : parts.length === 0 ? <em className="dm-b-blank">Message text unavailable</em>
+                  : !m.sent_at && isReviewAdDraft(m) ? <AdBubbles m={m} parts={parts} />
                   : parts.map((p, i) => <span key={i} className="dm-bub">{i > 0 && <br />}<Linkified text={p} /></span>)}
               </div>}
               {files && !edit && <Attachments files={files} />}
