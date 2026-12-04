@@ -24,6 +24,7 @@ import { Inline } from '../LSheet'
 import { clientOf, controlOf, incidentLine, type Range } from '../model'
 import { isQueueEmptyClient } from '../../../lib/campaignControl'
 import { useOpenSections } from '../prefs'
+import { SpendTrend } from '../SpendTrend'
 import { ProblemsSheet } from '../ProblemsSheet'
 import { Section } from '../Section'
 import { ControlCell, TodayCell } from '../seatCells'
@@ -67,6 +68,9 @@ export function SeatView4({ seat, ctx, range, setRange, onCustom, retry, sharedT
       <Rates seat={seat} ctx={ctx} />
       <h2 className="dl4-more-head">More</h2>
       <div className="dl-folds">
+        <Section id="spend" title="Spend" open={open.spend} onToggle={toggle} summary="every client, days in UTC">
+          <SpendTrend />
+        </Section>
           <Section id="control" title="Caps & control" open={open.control} onToggle={toggle}
             summary={v ? (v.closed ? `not sending${v.opens ? `, opens ${v.opens}` : ''}` : v.pace) : null}>
             {control}
