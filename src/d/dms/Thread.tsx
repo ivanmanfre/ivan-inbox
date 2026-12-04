@@ -21,6 +21,7 @@ import { deliverySnapshot, scheduleHeld } from '../../lib/dmSchedule'
 
 import { canMarkSolved } from './solved'
 import { DraftWhy } from './DraftWhy'
+import { OtherReply } from './OtherReply'
 import { ReferralCard } from './ReferralCard'
 import { SwishReferral } from './SwishReferral'
 import { CalendarPanel } from './Calendar'
@@ -174,6 +175,9 @@ export function ThreadPane({ t: sourceThread, auto = false, all, phone, verbs, n
   const lastIn = t.messages.filter(m => m.direction === 'inbound').at(-1)?.id ?? ''
   useEffect(() => { if (!auto && t.unread > 0) stampReadOnce(t.prospect_id, lastIn) }, [auto, t.prospect_id, t.unread, lastIn])
   const saver = useAutosave(t, edits, seed(t), verbs.autosave)
+  // Reply picker "Use this one": the other reply goes into the draft box like a typed edit, and autosave keeps it.
+  // Same as typing in the plain editor (Draft.tsx): new text drops the saved rich composition.
+  const useText = (text: string) => setEdits(e => ({ ...e, main: text, mainComposition: null }))
   // A thread nobody opened (desktop auto-open) can be swapped for another one by a refresh. Typing a reply
   // makes it his thread: pin it to the link, so the pane is not remounted under the text.
   useEffect(() => { if (auto && reply.trim()) onDraftStart?.() }, [auto, reply]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -438,7 +442,7 @@ export function ThreadPane({ t: sourceThread, auto = false, all, phone, verbs, n
         {t.client_id === 'swishdm' && <SwishReferral key={'swish-referral:' + t.prospect_id} t={t} />}
         <Draft v4 phone={phone} onFileChange={updateDraftFile} onSendVia={sendVia} deliveryBusy={busy} emailLoading={emailLoading} emailUnavailable={!!emailDetailsError} t={t} edits={edits} setEdits={setEdits} save={saver.state} onBlur={() => void saver.flush()} onRetrySave={saver.retry} now={now} onRetry={reload}
           strips={<DraftStrips t={t} verbs={verbs} />}
-          foot={t.draft && <DraftWhy v4 t={t} draft={t.draft} edited={edits.main} onRetry={reload} />}
+          foot={t.draft && <><OtherReply t={t} draft={t.draft} edited={edits.main} onUse={useText} /><DraftWhy v4 t={t} draft={t.draft} edited={edits.main} onRetry={reload} /></>}
           onSend={canSendDraft ? () => { if (!busy && !scheduledPending) void send() } : undefined} />
         <RestoreStrip t={t} verbs={verbs} />
         <RedraftStatus t={t} now={now} reload={reload} />
@@ -480,6 +484,7 @@ export function ThreadPane({ t: sourceThread, auto = false, all, phone, verbs, n
         {!referredLead && referral}
         {t.client_id === 'swishdm' && <SwishReferral key={'swish-referral:' + t.prospect_id} t={t} />}
         <Draft phone={phone} onFileChange={updateDraftFile} onSendVia={sendVia} deliveryBusy={busy} emailLoading={emailLoading} emailUnavailable={!!emailDetailsError} t={t} edits={edits} setEdits={setEdits} save={saver.state} onBlur={() => void saver.flush()} onRetrySave={saver.retry} now={now} onRetry={reload} />
+        {t.draft && <OtherReply t={t} draft={t.draft} edited={edits.main} onUse={useText} />}
         {t.draft && <DraftWhy t={t} draft={t.draft} edited={edits.main} onRetry={reload} />}
         <RestoreStrip t={t} verbs={verbs} />
         <RedraftStatus t={t} now={now} reload={reload} />
