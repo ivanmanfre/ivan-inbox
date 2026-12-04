@@ -36,7 +36,7 @@ function Gone({ t, m, verbs }: { t: Thread; m: InboxMessage; verbs: DmVerbs }) {
   return (
     <div className="dm-rest" data-discarded={m.id}>
       <div>
-        <b>Draft you threw away{at ? ` · ${warsawDm(at)} ${warsawHm(at)}` : ''}{m.discard_mode === 'reply_myself' ? " · you'll reply yourself" : ''}</b>
+        <b>{m.discard_mode === 'no_reply_needed' ? 'Draft discarded for you' : 'Draft you threw away'}{at ? ` · ${warsawDm(at)} ${warsawHm(at)}` : ''}{m.discard_mode === 'reply_myself' ? " · you'll reply yourself" : m.discard_mode === 'no_reply_needed' ? ' · auto: the picker was sure no reply was needed' : ''}</b>
         <span className="dm-ban-row" style={{ marginTop: 0 }}>
           <Btn verb="read-discarded" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Hide it' : 'Read it'}</Btn>
           {ok && <Btn verb="bring-back" disabled={busy} onClick={async () => { setBusy(true); try { await verbs.bringBack(t, m) } finally { setBusy(false) } }}>{busy ? 'Working…' : 'Bring it back'}</Btn>}

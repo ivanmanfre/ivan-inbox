@@ -77,7 +77,7 @@ export function ThrownRow({ t, c }: { t: Thread; c: RowCtx }) {
   const d = lastDiscard(t)
   if (!d?.send_blocked_at) return null
   const ok = canRestore(t, d)
-  const line = `discarded ${warsawDow(d.send_blocked_at)} ${warsawHm(d.send_blocked_at)}${d.discard_mode === 'reply_myself' ? ", you'll reply yourself" : ''}`
+  const line = `discarded ${warsawDow(d.send_blocked_at)} ${warsawHm(d.send_blocked_at)}${d.discard_mode === 'reply_myself' ? ", you'll reply yourself" : d.discard_mode === 'no_reply_needed' ? ', auto: no reply needed' : ''}`
   return <Row {...extras(t, c)} id={t.prospect_id} name={t.prospect_name} company={t.prospect_company} line={line}
     verbs={ok ? [{ label: 'Bring back', verb: 'bring-back', busy: c.busy === d.id, run: () => { c.setBusy(d.id); void c.verbs.bringBack(t, d).finally(() => c.setBusy(null)) } }] : undefined}
     right={ok ? undefined : 'written since'}
