@@ -273,7 +273,11 @@ function Tile({ i, line, tone, keys, details }: { i: IntelItem; line: string | n
       )}
       <div className="it-body">
         {!video && <div className="it-kindrow"><span className="it-kind">{kindLabel(kind)}</span>{chip && <span className="it-chipmeta">{chip}</span>}</div>}
-        <a className="it-title" href={href} target="_blank" rel="noreferrer">{idea ? i.headline : i.title}</a>
+        {/* A call card has no page to open (its old link went to the retired web dashboard):
+            the idea opens the call notes in place. */}
+        {kind === 'kyle'
+          ? <button type="button" className="it-title" aria-expanded={open} onClick={() => setOpen(o => !o)}>{idea ? i.headline : i.title}</button>
+          : <a className="it-title" href={href} target="_blank" rel="noreferrer">{idea ? i.headline : i.title}</a>}
         <div className="it-by">{i.source_name}{idea ? ` · ${i.title}` : ''} · {ago(i.published_at)}{i.found_via === 'discovery' ? <span className="it-new">{video ? ' · new channel' : ' · new source'}</span> : null}</div>
         {shownLine && <p className={`it-line${tone === 'drop' ? ' it-why-drop' : ''}`}>{shownLine}</p>}
         {details && (i.what_new || i.try_this) && (
@@ -288,7 +292,7 @@ function Tile({ i, line, tone, keys, details }: { i: IntelItem; line: string | n
             </div>}
           </>
         )}
-        {!video && <a className="it-open" href={href} target="_blank" rel="noreferrer">{openLabel(kind)}</a>}
+        {!video && kind !== 'kyle' && <a className="it-open" href={href} target="_blank" rel="noreferrer">{openLabel(kind)}</a>}
         {keys && <div className="it-keys">{keys}</div>}
       </div>
     </li>
