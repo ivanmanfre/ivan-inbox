@@ -1,7 +1,7 @@
 // RISE review-ad drafts (DM5 and "the other 2"): the "[ad image]" bubble shows the stored ad itself, read through
 // rise_reviewad_review_image and checked against its SHA-256. Display only: the text of the draft is not changed.
 import { useEffect, useState } from 'react'
-import { fetchDraftAds, isAdLine, isReviewAdDraft, markAdShown, type DraftAd } from '../../lib/riseReviewAd'
+import { fetchDraftAds, isAdLine, isReviewAdDraft, type DraftAd } from '../../lib/riseReviewAd'
 
 type Row = { id: string; ai_model?: string | null; draft_evidence?: unknown }
 
@@ -28,17 +28,15 @@ export function useDraftAds(m: Row | null | undefined, parts: readonly string[])
   return state.id === id ? state.ads : 'loading'
 }
 
-/** For bubble `i` of `parts`: the ad image when that bubble is an "[ad image]" line, else null (render the text).
- *  `messageId`: the draft row; an image that loads is recorded as shown for that draft (the card's Approve needs it). */
-export function adFor(parts: readonly string[], i: number, ads: DraftAd[] | 'loading' | 'failed' | null, messageId?: string) {
+/** For bubble `i` of `parts`: the ad image when that bubble is an "[ad image]" line, else null (render the text). */
+export function adFor(parts: readonly string[], i: number, ads: DraftAd[] | 'loading' | 'failed' | null) {
   if (ads === null || !isAdLine(parts[i])) return null
   const k = parts.slice(0, i).filter(isAdLine).length
-  return <ReviewAdImage ad={ads === 'loading' || ads === 'failed' ? ads : ads[k] ?? 'failed'} n={k + 1} messageId={messageId} />
+  return <ReviewAdImage ad={ads === 'loading' || ads === 'failed' ? ads : ads[k] ?? 'failed'} n={k + 1} />
 }
 
-export function ReviewAdImage({ ad, n, messageId }: { ad: DraftAd | 'loading' | 'failed'; n: number; messageId?: string }) {
+export function ReviewAdImage({ ad, n }: { ad: DraftAd | 'loading' | 'failed'; n: number }) {
   if (ad === 'loading') return <span className="dm-ad dm-ad-wait" data-ad-image="loading" role="status">Loading the ad…</span>
   if (ad === 'failed') return <span className="dm-ad dm-ad-wait" data-ad-image="failed" role="alert">The ad image could not be loaded.</span>
-  return <img className="dm-ad" data-ad-image="ok" data-ad-sha={ad.sha256} src={ad.url} alt={`Ad ${n} in this message`}
-    onLoad={messageId ? () => markAdShown(messageId, ad.sha256) : undefined} />
+  return <img className="dm-ad" data-ad-image="ok" data-ad-sha={ad.sha256} src={ad.url} alt={`Ad ${n} in this message`} />
 }

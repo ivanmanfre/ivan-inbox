@@ -24,7 +24,6 @@ import { warsawHm } from '../ui/time'
 import { ComingUp } from './v4/ComingUp'
 import { dismissOwnerEngager, type OwnerEngagerCard } from './ownerEngagers'
 import { WarmDm4Review } from './WarmDm4Review'
-import { RiseReviewAd } from './RiseReviewAd'
 
 export type Mode = 'conversations' | 'email' | 'spam' | 'search'
 
@@ -162,8 +161,6 @@ export function ColumnBody(p: ColumnProps) {
       ...v.nodraft.map(t => <NoDraftRow key={t.prospect_id} t={t} c={c} />),
     ]
     return <>
-      {/* Ivan 12-05: the review-ad queue sat under More, below Coming up. It leads the RISE seat now. */}
-      {seat === 'risedtc' && <RiseReviewAd folds={folds} v4 />}
       <Section id="needs" label="Needs you" n={p.unknown ? '?' : needsCount(v)} folds={folds} rows={needsV4}
         before={staleKey && (
           <div className="dm-stale dx-strip" role="note">
@@ -203,7 +200,6 @@ export function ColumnBody(p: ColumnProps) {
         <Btn danger verb="discard-stale" disabled={c.busy === `stale:${seat}`} onClick={() => { c.setBusy(`stale:${seat}`); void c.verbs.discardStale(p.stale).finally(() => c.setBusy(null)) }}>{c.busy === `stale:${seat}` ? 'Discarding…' : 'Discard stale'}</Btn>
       </div>
     )}
-    {seat === 'risedtc' && <RiseReviewAd folds={folds} />}
     <Section id="needs" label="Needs you" n={p.unknown ? '?' : needsCount(v)} folds={folds} rows={needs}
       after={<>
         {emailOwed > 0 && <button type="button" className="dm-note" data-verb="to-email" onClick={p.toEmail}>
