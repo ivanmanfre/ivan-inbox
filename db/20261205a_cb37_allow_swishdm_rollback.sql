@@ -6,8 +6,10 @@ BEGIN;
 --   2. archive the swishdm history to *_swishdm_archive_20261205 (kept, never dropped here), then delete it with the
 --      append-only triggers disabled inside this transaction only;
 --   3. restore the three-lane checks.
--- Re-applying 20261205a afterwards widens the checks but leaves cb37_refresh scoped; restore its unscoped body from
--- git (db/20261205a header md5 7333df169145455332c9b640ad2dc3a1 is the pre-rollback function) if swishdm should return.
+-- Both tables are locked against writers (SHARE ROW EXCLUSIVE, held to COMMIT) before anything is copied, so a
+-- cb37_refresh that is running waits or has committed: no swishdm row can land between the archive copy and the delete.
+-- Re-applying 20261205a afterwards widens the checks AND restores the four-lane cb37_refresh body.
+lock table public.cb37_results_snapshots, public.cb37_own_pattern_results in share row exclusive mode;
 CREATE OR REPLACE FUNCTION public.cb37_refresh(p_trigger text)
  RETURNS jsonb
  LANGUAGE plpgsql

@@ -17,9 +17,12 @@ BEGIN;
 --      for rows whose meta.text is still cut at 500 UTF-16 code units (the trackers cut with JS String.slice, so a
 --      post with emoji was cut below 500 PG characters; 20261205e missed those), that link to exactly ONE draft
 --      through editorial_publication_link_resolved_v (all resolved latest links counted before any text test), whose
---      draft body is longer than the cut text and starts with it exactly (the last unit is ignored, since a slice can
---      split a surrogate pair). The UPDATE re-checks meta.text = the cut text it tested, so a tracker refresh between
---      read and write wins. Every write is logged in client_post_metrics_draft_body_20261205 for the rollback.
+--      draft body is longer than the cut text and starts with it exactly (starts_with, no character ignored). The
+--      UPDATE re-checks meta.text = the cut text it tested and that neither key exists, so a tracker refresh or an
+--      existing key between read and write wins. Rows already in the log are skipped; a log conflict aborts.
+--      Every write is logged in client_post_metrics_draft_body_20261205 for the rollback.
+--   Revised after cross-review r2 (guards tightened). The live apply on 2026-12-05 wrote 130 rows; all 130 are exact
+--   prefixes, none had a prior key, so the live result is what this revised file produces.
 --   The four trackers now store meta.text whole (n8n changes 2026-12-05); posts inside their fetch window get the
 --   real text on the next run, which also drops these extra keys (trackers write meta whole).
 
@@ -54,7 +57,8 @@ with links as materialized (
 ), cut as materialized (
   select m.id, m.client_id, m.meta->>'text' as t
   from public.client_post_metrics m
-  where not (m.meta ? 'draft_post_body')
+  where not (m.meta ? 'draft_post_body') and not (m.meta ? 'draft_post_body_ref')
+    and not exists (select 1 from public.client_post_metrics_draft_body_20261205 l where l.metrics_id = m.id)
     and char_length(m.meta->>'text')
         + char_length(regexp_replace(m.meta->>'text', '[^\U00010000-\U0010FFFF]', '', 'g')) = 500
 ), pick as materialized (
@@ -63,17 +67,17 @@ with links as materialized (
   join single s on s.platform_row_id = c.id::text
   join public.carousel_drafts d on d.id::text = s.draft_id
   where char_length(d.post_body) > char_length(c.t)
-    and left(d.post_body, char_length(c.t) - 1) = left(c.t, char_length(c.t) - 1)
+    and starts_with(d.post_body, c.t)
 ), upd as (
   update public.client_post_metrics m
      set meta = m.meta || jsonb_build_object('draft_post_body', p.post_body,
                                             'draft_post_body_ref', 'carousel_drafts:' || p.draft_id)
     from pick p
-   where m.id = p.id and m.meta->>'text' = p.t and not (m.meta ? 'draft_post_body')
+   where m.id = p.id and m.meta->>'text' = p.t and not (m.meta ? 'draft_post_body') and not (m.meta ? 'draft_post_body_ref')
   returning m.id
 )
 insert into public.client_post_metrics_draft_body_20261205 (metrics_id, client_id, draft_id, platform_text, written_body)
-select p.id, p.client_id, p.draft_id, p.t, p.post_body from pick p where p.id in (select id from upd)
-on conflict (metrics_id) do nothing;
+select p.id, p.client_id, p.draft_id, p.t, p.post_body from pick p where p.id in (select id from upd);
+-- no ON CONFLICT: a second log row for the same id aborts the whole file.
 
 COMMIT;
