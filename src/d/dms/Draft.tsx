@@ -14,6 +14,7 @@ import type { Edits } from './verbs'
 import type { SaveState } from './useAutosave'
 import { DraftFile } from './DraftFile'
 import { adFor, useDraftAds } from './ReviewAdImage'
+import { isReviewAdDraft } from '../../lib/riseReviewAd'
 import { EmailCcField, EmailDraftEditor } from './EmailDraftEditor'
 
 const SCAN_DELIVERY_MODEL = 'rise_dm2_scan_delivery_v1'
@@ -106,6 +107,14 @@ export function BubbleEdit({ value, onChange, onBlur, label, max, onKeyDown, row
     }
     onChange(joinBubbles({ parts: [...b.parts.slice(0, i), ...inner.parts, ...b.parts.slice(i + 1)], seps: [...b.seps.slice(0, i), ...inner.seps, ...b.seps.slice(i)] }))
   }
+  // A RISE review-ad draft is approved against a fingerprint of its stored text: an edit would make the approval
+  // refuse it, so its text is shown as it will be sent, with no editor and no ✕.
+  if (row && isReviewAdDraft(row)) return <div className="dm-bubs" role="group" aria-label={`${label}, ${n} bubbles`} data-reviewad-locked>
+    {b.parts.map((p, i) => <div key={i} className="dm-bub-ed">
+      {adFor(b.parts, i, ads, row.id) ?? <p className="dm-edit" data-locked style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{p}</p>}
+    </div>)}
+    <p className="dm-meta" data-reviewad-note>Review-ad DMs cannot be edited. Approve sends exactly this text and these ads.</p>
+  </div>
   return <div ref={box} className={n > 1 ? 'dm-bubs' : 'dm-bubs dm-bubs-1'} role={n > 1 ? 'group' : undefined} aria-label={n > 1 ? `${label}, ${n} bubbles` : undefined}>
     {b.parts.map((p, i) => <div key={i} className="dm-bub-ed">
       {adFor(b.parts, i, ads) ?? <Grow value={p} onChange={s => edit(i, s)} onBlur={onBlur}

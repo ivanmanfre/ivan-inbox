@@ -162,6 +162,8 @@ export function ColumnBody(p: ColumnProps) {
       ...v.nodraft.map(t => <NoDraftRow key={t.prospect_id} t={t} c={c} />),
     ]
     return <>
+      {/* Ivan 12-05: the review-ad queue sat under More, below Coming up. It leads the RISE seat now. */}
+      {seat === 'risedtc' && <RiseReviewAd folds={folds} v4 />}
       <Section id="needs" label="Needs you" n={p.unknown ? '?' : needsCount(v)} folds={folds} rows={needsV4}
         before={staleKey && (
           <div className="dm-stale dx-strip" role="note">
@@ -187,7 +189,6 @@ export function ColumnBody(p: ColumnProps) {
 
       <div className="dx-grp" aria-hidden="true">More</div>
       {seat === 'ivan' && <WarmDm4Review folds={folds} v4 />}
-      {seat === 'risedtc' && <RiseReviewAd folds={folds} v4 />}
       <SignalsSection p={p} folds={folds} came={came} />
       {v.thrown.length > 0 && <Section id="thrown" foldable defaultOpen={false} label="Discarded, 3 days" n={v.thrown.length} folds={folds}
         rows={v.thrown.map(t => <ThrownRow key={t.prospect_id} t={t} c={c} />)} />}
@@ -202,6 +203,7 @@ export function ColumnBody(p: ColumnProps) {
         <Btn danger verb="discard-stale" disabled={c.busy === `stale:${seat}`} onClick={() => { c.setBusy(`stale:${seat}`); void c.verbs.discardStale(p.stale).finally(() => c.setBusy(null)) }}>{c.busy === `stale:${seat}` ? 'Discarding…' : 'Discard stale'}</Btn>
       </div>
     )}
+    {seat === 'risedtc' && <RiseReviewAd folds={folds} />}
     <Section id="needs" label="Needs you" n={p.unknown ? '?' : needsCount(v)} folds={folds} rows={needs}
       after={<>
         {emailOwed > 0 && <button type="button" className="dm-note" data-verb="to-email" onClick={p.toEmail}>
@@ -234,7 +236,6 @@ export function ColumnBody(p: ColumnProps) {
           line="a follow-up drafts that morning" right={dayMonth(i.at)} rightKind="later" selected={c.selected === i.t.prospect_id} onOpen={() => c.open(i.t)} />)} />}
 
     {seat === 'ivan' && <WarmDm4Review folds={folds} />}
-    {seat === 'risedtc' && <RiseReviewAd folds={folds} />}
     <SignalsSection p={p} folds={folds} came={came} />
 
     {v.thrown.length > 0 && <Section id="thrown" foldable defaultOpen={false} label="Discarded, 3 days" n={v.thrown.length} folds={folds}

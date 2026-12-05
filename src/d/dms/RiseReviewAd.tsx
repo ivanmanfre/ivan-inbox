@@ -2,7 +2,7 @@
 // ad image between them; a "the other 2" reply shows both ads. Approve sends exactly that; Discard drops it and closes
 // this follow-up ladder for the person (no DM6 or DM7 after a discarded DM5).
 import { useCallback, useEffect, useState } from 'react'
-import { AD_LINES, approveReviewAd, discardReviewAd, fetchReviewAdQueue, fetchVerifiedAds, type ReviewAdItem, type VerifiedAd } from '../../lib/riseReviewAd'
+import { AD_LINES, REVIEWAD_CHANGED, approveReviewAd, discardReviewAd, fetchReviewAdQueue, fetchVerifiedAds, type ReviewAdItem, type VerifiedAd } from '../../lib/riseReviewAd'
 import { Btn, Key } from '../ui/Key'
 import { Sheet } from '../ui/Sheet'
 import { Failed } from '../ui/states'
@@ -18,6 +18,8 @@ export function RiseReviewAd({ folds, v4 }: { folds: Folds; v4?: boolean }) {
     fetchReviewAdQueue().then(setRows).catch(() => setFailed(true))
   }, [])
   useEffect(() => { load() }, [load])
+  // An approve or discard from the conversation draft card takes the row out here too.
+  useEffect(() => { window.addEventListener(REVIEWAD_CHANGED, load); return () => window.removeEventListener(REVIEWAD_CHANGED, load) }, [load])
   if (!failed && (rows === null || rows.length === 0)) return null
   const open = (rows ?? []).find(r => r.id === openId) ?? null
   return <>
