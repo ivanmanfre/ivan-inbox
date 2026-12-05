@@ -1,4 +1,5 @@
 BEGIN;
+-- SUPERSEDED by 20261205f (applied 2026-12-05): writing the draft into meta.text was wrong. Do not re-apply this file.
 
 -- 20261205e client_post_metrics.meta.text: backfill the full post text from the linked draft.
 --

@@ -116,12 +116,17 @@ update public.outlier_forecast_grades g
  where g.excluded_reason = 'thin_baseline' and g.detail ? 'pre_thin_baseline_20261205b';
 alter table public.outlier_forecast_grades enable trigger outlier_forecast_grades_immutable;
 
--- Rows graded thin_baseline AFTER 20261205b have no pre-state; refuse (the old check would reject them).
-do $$ begin
-  if exists (select 1 from public.outlier_forecast_grades where excluded_reason = 'thin_baseline') then
-    raise exception '20261205b rollback: thin_baseline rows graded after the change exist; decide on them first';
-  end if;
-end $$;
+-- Rows graded thin_baseline AFTER 20261205b have no pre-state. They are converted to what the old grader would have
+-- written for the verdict it can rebuild from stored columns (outperformed = realised_ratio > 1; the niche top-half
+-- fields need the cohort median of that run and are left null), and marked detail.rolled_back_20261205b.
+alter table public.outlier_forecast_grades disable trigger outlier_forecast_grades_immutable;
+update public.outlier_forecast_grades g
+   set excluded_reason = null,
+       outperformed = case when g.realised_ratio is not null then g.realised_ratio > 1 end,
+       detail = coalesce(g.detail, '{}'::jsonb) || jsonb_build_object('rolled_back_20261205b',
+                  jsonb_build_object('no_pre_state', true, 'at', now(), 'top_half_not_rebuilt', true))
+ where g.excluded_reason = 'thin_baseline';
+alter table public.outlier_forecast_grades enable trigger outlier_forecast_grades_immutable;
 alter table public.outlier_forecast_grades drop constraint outlier_forecast_grades_excl_chk;
 alter table public.outlier_forecast_grades add constraint outlier_forecast_grades_excl_chk
   check (excluded_reason is null or excluded_reason = any (array['boosted'::text, 'no_reading_7_14d'::text]));
