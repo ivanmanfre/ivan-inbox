@@ -2,7 +2,6 @@ import { STUDIO_NAME, isStudioSeat } from '../seats'
 import { changeDraftFile } from './DraftFile'
 import { editHeldDm, sendRejectedDm } from '../../lib/rejectedDm'
 import { parseEmailCc } from '../../lib/emailCc'
-import { approveReviewAdDraft, discardReviewAdDraft, isReviewAdDraft, reviewAdErrorText } from '../../lib/riseReviewAd'
 // Every DM write, wired to TODAY'S lib calls with today's payloads, guards and order
 // (src/wb/thread/Conversation.tsx, RestoreStrip, FollowUpStrip, CameBack). Nothing here
 // invents a write path: each verb names the lib function it calls.
@@ -194,7 +193,6 @@ export function useDmVerbs(ctx: VerbCtx) {
       if (isStudioSeat(t.client_id) && (!t.draft || !isAnnaReviewedModel(t.draft.ai_model, t.client_id) || messageChannel(t.draft) !== 'dm' || t.draft.recipient_email || t.draft.email_mirror_text || t.companionDraft)) { fail(`${STUDIO_NAME[t.client_id]} supports reviewed LinkedIn reply drafts only.`); return 'Draft sending is unavailable.' }
       const draft = t.draft
       if (!draft) return null
-      if (isReviewAdDraft(draft)) return sendReviewAd(t, draft, onDeclined)
       const comp = t.companionDraft
       const mode = draftSendVia(draft)
       const channelChoice = !!(draft.email_delivery_recipient || draft.email_mirror_text && draft.recipient_email)
@@ -275,46 +273,6 @@ export function useDmVerbs(ctx: VerbCtx) {
       return half
     }
 
-    /** RISE review-ad DM5 / "the other 2": approved through rise_reviewad_review_approve, the same image-checked approval
-     *  as the "Review-ad DMs to review" panel. The generic approve is refused by the database for these rows. */
-    async function sendReviewAd(t: Thread, draft: InboxMessage, onDeclined?: () => void): Promise<string | null> {
-      if (t.companionDraft) { const m = 'This review-ad DM has a second leg. Approve it from "Review-ad DMs to review".'; fail(m); return m }
-      const dm5 = draft.ai_model === 'rise_dm5_reviewad_v1'
-      const ok = await confirm({
-        title: dm5 ? `Approve this DM5 to ${t.prospect_name}?` : `Approve the 2 ads to ${t.prospect_name}?`,
-        message: dm5 ? 'It goes out from Mattan\u2019s seat in this chat: the text, then the ad, then the question, exactly as shown.'
-          : 'It goes out from Mattan\u2019s seat as a reply to their yes: the two other ads, exactly as shown.',
-        confirmText: dm5 ? 'Approve this DM5' : 'Approve the 2 ads',
-        verb: 'confirm-send',
-      })
-      if (!ok) { onDeclined?.(); return null }
-      try { await approveReviewAdDraft(draft) } catch (e) {
-        if (!isNoAnswer(e)) { const m = reviewAdErrorText(e); fail(`Not approved: ${m}`); ctx.refresh(); return m }
-        const landedOk = await landed([draft.id])
-        if (!landedOk) { const m = landedOk === false ? NO_ANSWER_NOT_SENT : NO_ANSWER_UNCHECKED; fail(m); ctx.refresh(); return m }
-      }
-      ctx.patch([draft.id], { approved_at: new Date().toISOString() })
-      toast.show({ message: `Approved the DM to ${t.prospect_name}.${next(t)}`, sub: 'It goes out from Mattan\u2019s seat with the ad you saw.' })
-      watch(t, [draft.id])
-      ctx.refresh()
-      return null
-    }
-
-    /** Discard a review-ad draft through rise_reviewad_review_discard: a discarded DM5 also ends DM6 and DM7 for the
-     *  person, so it always asks first and has no Undo (the panel has none either). */
-    async function discardReviewAdFlow(t: Thread, draft: InboxMessage): Promise<string | null> {
-      const dm5 = draft.ai_model === 'rise_dm5_reviewad_v1'
-      const ok = await confirm({ title: dm5 ? 'Discard this DM5?' : 'Discard the 2 ads?',
-        message: dm5 ? `It will not be sent, and ${first(t)} gets no DM6 or DM7 after it.` : 'They will not be sent.',
-        confirmText: 'Discard', verb: 'confirm-discard', danger: true })
-      if (!ok) return null
-      try { await discardReviewAdDraft(draft) } catch (e) { const m = reviewAdErrorText(e); fail(`Not discarded: ${m}`); ctx.refresh(); return m }
-      ctx.patch([draft.id], { send_blocked_reason: 'discarded_by_ivan', send_blocked_at: new Date().toISOString(), discard_mode: 'discard' })
-      toast.show({ message: `Discarded the DM to ${t.prospect_name}.${next(t)}` })
-      ctx.refresh()
-      return null
-    }
-
     async function sendAnyways(t: Thread, m: InboxMessage): Promise<void> {
       if (isStudioSeat(t.client_id)) { fail(`Send anyway is unavailable on ${STUDIO_NAME[t.client_id]}’s lane.`); return }
       // Jonathan's seat is sent only by the SwishDM senders: no override, no "about 2 minutes" promise.
@@ -393,7 +351,6 @@ export function useDmVerbs(ctx: VerbCtx) {
     async function discard(t: Thread): Promise<string | null> {
       const draft = t.draft
       if (!draft) return null
-      if (isReviewAdDraft(draft) && !t.companionDraft) return discardReviewAdFlow(t, draft)
       const comp = t.companionDraft
       const bump = isBump(draft)
       const ans = await askDiscard({
@@ -422,7 +379,6 @@ export function useDmVerbs(ctx: VerbCtx) {
     async function quickDiscard(t: Thread): Promise<void> {
       const legs = draftLegs(t)
       if (!legs.length || quickPending.current.has(t.prospect_id)) return
-      if (t.draft && isReviewAdDraft(t.draft) && !t.companionDraft) { await discardReviewAdFlow(t, t.draft); return }
       if (ctx.prepareQuickDiscard && !ctx.prepareQuickDiscard()) {
         fail('Finish or clear your unsent reply, and let draft changes save before discarding from the list.')
         return
