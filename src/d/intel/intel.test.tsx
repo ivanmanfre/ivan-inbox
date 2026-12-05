@@ -182,13 +182,27 @@ describe('Intel page writes', () => {
   it('an idea from a call leads with the idea, names the call and shows the quote', async () => {
     h.keeps = [{ ...keep, id: 'c1', kind: 'kyle', title: 'AO + Rello | 1on1', headline: 'Send two videos before the call', what_new: 'W', try_this: 'T', quote: 'anyone who watches the two videos closes', url: 'https://example.com/c', duration_sec: null, watch_from_sec: null, meta: { area: 'sales call', calls: 3 } }]
     const { container } = page()
-    const title = await screen.findByRole('link', { name: 'Send two videos before the call' })
+    const title = await screen.findByRole('button', { name: 'Send two videos before the call' })
     expect(title.className).toBe('it-title')
     expect(container.querySelector('.it-by')!.textContent).toContain('AO + Rello | 1on1')
     expect(container.querySelector('.it-line')).toBeNull()      // the idea is not printed twice
     expect(screen.getByText('sales call \u00b7 3 calls')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Why/ }))
     expect(container.querySelector('.it-quote')!.textContent).toBe('\u201canyone who watches the two videos closes\u201d')
+  })
+
+  // Ivan 2026-12-05: the call notes link went to the retired web dashboard. A call card has no
+  // page to open: the notes live in the card, and tapping the idea opens them in place.
+  it('a call card never links out; tapping the idea opens its notes in the app', async () => {
+    h.keeps = [{ ...keep, id: 'c1', kind: 'kyle', title: 'AO + Example | 1on1', headline: 'Send two videos before the call', what_new: 'W', try_this: 'T', quote: 'Q', url: 'https://example.com/c', duration_sec: null, watch_from_sec: null, meta: { area: 'sales call' } }]
+    const { container } = page()
+    const title = await screen.findByRole('button', { name: 'Send two videos before the call' })
+    expect(container.querySelector('.it-tile a')).toBeNull()
+    expect(screen.queryByText('Open the call notes')).toBeNull()
+    expect(container.querySelector('.it-detail')).toBeNull()
+    fireEvent.click(title)
+    expect(container.querySelector('.it-detail')!.textContent).toContain('W')
+    expect(title.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('draws 60 cards and the rest on Show more', async () => {
