@@ -54,13 +54,14 @@ describe('RISE review-ad draft: the ad bubble shows the ad', () => {
     expect(rpc.calls.every(c => c.fn === 'rise_reviewad_review_image' && c.args.p_message_id === id)).toBe(true)
   })
 
-  it('the editable draft card shows the ad in place of the [ad image] box and keeps the text exactly', async () => {
+  it('the draft card shows the ad in place of the [ad image] box and keeps the text exactly, read-only', async () => {
     const id = `00000000-0000-4000-8000-0000000000${10 + ++n}`
     rpc.slots[id] = { 1: await slot(1, 6) }
     const onChange = vi.fn()
     const { container } = render(<BubbleEdit row={draftRow({ id, prospect_id: 'p-ed' })} value={TEXT} onChange={onChange} label="The draft" max={240} />)
     await screen.findByRole('img', { name: 'Ad 1 in this message' })
-    const boxes = [...container.querySelectorAll<HTMLTextAreaElement>('textarea.dm-edit')].map(t => t.value)
+    expect(container.querySelectorAll('textarea')).toHaveLength(0)
+    const boxes = [...container.querySelectorAll<HTMLElement>('p.dm-edit[data-locked]')].map(t => t.textContent)
     expect(boxes).toEqual(["Hey Sam :) made 3 ads for Example Tonic, here's one", 'want the other 2?'])
     expect(container.querySelectorAll('.dm-bub-ed')).toHaveLength(3)
     expect(onChange).not.toHaveBeenCalled()

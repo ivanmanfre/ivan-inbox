@@ -59,7 +59,7 @@ export function statusPill(m: InboxMessage, stage: string): { text: string; fail
 function AdBubbles({ m, parts }: { m: InboxMessage; parts: string[] }) {
   const ads = useDraftAds(m, parts)
   return <>{parts.map((p, i) => {
-    const ad = adFor(parts, i, ads)
+    const ad = adFor(parts, i, ads, m.id)
     return <span key={i} className="dm-bub">{i > 0 && !ad && <br />}{ad ?? <Linkified text={p} />}</span>
   })}</>
 }

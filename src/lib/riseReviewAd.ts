@@ -67,7 +67,7 @@ export async function fetchVerifiedAds(item: ReviewAdItem): Promise<VerifiedAd[]
   return out
 }
 
-export async function approveReviewAd(item: ReviewAdItem, ads: VerifiedAd[]): Promise<void> {
+export async function approveReviewAd(item: ReviewAdItem, ads: readonly { sha256: string }[]): Promise<void> {
   if (ads.length !== item.images.length) throw new Error('Look at every image first.')
   const { error } = await supabase.rpc('rise_reviewad_review_approve', {
     p_message_id: item.id, p_preview_sha256: item.preview_sha256, p_image_sha256s: ads.map(a => a.sha256),
@@ -111,4 +111,52 @@ export function fetchDraftAds(messageId: string, order?: readonly string[] | nul
   draftAdCache.set(key, p)
   p.catch(() => draftAdCache.delete(key))
   return p
+}
+
+// Approve and Discard from the conversation draft card (Ivan 12-04: the card's generic approve was refused 5 times by
+// the review-ad guard). The card goes through the same RPCs as the panel: the fingerprint comes from the review queue,
+// the queue's text must equal the text on the card, and every image the RPC is told about must have been drawn on the
+// card from bytes whose SHA-256 was checked here (markAdShown, called when the <img> loads).
+const shownAds = new Map<string, Set<string>>()
+export function markAdShown(messageId: string, sha256: string) {
+  const s = shownAds.get(messageId) ?? new Set<string>()
+  s.add(sha256)
+  shownAds.set(messageId, s)
+}
+
+/** The panel and the conversation re-read when either side approves or discards one. */
+export const REVIEWAD_CHANGED = 'rise-reviewad-changed'
+const announce = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(REVIEWAD_CHANGED)) }
+
+const CHANGED = 'This draft changed or was already handled. Refresh.'
+const TEXT_CHANGED = 'The draft changed after you opened it. Refresh and look again.'
+
+type CardRow = { id: string; message_text: string }
+
+async function queueItemFor(m: CardRow): Promise<ReviewAdItem> {
+  const item = (await fetchReviewAdQueue()).find(r => r.id === m.id)
+  if (!item) throw new Error(CHANGED)
+  // The queue splits the stored text on the same "\n---\n" lines; joined back it is the stored text exactly.
+  if (item.bubbles.join('\n---\n') !== m.message_text) throw new Error(TEXT_CHANGED)
+  return item
+}
+
+export async function approveReviewAdDraft(m: CardRow): Promise<void> {
+  const item = await queueItemFor(m)
+  const shown = shownAds.get(m.id) ?? new Set<string>()
+  if (!item.images.length || !item.images.every(sha => shown.has(sha))) throw new Error('Wait until every ad image shows on the draft, then approve.')
+  await approveReviewAd(item, item.images.map(sha256 => ({ sha256 })))
+  announce()
+}
+
+export async function discardReviewAdDraft(m: CardRow): Promise<void> {
+  await discardReviewAd(await queueItemFor(m))
+  announce()
+}
+
+/** The RPC's own sentence when it has one (they are written for Ivan), else a plain fallback. */
+export function reviewAdErrorText(e: unknown): string {
+  const msg = e instanceof Error ? e.message : e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : ''
+  if (/unauthorized/i.test(msg)) return 'This login cannot approve RISE review-ad DMs.'
+  return msg.trim() || 'Not saved. Try again.'
 }
