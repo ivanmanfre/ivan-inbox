@@ -622,6 +622,14 @@ export function ControlSection({ cc, client, now = Date.now(), openSeat, onOpenS
 
 // ---- Delivery ------------------------------------------------------------
 
+// The accept-rate change against the previous window: an arrow and green / orange by its sign, unless the cohort is
+// too small to read (then plain, as before).
+function DeltaPp({ pp, small }: { pp: number; small: boolean }) {
+  const text = `${pp >= 0 ? '+' : ''}${pp}pp`
+  if (small || pp === 0) return <>{text}</>
+  return <span className="a-cc-delta" data-dir={pp > 0 ? 'up' : 'down'}>{pp > 0 ? '↑' : '↓'} {text}</span>
+}
+
 function rowFor(rows: CcRangeRow[], cid: string, ch: string, interval: string, lane = '__all__'): CcRangeRow | null {
   return rows.find(r => r.client_id === cid && r.channel === ch && r.interval === interval && r.source_lane === lane) ?? null
 }
@@ -771,7 +779,7 @@ export function DeliverySection({ cc, timeframe, range, client }: {
                 meta={
                   r.delta_pp === null || r.delta_pp === undefined
                     ? 'no matured cohort on both sides'
-                    : `accept ${r.accept_rate_current_pct}% against ${r.accept_rate_previous_pct}% · ${r.delta_pp >= 0 ? '+' : ''}${r.delta_pp}pp${r.small_cohort ? ' · small cohort' : ''}`
+                    : <>accept {r.accept_rate_current_pct}% against {r.accept_rate_previous_pct}% · <DeltaPp pp={r.delta_pp} small={Boolean(r.small_cohort)} />{r.small_cohort ? ' · small cohort' : ''}</>
                 }
               />
             ))}

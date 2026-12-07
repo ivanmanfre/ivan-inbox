@@ -734,3 +734,5 @@
   .ds-sheet.a-camp-sheet{ left:auto; top:0; bottom:0; width:min(560px, 42vw); max-height:none;
     border-radius:var(--ds-r4) 0 0 var(--ds-r4) }
 }
+.a-cc-delta[data-dir='up']{ color:var(--ds-sev-clear-ui) }
+.a-cc-delta[data-dir='down']{ color:var(--ds-sev-attention-ui) }

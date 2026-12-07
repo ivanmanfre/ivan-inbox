@@ -15,7 +15,7 @@ import { useLanes } from '../../../hooks/useLanes'
 import { monitorLiveness } from '../../../lib/campaignControl'
 import type { PlaceProps } from '../../places'
 import { dHash } from '../../route'
-import { SEATS, STUDIO_NAME, isStudioSeat, outreachSeats, type Seat, type StudioSeat } from '../../seats'
+import { SEATS, SEAT_NAME, STUDIO_NAME, isStudioSeat, outreachSeats, type Seat, type StudioSeat } from '../../seats'
 import { useReportFailed } from '../../shell/health'
 import { AnswerRow } from '../../ui/AnswerRow'
 import { DIcon } from '../../ui/icons'
@@ -30,6 +30,7 @@ import { answerOf, hm, RANGES, type Range } from '../model'
 import { storedSeat, storeSeat } from '../prefs'
 import { Strip } from './Strip'
 import { SeatView4 } from './SeatView'
+import { AcceptShift } from './AcceptShift'
 import { AnnaLane } from '../AnnaLane'
 import { useAnnaLane } from '../anna'
 import { LinkedInConnectionLane } from '../LinkedInConnectionLane'
@@ -157,6 +158,7 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
         {grouped
           ? <GroupStrip groups={sg.groups} pick={gpick} setPick={setGPick} models={models} />
           : <Strip setupKey={setupKey} pickSetup={key => go({ setup: key, sheet: null, for: null, c: null })} anna={anna.read} leah={leah.read} seats={cols} seat={seat} pick={pick} d={data} now={now} phone={layout === 'phone'} />}
+        {!setupKey && <AcceptShift seats={grouped ? shown.map(x => ({ key: x.key, name: x.name })) : [{ key: seat, name: SEAT_NAME[seat] }]} />}
         {setupKey ? <LinkedInConnectionLane setup={setup} read={anna.read} refresh={anna.refresh} />
           : groupAll ? <>
             <SeatCards seats={shown} models={models} open={k => setGPick({ group: gpick.group, seat: k })} />
