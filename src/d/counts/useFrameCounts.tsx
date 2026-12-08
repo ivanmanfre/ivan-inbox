@@ -10,7 +10,7 @@ import { fetchNextCall, type NextCall } from './nextCall'
 import { supabase } from '../../lib/supabase'
 import { fetchOpsWaiting } from './ops'
 import { ReadTimeout, RETRY_MS, withTimeout } from '../ui/timeout'
-import { SEAT_KEYS, isSplitTenant, seatKeyOf, tenantOf, threadStart, type SeatKey } from '../seatGroups'
+import { ALL_SEAT_KEYS, isSplitTenant, seatKeyOf, tenantOf, threadStart, type SeatKey } from '../seatGroups'
 import { refreshOwners, useSeatGroups, type SeatGroupsState } from '../useSeatGroups'
 import type { Thread } from '../../lib/inbox'
 
@@ -302,7 +302,7 @@ export function splitDms(base: Record<Seat, Slice<DmSeatCount>>, liveThreads: Th
   const out = {} as Record<SeatKey, Slice<DmSeatCount>>
   const slots = new Map<string, ReturnType<typeof seatKeyOf>>()
   const slotOf = (t: Thread) => { let v = slots.get(t.prospect_id); if (v === undefined) { v = seatKeyOf({ client_id: t.client_id, prospect_id: t.prospect_id, startedAt: threadStart(t) }, sg.own, sg.groups); slots.set(t.prospect_id, v) } return v }
-  for (const k of SEAT_KEYS) {
+  for (const k of ALL_SEAT_KEYS) {
     const tenant = tenantOf(k)
     const b = base[tenant]
     if (!isSplitTenant(sg.groups, tenant)) { out[k] = b; continue }

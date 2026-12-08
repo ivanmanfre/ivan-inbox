@@ -2,9 +2,14 @@
 // from client_id only: Ivan is NULL (older rows) or 'ivan', Rise is 'risedtc'
 // (ops_drafts also carries a legacy 'rise'), Arch is 'arch'. Seats are never
 // added together anywhere in D: every count is a Record<Seat, ...>.
+import { visibleOnly } from '../lib/hiddenClients'
+
 export type Seat = 'ivan' | 'risedtc' | 'arch' | 'swishdm' | 'anna' | 'leah'
 
-export const SEATS: readonly Seat[] = ['ivan', 'risedtc', 'arch', 'swishdm', 'anna', 'leah']
+/** Every seat the data can carry, hidden or not: for row data and validators only. */
+export const ALL_SEATS: readonly Seat[] = ['ivan', 'risedtc', 'arch', 'swishdm', 'anna', 'leah']
+/** The seats the UI draws and the operator picks from: ALL_SEATS minus HIDDEN_CLIENTS (src/lib/hiddenClients.ts). */
+export const SEATS: readonly Seat[] = visibleOnly(ALL_SEATS)
 
 /** Studio seats: Ivan's offer sent from a teammate's own LinkedIn seat (Anna, Leah). Same lane rules. */
 export type StudioSeat = 'anna' | 'leah'

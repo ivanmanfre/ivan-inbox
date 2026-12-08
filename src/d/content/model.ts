@@ -9,11 +9,13 @@ import {
   boardGroupOf, clientScheduleArmed, isStuckGenerating, localDay, stageOfLane,
   type ContentDraft, type ContentLane,
 } from '../../lib/content'
+import { visibleOnly } from '../../lib/hiddenClients'
 import { warsawDay, warsawDayTime, warsawDm, warsawDow, warsawHm } from '../ui/time'
 import { zonedToUtc } from './laneTime'
 
 export type Lane = ContentLane
-export const LANES: readonly Lane[] = ['ivan', 'risedtc', 'arch', 'swishdm']
+/** The clients the content surfaces draw and the operator picks from: hidden clients (src/lib/hiddenClients.ts) left out. */
+export const LANES: readonly Lane[] = visibleOnly<Lane>(['ivan', 'risedtc', 'arch', 'swishdm'])
 export const LANE_NAME: Record<Lane, string> = { ivan: 'Ivan', risedtc: 'Rise', arch: 'Arch', swishdm: 'SwishDM' }
 export const OWNER: Record<Lane, string> = { ivan: '', risedtc: 'Mattan', arch: 'Davorin', swishdm: 'Jonathan' }
 export const POSS: Record<Lane, string> = { ivan: 'Your', risedtc: 'Mattan’s', arch: 'Davorin’s', swishdm: 'Jonathan’s' }

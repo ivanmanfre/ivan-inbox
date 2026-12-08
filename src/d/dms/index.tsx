@@ -8,10 +8,11 @@ import { subjectForThread } from '../../wb/ask/askAbout'
 import { dmNumbers, useFrameCounts } from '../counts/useFrameCounts'
 import type { PlaceProps } from '../places'
 import { dHash } from '../route'
-import { SEATS, seatOf, type Seat } from '../seats'
+import { ALL_SEATS, seatOf, type Seat } from '../seats'
+import { isHiddenClient } from '../../lib/hiddenClients'
 import { useFrame } from '../shell/frame'
 import { pickSeat, readSeat, writeSeat } from './SeatSquares'
-import { SEAT_KEYS, groupDef, groupOf, groupSum, isSplitTenant, pickSeats, pickToStored, resolvePick, seatKeyOf, tenantOf, threadStart, type GroupKey, type SeatKey, type SeatPick, type SeatSlot } from '../seatGroups'
+import { ALL_FALLBACK_GROUPS, ALL_SEAT_KEYS, groupDef, groupOf, groupSum, isSplitTenant, pickSeats, pickToStored, resolvePick, seatKeyOf, tenantOf, threadStart, type GroupKey, type SeatKey, type SeatPick, type SeatSlot } from '../seatGroups'
 import { useSeatGroups } from '../useSeatGroups'
 import { nextNeedsYouIn } from './next'
 import { useReportFailed } from '../shell/health'
@@ -95,12 +96,19 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   const [stored, setStored] = useState<Seat | null>(readSeat)
   // Grouped (seatGroups, on by default): a group tab (Ivan · SwishDM · ARCH · RISE) and, inside it, All or
   // one LinkedIn seat. Old ?seat= links and the remembered old tab open their seat's chip.
-  const sg = useSeatGroups()
-  const grouped = sg.on && v4
+  const sgBase = useSeatGroups()
+  const grouped = sgBase.on && v4
   const [storedPick, setStoredPick] = useState<string | null>(readPick)
   const needsN = dmNumbers(counts, 'needs')
-  const busiest = sg.groups.reduce<{ g: GroupKey; n: number }>((best, g) => { const n = groupSum(g, needsN) ?? -1; return n > best.n ? { g: g.key, n } : best }, { g: sg.groups[0]?.key ?? 'ivan', n: -1 }).g
   const threads = data.threads
+  // A HIDDEN CLIENT'S CONVERSATION STAYS REACHABLE (src/lib/hiddenClients.ts). Its chip is not in the tabs, but while one
+  // of its conversations needs you, its group is added after the others, so a late reply is never lost.
+  const hiddenWaiting = useMemo(() => ALL_SEATS.filter(s => isHiddenClient(s) && seatView(threads, s, now).owner.length > 0), [threads, now])
+  const sg = useMemo(() => {
+    const extra = ALL_FALLBACK_GROUPS.filter(g => !sgBase.groups.some(x => x.key === g.key) && g.seats.some(x => hiddenWaiting.includes(x.tenant)))
+    return extra.length ? { ...sgBase, groups: [...sgBase.groups, ...extra] } : sgBase
+  }, [sgBase, hiddenWaiting])
+  const busiest = sg.groups.reduce<{ g: GroupKey; n: number }>((best, g) => { const n = groupSum(g, needsN) ?? -1; return n > best.n ? { g: g.key, n } : best }, { g: sg.groups[0]?.key ?? 'ivan', n: -1 }).g
   const byId = useMemo(() => new Map(threads.map(t => [t.prospect_id, t])), [threads])
   // Where each conversation sits: its LinkedIn seat, or 'unresolved' (a SwishDM row whose owner is not proven).
   const own = sg.own
@@ -129,7 +137,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     : stickPick
   const blocks = grouped ? pickSeats(sg.groups, pick) : []
   const seat = grouped ? (blocks[0]?.tenant ?? 'ivan') : pickSeat(route.query.get('seat'), stored, needsN)
-  const views = useMemo(() => Object.fromEntries(SEATS.map(s => [s, seatView(threads, s, now, data.scanDays, data.interestRanks, data.strangers.rows)])) as Record<Seat, ReturnType<typeof seatView>>, [threads, now, data.scanDays, data.interestRanks, data.strangers.rows])
+  const views = useMemo(() => Object.fromEntries(ALL_SEATS.map(s => [s, seatView(threads, s, now, data.scanDays, data.interestRanks, data.strangers.rows)])) as Record<Seat, ReturnType<typeof seatView>>, [threads, now, data.scanDays, data.interestRanks, data.strangers.rows])
   // One view per LinkedIn seat. A one-seat tenant reuses its tenant view; a split tenant (SwishDM) is cut
   // by owner (operator_seat_owned_prospects), the strangers by the seat their detector wrote.
   const keepOf = useCallback((k: SeatSlot) => (t: Thread) => slotOf(t) === k, [slotOf])
@@ -140,7 +148,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     if (k === 'unresolved') return x.seat != null && x.seat !== '' && x.seat !== tenant && !sg.groups.some(g => g.seats.some(d => d.key === x.seat))
     return def?.isDefault ? (x.seat == null || x.seat === '' || x.seat === tenant) : x.seat === k
   }, [sg.groups])
-  const keyViews = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
+  const keyViews = useMemo(() => Object.fromEntries(ALL_SEAT_KEYS.map(k => {
     const tenant = tenantOf(k)
     if (!grouped || !isSplitTenant(sg.groups, tenant)) return [k, k === tenant ? views[tenant] : seatView([], tenant, now)]
     return [k, seatView(threads, tenant, now, data.scanDays, data.interestRanks, data.strangers.rows, keepOf(k), strangerKeep(k, tenant))]
@@ -149,7 +157,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   const unassigned = useMemo(() => {
     if (!grouped) return {} as Partial<Record<Seat, ReturnType<typeof seatView>>>
     const out: Partial<Record<Seat, ReturnType<typeof seatView>>> = {}
-    for (const tenant of SEATS) {
+    for (const tenant of ALL_SEATS) {
       if (!isSplitTenant(sg.groups, tenant) || !threads.some(t => seatOf(t.client_id) === tenant && slotOf(t) === 'unresolved')) continue
       out[tenant] = seatView(threads, tenant, now, data.scanDays, data.interestRanks, data.strangers.rows, keepOf('unresolved'), strangerKeep('unresolved', tenant))
     }
@@ -157,28 +165,29 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   }, [grouped, sg.groups, threads, now, data.scanDays, data.interestRanks, data.strangers.rows, slotOf, keepOf, strangerKeep])
   // The chips' numbers: the frame's per-seat number; a split client's seats are counted off this page's own list when
   // every one of its conversations has a proven seat (the same list the blocks draw), else unknown.
-  const chipCounts = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
+  const chipCounts = useMemo(() => Object.fromEntries(ALL_SEAT_KEYS.map(k => {
     const tenant = tenantOf(k), base = counts.dmsKey[k]
+    if (isHiddenClient(tenant)) return [k, { value: { needs: needsCount(keyViews[k]), drafts: keyViews[k].drafted.length }, failed: false, at: base?.at ?? null }]
     if (!grouped || !isSplitTenant(sg.groups, tenant) || base?.value) return [k, base]
     // Only off a full live read (not the saved copy or the needs-you-first read).
     const ok = own.known && !unassigned[tenant] && threads.length > 0 && Boolean(data.loadedAt)
     return [k, ok ? { value: { needs: needsCount(keyViews[k]), drafts: keyViews[k].drafted.length }, failed: false, at: base?.at ?? null } : base]
   })) as typeof counts.dmsKey, [grouped, sg.groups, counts.dmsKey, own, unassigned, threads.length, keyViews, data.loadedAt])
   // Each seat's own activity line. Unknown (null) for every seat of a split client while any of its rows is unresolved.
-  const keyStats = useMemo(() => Object.fromEntries(SEAT_KEYS.map(k => {
+  const keyStats = useMemo(() => Object.fromEntries(ALL_SEAT_KEYS.map(k => {
     const tenant = tenantOf(k), split = grouped && isSplitTenant(sg.groups, tenant)
     // Activity counts history: only off a full live read, and only while every row of the client has a proven seat.
     if (split && (unassigned[tenant] || !own.known || !threads.length || !data.loadedAt)) return [k, null]
     return [k, { days: outByDay(threads, tenant, now, split ? keepOf(k) : undefined), replied: replied7d(threads, tenant, now, split ? keepOf(k) : undefined) }]
   })) as Record<SeatKey, { days: ReturnType<typeof outByDay>; replied: number } | null>, [grouped, sg.groups, threads, now, keepOf, unassigned, own.known, data.loadedAt])
-  const stats = useMemo(() => Object.fromEntries(SEATS.map(s => [s, { days: outByDay(threads, s, now), replied: replied7d(threads, s, now) }])) as PageModel['stats'], [threads, now])
+  const stats = useMemo(() => Object.fromEntries(ALL_SEATS.map(s => [s, { days: outByDay(threads, s, now), replied: replied7d(threads, s, now) }])) as PageModel['stats'], [threads, now])
   const matches = useMemo(() => {
     if (mode !== 'search') return { ivan: [], risedtc: [], arch: [] , swishdm: [], anna: [], leah: [] } as Record<Seat, Thread[]>
     const hits = applyThreadTokens(searchThreads(threads, q.trim()), tokens, now).sort((a, b) => eventTime(b.last).localeCompare(eventTime(a.last)))
-    return Object.fromEntries(SEATS.map(s => [s, hits.filter(t => seatOf(t.client_id) === s)])) as Record<Seat, Thread[]>
+    return Object.fromEntries(ALL_SEATS.map(s => [s, hits.filter(t => seatOf(t.client_id) === s)])) as Record<Seat, Thread[]>
   }, [mode, threads, q, tokens, now])
   // Today's StaleBar set, per seat (lane-scoped): drafts answering a message he already replied to.
-  const staleBy = useMemo(() => Object.fromEntries(SEATS.map(s => [s, threads.filter(t => isConversation(t) && !t.spam && t.draft !== null && t.draftStale && seatOf(t.client_id) === s)])) as Record<Seat, Thread[]>, [threads])
+  const staleBy = useMemo(() => Object.fromEntries(ALL_SEATS.map(s => [s, threads.filter(t => isConversation(t) && !t.spam && t.draft !== null && t.draftStale && seatOf(t.client_id) === s)])) as Record<Seat, Thread[]>, [threads])
   const [rowMenu, setRowMenu] = useState<Thread | null>(null)
   // Desktop with no ?thread: the first conversation that needs you is shown (as the mock does), but it
   // was not opened by Ivan, so its read stamp is not written (`auto`).
@@ -330,7 +339,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     v4, registerGuard,
     staleFor,
     grouped: grouped ? { groups: sg.groups, pick, setPick, blocks, keyViews, keyStats, slotOf, own, chipCounts, ownersFailed: sg.ownersFailed, state: sg.state, matches: shownMatches,
-      uncertain: SEATS.filter(t => isSplitTenant(sg.groups, t) && (!own.known || Boolean(unassigned[t]) || !data.loadedAt)),
+      uncertain: ALL_SEATS.filter(t => isSplitTenant(sg.groups, t) && (!own.known || Boolean(unassigned[t]) || !data.loadedAt)),
       unassigned: pick.seat === 'all' ? blocks.map(b => b.tenant).filter((t, i, a) => a.indexOf(t) === i && unassigned[t]).map(t => ({ tenant: t, view: unassigned[t]!, matches: matches[t].filter(x => slotOf(x) === 'unresolved') })) : [] } : null,
   }
   const agentChanged = () => { data.reloadAgent(); data.reloadWarm() }

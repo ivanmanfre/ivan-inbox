@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { isHiddenClient } from '../../lib/hiddenClients'
 import { clientReal, fetchEmailLists, isUnused, shortDay, splitLists, type EmailClient, type EmailList, type EmailLists } from '../../lib/emailLists'
 import { dHash } from '../route'
 import { AnswerRow } from '../ui/AnswerRow'
@@ -76,7 +77,7 @@ export function EmailListsPage({ navigate, layout }: { navigate: (hash: string) 
     return () => { alive = false }
   }, [reads])
 
-  const total = st.s === 'ok' ? st.d.clients.reduce((a, c) => a + clientReal(c).last30, 0) : 0
+  const total = st.s === 'ok' ? st.d.clients.filter(c => !isHiddenClient(c.client)).reduce((a, c) => a + clientReal(c).last30, 0) : 0
   const title = st.s === 'loading' ? <>Reading the email lists…</>
     : st.s === 'failed' ? <>Could not read the email lists.</>
       : <>Email lists: <b className="d-n">{total}</b> real sign-up{total === 1 ? '' : 's'} in the last 30 days.</>
@@ -91,7 +92,7 @@ export function EmailListsPage({ navigate, layout }: { navigate: (hash: string) 
       {st.s === 'loading' && <Skeleton lines={6} label="Reading the email lists" />}
       {st.s === 'failed' && <Failed what="the email lists" detail={`${st.why} This is not an empty list, it is an unread one.`} onRetry={retry} />}
       {st.s === 'ok' && <>
-        <div className="sl-em-grid">{st.d.clients.map(c => <ClientBlock key={c.client} c={c} armed={st.d.swishdm_nurture_armed} />)}</div>
+        <div className="sl-em-grid">{st.d.clients.filter(c => !isHiddenClient(c.client)).map(c => <ClientBlock key={c.client} c={c} armed={st.d.swishdm_nurture_armed} />)}</div>
         <p className="sl-em-foot">Real people only: test rows and our own addresses (Ivan, SwishDM, RISE, ARCH) are left out. Replies and calls are not tracked for email yet. Ivan's cold email lane (Instantly) is not a nurture list and is not counted here.</p>
       </>}
     </div>

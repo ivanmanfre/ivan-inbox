@@ -5,6 +5,7 @@ import { CommandPalette, type FindState } from '../../exp/v2c/CommandPalette'
 import type { WbCommand } from '../../exp/v2c/commandSource'
 import { CROSS_MIN, crossSearch, crossSearchOtherLanes, type CrossHit, type CrossResults, type LaneCount } from '../../lib/crossSearch'
 import { CONTENT_LANES, type ContentLane } from '../../lib/content'
+import { visibleOnly } from '../../lib/hiddenClients'
 import type { IconName } from '../../ds'
 import { PLACES, PLACE_ORDER, type PlaceId } from '../places'
 import { dHash, hitHash } from '../route'
@@ -139,7 +140,7 @@ export function DPalette({ onClose, navigate, toggleClaude, openBell, lane: star
     fullPendingEpoch.current = epoch
     const mine = ++seq.current
     const t = window.setTimeout(() => {
-      void crossSearchOtherLanes(term, lane, CONTENT_LANES).then(c => { if (seq.current === mine && epoch === visibilityEpoch.current) setElsewhere(c) }).catch(() => {})
+      void crossSearchOtherLanes(term, lane, visibleOnly(CONTENT_LANES)).then(c => { if (seq.current === mine && epoch === visibilityEpoch.current) setElsewhere(c) }).catch(() => {})
       void crossSearch(term, lane).then(r => {
         if (seq.current !== mine || epoch !== visibilityEpoch.current) return
         fullAccepted.current = true; fullPendingEpoch.current = null

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isHiddenClient } from '../../lib/hiddenClients'
 import type { OrbitHeadProps } from '../../orbit/Orbit'
 import { shortLaneLabel } from '../../orbit/filters'
 import { AnswerRow } from '../ui/AnswerRow'
@@ -15,7 +16,7 @@ import { warsawHm } from '../ui/time'
 // a sheet (a long campaign list is never a row that clips). Reads only: the
 // four writes live in today's person/post panels, untouched.
 
-const TENANTS = [['ivan', 'Ivan'], ['arch', 'Arch'], ['risedtc', 'Rise']] as const
+const TENANTS = ([['ivan', 'Ivan'], ['arch', 'Arch'], ['risedtc', 'Rise']] as const).filter(t => !isHiddenClient(t[0]))
 const RANGES = [['7d', '7d'], ['30d', '30d'], ['90d', '90d'], ['all', 'all'], ['custom', 'custom']] as const
 const RANGE_WORDS: Record<string, string> = { '7d': '7 days', '30d': '30 days', '90d': '90 days', all: 'all time' }
 
