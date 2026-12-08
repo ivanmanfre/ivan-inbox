@@ -322,10 +322,46 @@ async function rangRecently(db: SupabaseClient, n: ReturnType<typeof validateNot
   return (data ?? []).length > 0
 }
 
+const CLIENT_TAG_RE = /^\s*\[([a-z0-9_-]{2,40})\]/i
+
+/**
+ * Every client id a row names: its tenant, a leading "[CLIENT]" title tag, and
+ * the word tokens of its source (e.g. "runner-lane:<client>-harvest"). Producers
+ * that file a client's alarm with a null tenant still name the client in one of
+ * these, so a tenant check alone would let them ring.
+ */
+export function rowClients(n: { tenant?: string | null; source?: string | null; title: string }): string[] {
+  const out = new Set<string>()
+  if (n.tenant) out.add(n.tenant.toLowerCase())
+  const tag = n.title.match(CLIENT_TAG_RE)
+  if (tag) out.add(tag[1].toLowerCase())
+  if (n.source) for (const t of n.source.toLowerCase().split(/[^a-z0-9]+/)) if (t) out.add(t)
+  return [...out]
+}
+
+/**
+ * Clients Ivan muted for the phone and watch (integration_config
+ * inbox_push_muted_clients, a comma list of client ids). The row still lands in
+ * the feed; only the push is skipped. A failed lookup rings: a missed alarm
+ * costs more than a repeat.
+ */
+async function isMutedClientRow(db: SupabaseClient, n: ReturnType<typeof validateNotify>): Promise<boolean> {
+  const { data, error } = await db
+    .from('integration_config')
+    .select('value')
+    .eq('key', 'inbox_push_muted_clients')
+    .maybeSingle()
+  if (error || !data?.value) return false
+  const muted = String(data.value).replace(/["\s]/g, '').toLowerCase().split(',').filter(Boolean)
+  if (!muted.length) return false
+  return rowClients(n).some((c) => muted.includes(c))
+}
+
 async function pushCreatedRow(db: SupabaseClient, n: ReturnType<typeof validateNotify>, id: string): Promise<NotifyResult> {
   const shouldPush = !isMutedNotificationFamily(n.family) &&
     (n.push ?? pushDefault(n.family, (n.severity ?? 'info') as Severity))
   if (!shouldPush) return { id, pushed: false, deduped: false, subs: 0, results: [] }
+  if (await isMutedClientRow(db, n)) return { id, pushed: false, deduped: false, subs: 0, results: [] }
 
   // The stored row keeps the producer's own n.title / n.body untouched
   // (written above). Only the push payload is reshaped, into one of a
