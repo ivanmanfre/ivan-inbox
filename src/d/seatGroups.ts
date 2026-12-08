@@ -13,12 +13,17 @@
 // The list comes from outreach_seat_registry (operator_outreach_seats); FALLBACK is the same list
 // built in, so a failed read never empties the tabs. Unknown keys from a newer registry are ignored.
 import { seatOf, type Seat } from './seats'
+import { isHiddenClient, visibleOnly } from '../lib/hiddenClients'
 
 export type SeatKey = Seat | 'swishdm_zeke'
 export type GroupKey = 'ivan' | 'swishdm' | 'arch' | 'risedtc'
 
-export const SEAT_KEYS: readonly SeatKey[] = ['ivan', 'anna', 'leah', 'swishdm', 'swishdm_zeke', 'arch', 'risedtc']
-export const GROUP_KEYS: readonly GroupKey[] = ['ivan', 'swishdm', 'arch', 'risedtc']
+/** Every key the data can carry, hidden or not: validators and per-thread views only. */
+export const ALL_SEAT_KEYS: readonly SeatKey[] = ['ivan', 'anna', 'leah', 'swishdm', 'swishdm_zeke', 'arch', 'risedtc']
+export const ALL_GROUP_KEYS: readonly GroupKey[] = ['ivan', 'swishdm', 'arch', 'risedtc']
+/** What the tabs list: the same minus HIDDEN_CLIENTS (src/lib/hiddenClients.ts). */
+export const SEAT_KEYS: readonly SeatKey[] = ALL_SEAT_KEYS.filter(k => !isHiddenClient(k))
+export const GROUP_KEYS: readonly GroupKey[] = visibleOnly(ALL_GROUP_KEYS)
 
 export type SeatDef = {
   key: SeatKey
@@ -36,20 +41,22 @@ export type GroupDef = { key: GroupKey; label: string; seats: SeatDef[] }
 const TENANT: Record<SeatKey, Seat> = { ivan: 'ivan', anna: 'anna', leah: 'leah', swishdm: 'swishdm', swishdm_zeke: 'swishdm', arch: 'arch', risedtc: 'risedtc' }
 const GROUP_OF: Record<SeatKey, GroupKey> = { ivan: 'ivan', anna: 'ivan', leah: 'ivan', swishdm: 'swishdm', swishdm_zeke: 'swishdm', arch: 'arch', risedtc: 'risedtc' }
 
-export const isSeatKey = (v: unknown): v is SeatKey => typeof v === 'string' && (SEAT_KEYS as readonly string[]).includes(v)
-export const isGroupKey = (v: unknown): v is GroupKey => typeof v === 'string' && (GROUP_KEYS as readonly string[]).includes(v)
+export const isSeatKey = (v: unknown): v is SeatKey => typeof v === 'string' && (ALL_SEAT_KEYS as readonly string[]).includes(v)
+export const isGroupKey = (v: unknown): v is GroupKey => typeof v === 'string' && (ALL_GROUP_KEYS as readonly string[]).includes(v)
 export const tenantOf = (k: SeatKey): Seat => TENANT[k]
 export const groupOf = (k: SeatKey): GroupKey => GROUP_OF[k]
 
 const seat = (key: SeatKey, name: string, full: string, isDefault = true): SeatDef => ({ key, group: GROUP_OF[key], tenant: TENANT[key], name, full, isDefault })
 
 /** The built-in list: used until the registry answers, and whenever it cannot be read. */
-export const FALLBACK_GROUPS: GroupDef[] = [
+export const ALL_FALLBACK_GROUPS: GroupDef[] = [
   { key: 'ivan', label: 'Ivan', seats: [seat('ivan', 'Iván', 'Iván Manfredi'), seat('anna', 'Anna', 'Anna Sol Manfredi'), seat('leah', 'Leah', 'Leah McMichael')] },
   { key: 'swishdm', label: 'SwishDM', seats: [seat('swishdm', 'Jonathan', 'Jonathan Kiekbusch'), seat('swishdm_zeke', 'Zeke', 'Zeke Daldy', false)] },
   { key: 'arch', label: 'ARCH', seats: [seat('arch', 'Davorin', 'Davorin Smit')] },
   { key: 'risedtc', label: 'RISE', seats: [seat('risedtc', 'Mattan', 'Mattan Danino')] },
 ]
+/** The groups the tabs show: hidden clients left out. */
+export const FALLBACK_GROUPS: GroupDef[] = ALL_FALLBACK_GROUPS.filter(g => !isHiddenClient(g.key))
 
 type RegistrySeat = {
   seat_key?: unknown; group_key?: unknown; group_label?: unknown; group_sort?: unknown
@@ -65,7 +72,7 @@ const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite
 export function parseRegistry(raw: unknown): Registry | null {
   const r = raw as { enabled?: unknown; seats?: unknown } | null
   if (!r || typeof r !== 'object' || !Array.isArray(r.seats)) return null
-  const known = new Map(FALLBACK_GROUPS.flatMap(g => g.seats).map(s => [s.key, s] as const))
+  const known = new Map(ALL_FALLBACK_GROUPS.flatMap(g => g.seats).map(s => [s.key, s] as const))
   const rows = (r.seats as RegistrySeat[]).flatMap(x => {
     if (!x || !isSeatKey(x.seat_key) || !isGroupKey(x.group_key)) return []
     const base = known.get(x.seat_key)!
@@ -79,7 +86,7 @@ export function parseRegistry(raw: unknown): Registry | null {
   for (const g of GROUP_KEYS) {
     const mine = rows.filter(x => x.def.group === g).sort((a, b) => a.s - b.s)
     if (!mine.length) continue
-    groups.push({ key: g, label: mine[0].label || FALLBACK_GROUPS.find(f => f.key === g)!.label, seats: mine.map(x => x.def) })
+    groups.push({ key: g, label: mine[0].label || ALL_FALLBACK_GROUPS.find(f => f.key === g)!.label, seats: mine.map(x => x.def) })
   }
   const order = new Map(rows.map(x => [x.def.group, x.gs] as const))
   groups.sort((a, b) => (order.get(a.key) ?? 99) - (order.get(b.key) ?? 99))

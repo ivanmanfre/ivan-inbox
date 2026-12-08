@@ -21,6 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CONTENT_LANES, LANE_LABEL } from '../lib/content'
 import { fetchLanes, type Lane } from '../lib/markets'
+import { isHiddenClient } from '../lib/hiddenClients'
 
 export type LanesState = 'loading' | 'registry' | 'fallback'
 export type Lanes = { lanes: Lane[]; state: LanesState; message: string | null }
@@ -28,7 +29,7 @@ export type Lanes = { lanes: Lane[]; state: LanesState; message: string | null }
 const CACHE_KEY = 'a-lanes-v2'
 
 /** The lanes the code has always known, used only until the registry answers. */
-export const FALLBACK_LANES: Lane[] = CONTENT_LANES.map(id => ({ client_id: id, display_name: LANE_LABEL[id] }))
+export const FALLBACK_LANES: Lane[] = CONTENT_LANES.filter(id => !isHiddenClient(id)).map(id => ({ client_id: id, display_name: LANE_LABEL[id] }))
 
 function readCache(store?: Pick<Storage, 'getItem' | 'setItem'>): Lane[] | null {
   try {
@@ -57,6 +58,8 @@ export function useLanes(
   const seed = useMemo(() => readCache(store), [store])
   const [lanes, setLanes] = useState<Lane[] | null>(seed)
   const [failed, setFailed] = useState<string | null>(null)
+  // Hidden clients (src/lib/hiddenClients.ts) are not offered as lanes, whatever the registry says.
+  const shown = useMemo(() => lanes?.filter(l => !isHiddenClient(l.client_id)) ?? null, [lanes])
 
   useEffect(() => {
     if (seed) return
@@ -69,7 +72,7 @@ export function useLanes(
     return () => { live = false }
   }, [read, store, seed])
 
-  if (lanes) return { lanes, state: 'registry', message: null }
+  if (shown) return { lanes: shown, state: 'registry', message: null }
   return { lanes: FALLBACK_LANES, state: failed ? 'fallback' : 'loading', message: failed }
 }
 

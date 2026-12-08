@@ -17,6 +17,7 @@ import { Answer, Menu, SeatAv, Seg } from './v2/ui'
 import { useToast } from '../ui/toast'
 import { dHash } from '../route'
 import { warsawHm } from '../ui/time'
+import { isHiddenClient } from '../../lib/hiddenClients'
 import { LANES, LANE_NAME, type Lane } from './model'
 import { waitsForIvan, type IdeaItem } from './ideaModel'
 import { IdeaDetail } from './IdeaDetail'
@@ -55,7 +56,7 @@ function useBank(lane: Lane, enabled: boolean): IdeaBank {
 export function useIdeaBanks(enabled = true, activeLane?: Lane): IdeaBanks {
   const ivan = useBank('ivan', enabled && (!activeLane || activeLane === 'ivan'))
   const risedtc = useBank('risedtc', enabled && (!activeLane || activeLane === 'risedtc'))
-  const arch = useBank('arch', enabled && (!activeLane || activeLane === 'arch'))
+  const arch = useBank('arch', enabled && !isHiddenClient('arch') && (!activeLane || activeLane === 'arch'))
   const swishdm = useBank('swishdm', enabled && (!activeLane || activeLane === 'swishdm'))
   return { ivan, risedtc, arch , swishdm: swishdm}
 }

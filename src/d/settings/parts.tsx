@@ -1,4 +1,5 @@
 // Settings parts shared by the legacy plates and the Brief 4 grouped list (same components, same handlers).
+import { isHiddenClient } from '../../lib/hiddenClients'
 import { fmtUsd, PLAIN_UNVERIFIED, plainProvenance } from '../../lib/money'
 import { Key } from '../ui/Key'
 import type { MoneyPlate } from './reads'
@@ -24,7 +25,7 @@ type MoneyCell = { id: string; label: string; value: string; note: string }
 // A cell with no value to show (no amount recorded, no MRR row, no runway) is left out, never drawn as a placeholder.
 function moneyCells(m: MoneyPlate): MoneyCell[] {
   // Every client the ledger carries an MRR row for (Rise and Arch first), never a typed-in pair.
-  const ids = [...new Set(['risedtc', 'arch', ...m.mrr.map(r => r.clientId).filter((x): x is string => Boolean(x))])]
+  const ids = [...new Set(['risedtc', 'arch', ...m.mrr.map(r => r.clientId).filter((x): x is string => Boolean(x))])].filter(id => !isHiddenClient(id))
   const cells: MoneyCell[] = []
   for (const id of ids) {
     const a = m.mrr.find(x => x.clientId === id)?.amountRow

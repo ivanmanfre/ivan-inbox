@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { isHiddenClient } from '../../lib/hiddenClients'
 import { useContent, useScheduledQueue } from '../../hooks/useContent'
 import { publishBlocksByDraft } from '../../lib/publishBlock'
 import { fetchIvanArmedDays, type ContentDraft, type ScheduledQueueRow } from '../../lib/content'
@@ -41,14 +42,14 @@ function seat(r: ReturnType<typeof useContent>, stalled: boolean): SeatRead {
 export function useContentData(enabled: boolean = true): ContentData {
   const ivan = useContent('ivan', enabled)
   const rise = useContent('risedtc', enabled)
-  const arch = useContent('arch', enabled)
+  const arch = useContent('arch', enabled && !isHiddenClient('arch'))
   const swishdm = useContent('swishdm', enabled)
   const queue = useScheduledQueue(enabled)
   const st = {
     ivan: useStalled(enabled && !ivan.error && (!ivan.loadedAt || ivan.fromMemo), ivan.refresh),
     rise: useStalled(enabled && !rise.error && (!rise.loadedAt || rise.fromMemo), rise.refresh),
     swishdm: useStalled(enabled && !swishdm.error && (!swishdm.loadedAt || swishdm.fromMemo), swishdm.refresh),
-    arch: useStalled(enabled && !arch.error && (!arch.loadedAt || arch.fromMemo), arch.refresh),
+    arch: useStalled(enabled && !isHiddenClient('arch') && !arch.error && (!arch.loadedAt || arch.fromMemo), arch.refresh),
   }
   const qLoaded = enabled && !!queue.loadedAt
   const blocks = useMemo(() => (qLoaded ? publishBlocksByDraft(queue.rows) : null), [qLoaded, queue.rows])

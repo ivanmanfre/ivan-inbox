@@ -63,7 +63,7 @@ const InputsPage = lazy(() => import('./inputs/Inputs').then(m => ({ default: m.
 // X is a Content tab (daily-brief-trim Task 6.1): Ivan's X review, its own chunk as when it was a place.
 const XReviewPage = lazy(() => import('../x'))
 
-const isLane = (s: string | null): s is Lane => s === 'ivan' || s === 'risedtc' || s === 'arch' || s === 'swishdm'
+const isLane = (s: string | null): s is Lane => (LANES as readonly string[]).includes(s ?? '')
 const SHOW_KEY = 'd-content-review-show'
 /** The longest the Ideas tab holds the other seats' reads back for the shown seat's ideas. */
 const IDEAS_FIRST_MS = 12_000

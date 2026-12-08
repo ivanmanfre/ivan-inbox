@@ -18,10 +18,11 @@ import { boardStateOf, clientHoldOf } from '../../lib/clientBoardState'
 import { isBrainPost } from '../../lib/brainDraft'
 import type { StoredVerdict, Verdict } from '../../lib/verdicts'
 import { warsawDay, warsawDm, warsawDow, warsawHm } from '../ui/time'
+import { visibleOnly } from '../../lib/hiddenClients'
 import { DAY_MS, OWNER, WAIT_DAYS, imgOf, splitTitleTag, titleOf, type Lane } from './model'
 
 export type Show = 'all' | Lane
-export const SHOWS: readonly Show[] = ['all', 'ivan', 'risedtc', 'arch', 'swishdm']
+export const SHOWS: readonly Show[] = visibleOnly<Show>(['all', 'ivan', 'risedtc', 'arch', 'swishdm'])
 
 /** The one key a card carries. */
 export type Primary = 'approve' | 'schedule' | 'board' | 'open'

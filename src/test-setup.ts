@@ -12,3 +12,7 @@ import { vi } from 'vitest'
 vi.mock('./lib/replyHistory', async orig => ({ ...(await orig<typeof import('./lib/replyHistory')>()), fetchReplyHistory: vi.fn(async () => null) }))
 // The Content page reads the posts going out next on mount (src/lib/contentNext.ts); unit tests never hit the network.
 vi.mock('./lib/contentNext', async orig => ({ ...(await orig<typeof import('./lib/contentNext')>()), readNextPosts: vi.fn(async () => []) }))
+// The suite exercises every client's surfaces, so the shipped HIDDEN_CLIENTS (ARCH, churned 2026-12-08) is switched
+// off here: those tests stay the proof that restoring a client is a one-value change. src/lib/hiddenClients.test.ts
+// un-mocks this and covers the shipped list.
+vi.mock('./lib/hiddenClients', () => ({ HIDDEN_CLIENTS: [], isHiddenClient: () => false, visibleOnly: <T,>(items: readonly T[]) => [...items] }))
