@@ -148,6 +148,12 @@ export function NoDraftBanner({ t, now }: { t: Thread; now: number }) {
       {built.url && <div className="dm-ban-row"><a className="d-link" href={built.url} target="_blank" rel="noreferrer" data-verb="build-page">Open the page</a></div>}
     </div>
   )
+  if (hold?.correction) return (
+    <div className="dm-ban dm-ban-hl" data-ban="company-correction">
+      <b><DIcon name="alert" />{firstOf(t)} says the company changed. No scan or draft goes out.</b>
+      <p>{hold.reason} Write a reply below, or mark it solved if there is nothing to send.</p>
+    </div>
+  )
   if (hold?.owed) return (
     <div className="dm-ban">
       <b><DIcon name="time" />The scan for {firstOf(t)} is in progress.</b>
