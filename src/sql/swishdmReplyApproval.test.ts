@@ -45,6 +45,7 @@ beforeEach(async () => {
   await db.exec(readFileSync('db/20261023_swishdm_email_leg_approval.sql', 'utf8'))
   await db.exec(readFileSync('db/20261023_swishdm_email_save_fix.sql', 'utf8'))
   await db.exec(readFileSync('db/20261025_swishdm_invite_window_review_hold.sql', 'utf8'))
+  await db.exec(readFileSync('db/311_swishdm_email_reply_approval.sql', 'utf8'))
 })
 afterEach(async () => { await db.close() })
 
@@ -200,4 +201,61 @@ it('holds one seat reservation at a time and releases only the matching token',a
   expect(await reserve()).toMatchObject({ok:false,reason:'seat_busy'})
   await db.query('select swishdm_release_invite($1)',[first.token])
   expect((await reserve()).ok).toBe(true)
+})
+
+// 311: a held reply on the EMAIL channel (the person's newest message came by email) is approved like a DM reply.
+describe('email-channel reply (311)', () => {
+  const to = 'casey@example-brand.test'
+  const emailText = 'Subject: Re: Jonathan x Casey Example Brand\n\nThanks Casey, talk soon.'
+  const emailEv = { ...plain, reply_channel: 'email', email_cc: [], email_headers: { 'In-Reply-To': '<m1@mail.example.test>', References: '<m0@mail.example.test> <m1@mail.example.test>' } }
+  const reviewed = { recipient_email: to, email_mirror_text: null }
+  beforeEach(async () => {
+    await db.query(`update outreach_messages set message_type='email', channel='email', recipient_email=$1, message_text=$2, draft_evidence=$3::jsonb where id=$4`,
+      [to, emailText, JSON.stringify(emailEv), msg])
+  })
+  const approveEmail = async (text = emailText, evidence?: object) => approve(text, evidence ?? { ...(await ev()), _reviewed_email: reviewed })
+  it('approves it, clears its hold, keeps it on the email channel and records the recipient', async () => {
+    await approveEmail()
+    const r = await row()
+    expect(r).toMatchObject({ message_type: 'email', channel: 'email', recipient_email: to, message_text: emailText, send_blocked_reason: null, sent_at: null })
+    expect(r.approved_at).toBeTruthy()
+    expect(r.draft_evidence).toMatchObject({ email_headers: emailEv.email_headers, operator_copy_approval: { source: 'inbox', lane: 'swishdm_reply', text: emailText, recipient_email: to, email_mirror_text: null } })
+  })
+  it('still refuses it once they wrote again', async () => {
+    await db.exec(`insert into outreach_messages (id,prospect_id,direction,message_type,channel,message_text,sent_at)
+      values ('b3333333-3333-4333-8333-333333333333','${prospect}','inbound','email','email','one more thing', now() + interval '1 minute')`)
+    await expect(approveEmail()).rejects.toThrow(/wrote again/i)
+    expect((await row()).approved_at).toBeNull()
+  })
+  it('refuses a body with no subject line or nothing under it', async () => {
+    await expect(approveEmail('Thanks Casey, talk soon.')).rejects.toThrow(/Subject line/)
+    await expect(approveEmail('Subject: Re: hello\n\n  ')).rejects.toThrow(/Subject line/)
+    await expect(approveEmail('Subject:   \n\nThanks')).rejects.toThrow(/Subject line/)
+    expect((await row()).approved_at).toBeNull()
+  })
+  it('refuses a changed recipient snapshot', async () => {
+    await expect(approve(emailText, { ...(await ev()), _reviewed_email: { recipient_email: 'other@example.test', email_mirror_text: null } })).rejects.toThrow(/changed/i)
+  })
+  it.each([
+    ["draft_evidence=draft_evidence-'reply_channel'"],
+    ["draft_evidence=draft_evidence||'{\"lane\":\"swishdm_followup\"}'::jsonb"],
+    ["recipient_email=null"], ["recipient_email='  '"],
+    ["email_mirror_text='Subject: x\n\ny'"],
+    ["channel='linkedin'"], ["message_type='dm'"],
+    ["send_blocked_reason='discarded_in_inbox'"], ["approved_at=now()"], ["sent_at=now()"],
+    ["draft_evidence=draft_evidence||'{\"stopped\":{\"reason\":\"replied_stop\"}}'::jsonb"],
+  ])('refuses an email row that is not a held email-channel SwishDM reply: %s', async change => {
+    await db.exec(`update outreach_messages set ${change} where id='${msg}'`)
+    const r0 = await row()
+    await expect(approve(emailText, { ...(await ev()), _reviewed_email: { recipient_email: r0.recipient_email, email_mirror_text: r0.email_mirror_text } })).rejects.toThrow(/changed/i)
+    expect(await row()).toEqual(r0)
+  })
+  it('saves the thread Cc on it before approval (up to 10), and still only an empty Cc on a DM reply', async () => {
+    await db.query('select save_inbox_draft_email_cc($1,$2::jsonb,$3::jsonb)', [msg, '["sam@example-brand.test"]', JSON.stringify(await ev())])
+    expect((await row()).draft_evidence).toMatchObject({ email_cc: ['sam@example-brand.test'] })
+    const eleven = JSON.stringify(Array.from({ length: 11 }, (_, i) => `p${i}@example.test`))
+    await expect(db.query('select save_inbox_draft_email_cc($1,$2::jsonb,$3::jsonb)', [msg, eleven, JSON.stringify(await ev())])).rejects.toThrow(/changed/i)
+    await approveEmail()
+    expect((await row()).approved_at).toBeTruthy()
+  })
 })
