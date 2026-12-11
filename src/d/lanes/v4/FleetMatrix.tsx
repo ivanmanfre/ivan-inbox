@@ -12,7 +12,8 @@ import { dHash } from '../../route'
 import type { GroupDef, SeatDef, SeatKey } from '../../seatGroups'
 import type { SeatActivity } from '../acceptShift'
 import { acceptPct, arrow, posterPct, recentPct, recentShift } from '../acceptShift'
-import type { ReadyMeta, StudioLight } from '../useLanesLive'
+import type { HarvestClientKey, HarvestStatusMap, ReadyMeta, StudioLight } from '../useLanesLive'
+import { HarvestPill } from './HarvestLogs'
 import { SpringNumber, type LanesMotionEngine } from './lanesMotion'
 import type { SeatCardModel } from './SeatGroups'
 
@@ -63,6 +64,8 @@ export function FleetMatrix({
   telemetry,
   activity,
   readyMeta,
+  harvest,
+  now = Date.now(),
   groupWaiting,
   syncing = false,
   motionEngine,
@@ -75,6 +78,8 @@ export function FleetMatrix({
   telemetry: Partial<Record<SeatKey, FleetTelemetry>>
   activity: SeatActivity[] | null
   readyMeta: ReadyMeta | null
+  harvest?: HarvestStatusMap
+  now?: number
   groupWaiting?: Partial<Record<GroupDef['key'], number | null>>
   syncing?: boolean
   motionEngine: LanesMotionEngine
@@ -84,17 +89,22 @@ export function FleetMatrix({
 }) {
   const actMap = new Map((activity ?? []).map(a => [a.seat_key, a]))
   const anyLoading = groups.some(g => g.seats.some(s => models[s.key]?.loading))
+  const activeHarvestClients = groups.filter(g => Boolean(harvest?.[g.key as HarvestClientKey]?.active))
 
   // Build actionable attention pills (urgent faults, rate limits, 0-stock, tight stock).
   const alerts: AttentionItem[] = []
   if (!anyLoading) {
     for (const g of groups) {
+      const gh = harvest?.[g.key as HarvestClientKey]
       for (const s of g.seats) {
         const m = models[s.key]
         const t = telemetry[s.key]
         if (!m || m.loading) continue
-        const cls = toneClass(m.state.tone, m.state.word)
-        if (cls === 'urgent') {
+        const feedingZero = !t?.isStudio && t?.ready === 0 && Boolean(gh?.active || gh?.feeding)
+        const cls = feedingZero ? 'warn' : toneClass(m.state.tone, m.state.word)
+        if (feedingZero) {
+          alerts.push({ seatKey: s.key, groupKey: g.key, name: s.name, reason: gh?.active ? '0 ready · harvesting' : '0 ready · feeding', severity: 'warn' })
+        } else if (cls === 'urgent') {
           alerts.push({ seatKey: s.key, groupKey: g.key, name: s.name, reason: m.state.word, severity: 'urgent' })
         } else if (m.warn.length > 0) {
           alerts.push({ seatKey: s.key, groupKey: g.key, name: s.name, reason: m.warn[0], severity: 'warn' })
@@ -125,6 +135,20 @@ export function FleetMatrix({
           <span className="dl5-ribbon-count">{allSeatsCount} seats across {groups.length} clients</span>
         </div>
         <div className="dl5-ribbon-alerts" role="list" aria-label="Attention items">
+          {activeHarvestClients.length > 0 && (
+            <span
+              className="dl5-hpill dl5-hpill-active"
+              data-fleet-harvesting={activeHarvestClients.length}
+              title={`Actively harvesting leads for ${activeHarvestClients.map(g => g.label).join(', ')}`}
+            >
+              <span className={`dl5-hspin${motionEngine.pulseOn ? '' : ' dl5-hspin-still'}`} aria-hidden="true" />
+              <b>
+                {activeHarvestClients.length === 1
+                  ? `Harvesting ${activeHarvestClients[0].label}`
+                  : `${activeHarvestClients.length} lanes harvesting`}
+              </b>
+            </span>
+          )}
           {anyLoading || (syncing && alerts.length === 0 && !activity) ? (
             <span className="dl5-chip-sync">
               <i className="dl5-dot" />
@@ -159,6 +183,7 @@ export function FleetMatrix({
           const isSplit = g.seats.length > 1 && g.seats.every(s => s.tenant === g.seats[0].tenant)
           const sharedT = isSplit ? telemetry[g.seats[0].key] : undefined
           const swishAwaiting = g.key === 'swishdm' ? readyMeta?.swishdm_awaiting_release : undefined
+          const gh = harvest?.[g.key as HarvestClientKey] ?? null
 
           return (
             <section key={g.key} className="dl5-client-group" data-fleet-group={g.key} aria-label={`${g.label} lanes`}>
@@ -175,6 +200,7 @@ export function FleetMatrix({
                   <span className="dl5-client-arrow" aria-hidden="true">›</span>
                 </button>
                 <div className="dl5-client-badges">
+                  <HarvestPill status={gh} now={now} pulseOn={motionEngine.pulseOn} />
                   {isSplit && (groupWaiting?.[g.key] ?? 0) > 0 && (
                     <a
                       href={dHash('dms', null, { group: g.key })}
@@ -200,8 +226,12 @@ export function FleetMatrix({
                   const t = telemetry[s.key]
                   const act = actMap.get(s.key)
                   const loading = Boolean(m?.loading)
-                  const word = m?.state.word ?? 'Syncing'
-                  const cls = loading ? 'dim' : toneClass(m?.state.tone ?? 'dim', word)
+                  const feedingZero = !loading && !t?.isStudio && t?.ready === 0 && Boolean(gh?.active || gh?.feeding)
+                  const rawWord = m?.state.word ?? 'Syncing'
+                  const word = feedingZero && rawWord === 'No leads ready'
+                    ? (gh?.active ? 'Harvesting' : 'Feeding live')
+                    : rawWord
+                  const cls = loading ? 'dim' : feedingZero ? 'live' : toneClass(m?.state.tone ?? 'dim', rawWord)
                   const invPct = pct(t?.invSent ?? null, t?.invCap ?? null)
                   const wkPct = pct(t?.weekUsed ?? null, t?.weekCap ?? null)
                   const activelySending = !loading && cls === 'live' && (t?.invCap ?? 0) > 0 && (t?.invSent ?? 0) < (t?.invCap ?? 0)
@@ -241,8 +271,12 @@ export function FleetMatrix({
                             <small>{t?.isStudio ? 'SDR LinkedIn' : t?.rampNote ? t.rampNote : t?.windowNote ? t.windowNote : `${g.label} seat`}</small>
                           </div>
                         </div>
-                        <span className={`dl5-status dl5-status-${cls}`}>
-                          <i className={`dl5-dot${activelySending && motionEngine.pulseOn ? ' dl5-dot-pulse' : ''}`} />
+                        <span className={`dl5-status dl5-status-${feedingZero && gh?.active ? 'harvest' : cls}`}>
+                          {feedingZero && gh?.active ? (
+                            <span className={`dl5-hspin dl5-hspin-sm${motionEngine.pulseOn ? '' : ' dl5-hspin-still'}`} aria-hidden="true" />
+                          ) : (
+                            <i className={`dl5-dot${activelySending && motionEngine.pulseOn ? ' dl5-dot-pulse' : ''}`} />
+                          )}
                           {word}
                         </span>
                       </div>
@@ -311,13 +345,23 @@ export function FleetMatrix({
                           )}
                         </div>
 
-                        <div className={`dl5-cell${readyLow ? ' dl5-cell-warn' : ''}`}>
+                        <div className={`dl5-cell${readyLow && !feedingZero ? ' dl5-cell-warn' : feedingZero ? ' dl5-cell-feed' : ''}`}>
                           <small>{t?.isStudio ? 'Queued' : 'Ready'}</small>
                           <strong>
                             {t?.ready != null ? <SpringNumber value={t.ready} rollOn={motionEngine.rollOn} speed={motionEngine.prefs.speed} /> : '—'}
                           </strong>
                           <span className="dl5-sub-cell">
-                            {t?.isStudio ? 'qualified' : t?.runwayDays != null ? `${t.runwayDays}d runway` : t?.sharedQueue ? 'shared' : t?.ready === 0 ? 'empty' : 'in queue'}
+                            {t?.isStudio
+                              ? 'qualified'
+                              : feedingZero
+                                ? (gh?.active ? 'harvesting…' : 'feeding live')
+                                : t?.runwayDays != null
+                                  ? `${t.runwayDays}d runway`
+                                  : t?.sharedQueue
+                                    ? 'shared'
+                                    : t?.ready === 0
+                                      ? 'empty'
+                                      : 'in queue'}
                           </span>
                         </div>
 

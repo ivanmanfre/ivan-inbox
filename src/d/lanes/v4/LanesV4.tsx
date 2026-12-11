@@ -38,7 +38,8 @@ import { AnnaLane } from '../AnnaLane'
 import { useAnnaLane } from '../anna'
 import { LinkedInConnectionLane } from '../LinkedInConnectionLane'
 import { LanesSheet, type SheetKind } from '../Sheets'
-import { useLanesLive } from '../useLanesLive'
+import type { SeatActivity } from '../acceptShift'
+import { useLanesLive, type HarvestClientKey, type HarvestLiveStatus } from '../useLanesLive'
 import {
   ClientTotals, GroupStrip, GroupSupply, SeatCards, SharedSeatView,
   fleetTelemetryOf, seatCardModel, type SeatCardModel,
@@ -62,9 +63,32 @@ const SHEETS: SheetKind[] = ['decisions', 'log', 'ledger', 'delivery', 'problems
 const isSeat = (v: string | null): v is Seat => (SEATS as readonly string[]).includes(v ?? '')
 
 /** Isolated Studio detail wrapper so full 100-row studio RPC only fires when viewing Anna or Leah's detail page. */
-function StudioDetail({ seat }: { seat: StudioSeat }) {
+function StudioDetail({
+  seat,
+  activity,
+  harvest,
+  waiting,
+  now,
+}: {
+  seat: StudioSeat
+  activity?: SeatActivity | null
+  harvest?: HarvestLiveStatus | null
+  waiting?: number | null
+  now: number
+}) {
   const studio = useAnnaLane(seat)
-  return <AnnaLane seat={seat} read={studio.read} refresh={studio.refresh} control={studio.control} />
+  return (
+    <AnnaLane
+      seat={seat}
+      read={studio.read}
+      refresh={studio.refresh}
+      control={studio.control}
+      activity={activity}
+      harvest={harvest}
+      waiting={waiting}
+      now={now}
+    />
+  )
 }
 
 /** Isolated setup viewer for connection-setup deep links (?setup=...). */
@@ -86,7 +110,7 @@ function relativeSync(at: number | null, now: number): string {
 export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const motionEngine = useLanesMotion()
   const live = useLanesLive()
-  const { data, at, refresh, ramps, studioLight, seatActivity, interestPerf, readyMeta, syncing, status, coreFailed, loadInboundExtras } = live
+  const { data, at, refresh, ramps, studioLight, seatActivity, interestPerf, readyMeta, harvest, syncing, status, coreFailed, loadInboundExtras } = live
   const reg = useLanes()
   const online = useOnline()
 
@@ -321,6 +345,8 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
                 telemetry={telemetry}
                 activity={seatActivity.value}
                 readyMeta={readyMeta}
+                harvest={harvest}
+                now={now}
                 groupWaiting={groupWaiting}
                 syncing={syncing}
                 motionEngine={motionEngine}
@@ -338,6 +364,7 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
                     d={data}
                     now={now}
                     retry={refresh}
+                    harvest={harvest[t as HarvestClientKey] ?? null}
                     shared={isSplitTenant(sg.groups, t) ? shown.filter(x => x.tenant === t).map(x => x.name).join(' and ') : null}
                   />
                 ))}
@@ -356,13 +383,23 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
                 key={sharedSeat.key}
                 s={sharedSeat}
                 m={models[sharedSeat.key]}
+                telemetry={telemetry[sharedSeat.key]}
+                readyMeta={readyMeta}
+                harvest={harvest[sharedSeat.tenant as HarvestClientKey] ?? null}
                 activity={seatActivity.value?.find(a => a.seat_key === sharedSeat.key) ?? null}
                 ctx={ctx}
                 defaultName={groupDef(sg.groups, gpick.group)?.seats.find(x => x.isDefault)?.name ?? 'the main seat'}
                 openDefault={() => setGPick({ group: gpick.group, seat: 'all' })}
               />
             ) : isStudioSeat(seat) ? (
-              <StudioDetail key={seat} seat={seat} />
+              <StudioDetail
+                key={seat}
+                seat={seat}
+                activity={seatActivity.value?.find(a => a.seat_key === seat) ?? null}
+                harvest={harvest.ivan ?? null}
+                waiting={counts.dmsKey[seat]?.value?.needs ?? null}
+                now={now}
+              />
             ) : (
               <SeatView4
                 key={seat}
@@ -374,8 +411,10 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
                 onCustom={() => go({ sheet: 'range', c: null })}
                 sharedTenant={grouped && isSplitTenant(sg.groups, seat)}
                 card={grouped && one ? models[one.key] : undefined}
+                telemetry={telemetry[seat]}
                 seatActivity={seatActivity}
                 interestPerf={interestPerf}
+                harvest={harvest[seat as HarvestClientKey] ?? null}
                 onLoadInboundExtras={loadInboundExtras}
               />
             )}

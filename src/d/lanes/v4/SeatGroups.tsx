@@ -18,7 +18,7 @@ import { atBindingCap, bindingOf, clientOf, controlOf, dm, hm, seatWord, todayOf
 import { CHANNEL_PAUSE_KEYS } from '../reads'
 import { ControlCell, TodayCell } from '../seatCells'
 import type { LanesData } from '../useLanesData'
-import type { StudioLight } from '../useLanesLive'
+import type { HarvestClientKey, HarvestLiveStatus, ReadyMeta, StudioLight } from '../useLanesLive'
 import type { Seat } from '../../seats'
 import { InterestPerformance } from './InterestPerformance'
 import { Supply } from './Supply'
@@ -34,6 +34,8 @@ import { LogSheet } from '../LogSheet'
 import type { FleetTelemetry } from './FleetMatrix'
 import type { InterestPerf } from '../interestReads'
 import type { Slot } from '../useLanesData'
+import { HarvestLogs, HarvestPill } from './HarvestLogs'
+import { SeatInsights, analyzeSeat } from './SeatInsights'
 
 const q = (v: number | null | undefined) => (v == null ? '?' : String(v))
 
@@ -267,7 +269,13 @@ export function tabOf(name: string, sent: number | null, cap: number | null, wor
   return { tab: `${name}${count ? ` ${count} today` : ''} · ${word.toLowerCase()}`, count }
 }
 
-export function SeatCard({ m, onOpen, activity }: { m: SeatCardModel; onOpen?: () => void; activity?: SeatActivity | null }) {
+export function SeatCard({ m, onOpen, activity, harvest, now }: {
+  m: SeatCardModel
+  onOpen?: () => void
+  activity?: SeatActivity | null
+  harvest?: HarvestLiveStatus | null
+  now?: number
+}) {
   const acc3d = activity ? recentPct(activity) : null
   const acc3dShift = activity ? recentShift(activity) : 0
   const acc7d = activity ? acceptPct(activity) : null
@@ -278,7 +286,12 @@ export function SeatCard({ m, onOpen, activity }: { m: SeatCardModel; onOpen?: (
       <header>
         <span className="dl4-avatar" aria-hidden="true">{m.name[0]}</span>
         <b>{m.full}</b>
-        <span className={`dl4-pill dl4-${m.state.tone}`}>{m.state.word}</span>
+        <div className="dl5-seatcard-pills">
+          {harvest && (harvest.active || harvest.feeding) && (
+            <HarvestPill status={harvest} now={now ?? Date.now()} compact />
+          )}
+          <span className={`dl4-pill dl4-${m.state.tone}`}>{m.state.word}</span>
+        </div>
       </header>
       {m.progressPct != null && (
         <div className="dl5-card-bar-wrap" aria-hidden="true">
@@ -388,17 +401,72 @@ export function SeatCards({ seats, models, open, activity }: { seats: SeatDef[];
   return <div className="dl4-seatcards">{seats.map(s => models[s.key] ? <SeatCard key={s.key} m={models[s.key]!} activity={actMap.get(s.key) ?? null} onOpen={() => open(s.key)} /> : null)}</div>
 }
 
-/** A seat that shares its client's lanes with the default seat (Zeke or Jonathan): its own card, today, control, history, channels, log. */
-export function SharedSeatView({ s, m, ctx, defaultName, openDefault, activity }: { s: SeatDef; m: SeatCardModel | undefined; ctx: BandCtx; defaultName: string; openDefault: () => void; activity?: SeatActivity | null }) {
+/** A seat that shares its client's lanes with the default seat (Zeke or Jonathan): its own card, improvement analysis, today, control, history, harvest logs, channels, log. */
+export function SharedSeatView({
+  s,
+  m,
+  telemetry,
+  readyMeta,
+  harvest,
+  ctx,
+  defaultName,
+  openDefault,
+  activity,
+}: {
+  s: SeatDef
+  m: SeatCardModel | undefined
+  telemetry?: FleetTelemetry
+  readyMeta?: ReadyMeta | null
+  harvest?: HarvestLiveStatus | null
+  ctx: BandCtx
+  defaultName: string
+  openDefault: () => void
+  activity?: SeatActivity | null
+}) {
   const scope: SeatScope = { seatKey: s.key, isDefault: s.isDefault }
   const [open, toggle] = useOpenSections()
+  const harvestClient: HarvestClientKey | null = s.tenant === 'swishdm' || s.tenant === 'ivan' || s.tenant === 'risedtc' ? s.tenant : null
+
+  const analysis = analyzeSeat({
+    seatKey: s.key,
+    name: s.name,
+    isStudio: false,
+    stateWord: m?.state.word,
+    invSent: telemetry?.invSent ?? null,
+    invCap: telemetry?.invCap ?? null,
+    weekUsed: telemetry?.weekUsed ?? null,
+    weekCap: telemetry?.weekCap ?? null,
+    dmSent: telemetry?.dmSent ?? null,
+    dmCap: telemetry?.dmCap ?? null,
+    inmailSent: telemetry?.inmailSent ?? null,
+    inmailCap: telemetry?.inmailCap ?? null,
+    ready: telemetry?.ready ?? null,
+    runwayDays: telemetry?.runwayDays ?? null,
+    sharedQueue: true,
+    awaitingRelease: s.tenant === 'swishdm' ? readyMeta?.swishdm_awaiting_release ?? null : null,
+    rampNote: telemetry?.rampNote ?? null,
+    waiting: m?.waiting ?? null,
+    activity,
+    harvest,
+  })
+
   return <div key={s.key} className="dl4-seat" data-seat={s.tenant} data-seat-key={s.key}>
-    {m && <SeatCard m={m} activity={activity} />}
+    {m && <SeatCard m={m} activity={activity} harvest={harvest} now={ctx.now} />}
+    <SeatInsights analysis={analysis} seatName={s.name} />
     <div className="dl-tc">
       <div data-band="today" data-seat={s.key}><TodayCell seat={s.key} ctx={{ ...ctx, openControl: undefined }} /></div>
       <div data-band="control" data-seat={s.key}><ControlCell seat={s.key} ctx={{ ...ctx, openControl: undefined }} /></div>
     </div>
     <div className="dl4-below" data-seat-history={s.key}><History seat={s.tenant} ctx={ctx} scope={scope} /></div>
+    {harvestClient && (
+      <HarvestLogs
+        client={harvestClient}
+        status={harvest}
+        now={ctx.now}
+        title="SwishDM harvesting & collected leads"
+        note={`Shared intake queue feeding ${s.name} and ${s.isDefault ? 'the other SwishDM seat' : defaultName}.`}
+      />
+    )}
     <div className="dl-folds">
       <Inline>
         <Section id="channels" title="Channels" open={open.channels} onToggle={toggle} summary={`${s.name}’s invites, DMs and InMail, each on its own`}>
@@ -423,10 +491,26 @@ export function ClientTotals({ seat, label, names, interestPerf, onRetry }: { se
 }
 
 /** All: each client's lead stock under its seat cards. */
-export function GroupSupply({ seat, d, now, retry, shared }: { seat: Seat; d: LanesData; now: number; retry: () => void; shared: string | null }) {
+export function GroupSupply({ seat, d, now, retry, shared, harvest }: {
+  seat: Seat
+  d: LanesData
+  now: number
+  retry: () => void
+  shared: string | null
+  harvest?: HarvestLiveStatus | null
+}) {
+  const harvestClient: HarvestClientKey | null = seat === 'ivan' || seat === 'swishdm' || seat === 'risedtc' ? seat : null
   return <div className="dl4-group-supply" data-group-supply={seat}>
     {shared && <p className="dl-notice">One lead queue for {shared}: whoever sends next takes the next ready person.</p>}
-    <Supply seat={seat} d={d} s={supplyOf(d, seat, now)} now={now} retry={retry} />
+    <Supply seat={seat} d={d} s={supplyOf(d, seat, now)} now={now} retry={retry} harvest={harvest} />
+    {harvestClient && (
+      <HarvestLogs
+        client={harvestClient}
+        status={harvest}
+        now={now}
+        title={shared ? `Shared harvesting & collected leads` : `Harvesting & collected leads`}
+      />
+    )}
   </div>
 }
 

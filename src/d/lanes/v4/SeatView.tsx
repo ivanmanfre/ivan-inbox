@@ -30,6 +30,7 @@ import { Btn } from '../../ui/Key'
 import { LogSheet } from '../LogSheet'
 import { Inline } from '../LSheet'
 import { clientOf, controlOf, incidentLine, type Range } from '../model'
+import { windowThroughToday } from '../rates'
 import { isQueueEmptyClient } from '../../../lib/campaignControl'
 import { useOpenSections } from '../prefs'
 import { SpendTrend } from '../SpendTrend'
@@ -43,6 +44,10 @@ import { SeatCard, type SeatCardModel } from './SeatGroups'
 import type { Slot } from '../useLanesData'
 import type { SeatActivity } from '../acceptShift'
 import type { InterestPerf } from '../interestReads'
+import type { HarvestClientKey, HarvestLiveStatus } from '../useLanesLive'
+import type { FleetTelemetry } from './FleetMatrix'
+import { HarvestLogs } from './HarvestLogs'
+import { SeatInsights, analyzeSeat } from './SeatInsights'
 import { useLanesMotion } from './lanesMotion'
 
 const noop = () => {}
@@ -58,8 +63,10 @@ export function SeatView4({
   retry,
   sharedTenant = false,
   card,
+  telemetry,
   seatActivity,
   interestPerf,
+  harvest,
   onLoadInboundExtras,
 }: {
   seat: Seat
@@ -70,8 +77,10 @@ export function SeatView4({
   retry: () => void
   sharedTenant?: boolean
   card?: SeatCardModel
+  telemetry?: FleetTelemetry
   seatActivity?: Slot<SeatActivity[]>
   interestPerf?: Slot<InterestPerf[]>
+  harvest?: HarvestLiveStatus | null
   onLoadInboundExtras?: () => void
 }) {
   const [tab, setTab] = useState<SeatTab>('pulse')
@@ -85,6 +94,35 @@ export function SeatView4({
   const probs = (ctx.d.cc.value?.recurrence?.items ?? []).filter(i => i.rank?.daily_pick).slice(0, 3).length
   const inbound = ctx.d.inbound.value?.filter(r => r.client_id === seat).reduce((a, r) => a + r.d7, 0) ?? null
   const myActivity = seatActivity?.value?.find(a => a.seat_key === seat) ?? null
+  const win7 = windowThroughToday(ctx.d.cc.value, seat, '7d')
+  const messaged72h = win7?.reply?.base ?? null
+  const replyRate72h = win7?.reply?.pct ?? null
+  const harvestClient: HarvestClientKey | null = seat === 'ivan' || seat === 'risedtc' || seat === 'swishdm' ? seat : null
+
+  const analysis = analyzeSeat({
+    seatKey: seat,
+    name: SEAT_NAME[seat],
+    isStudio: false,
+    stateWord: card?.state.word,
+    invSent: telemetry?.invSent ?? null,
+    invCap: telemetry?.invCap ?? null,
+    weekUsed: telemetry?.weekUsed ?? null,
+    weekCap: telemetry?.weekCap ?? null,
+    dmSent: telemetry?.dmSent ?? null,
+    dmCap: telemetry?.dmCap ?? null,
+    inmailSent: telemetry?.inmailSent ?? null,
+    inmailCap: telemetry?.inmailCap ?? null,
+    ready: s.ready,
+    runwayDays: s.runwayDays,
+    refill: s.refill,
+    sharedQueue: sharedTenant,
+    rampNote: telemetry?.rampNote ?? null,
+    waiting: card?.waiting ?? null,
+    replyRate72h,
+    messaged72h,
+    activity: myActivity,
+    harvest,
+  })
 
   // Reset to Pulse tab when switching seats.
   useEffect(() => { setTab('pulse') }, [seat])
@@ -119,7 +157,7 @@ export function SeatView4({
         </div>
       )}
 
-      {card && <SeatCard m={card} activity={myActivity} />}
+      {card && <SeatCard m={card} activity={myActivity} harvest={harvest} now={ctx.now} />}
 
       <div className="dl4-filter">
         <b>{SEAT_NAME[seat]}</b>
@@ -178,8 +216,9 @@ export function SeatView4({
         >
           {tab === 'pulse' && (
             <>
+              <SeatInsights analysis={analysis} seatName={SEAT_NAME[seat]} />
               <div className="dl4-first">
-                <Supply seat={seat} d={ctx.d} s={s} now={ctx.now} retry={retry} />
+                <Supply seat={seat} d={ctx.d} s={s} now={ctx.now} retry={retry} harvest={harvest} />
                 <div className="dl5-pulse-side">
                   <History seat={seat} ctx={ctx} />
                   {sharedTenant ? (
@@ -189,6 +228,14 @@ export function SeatView4({
                   )}
                 </div>
               </div>
+              {harvestClient && (
+                <HarvestLogs
+                  client={harvestClient}
+                  status={harvest}
+                  now={ctx.now}
+                  title={`${SEAT_NAME[seat]} harvesting & collected leads`}
+                />
+              )}
               {seat === 'ivan' && <Email now={ctx.now} />}
             </>
           )}

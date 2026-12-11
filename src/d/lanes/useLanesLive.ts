@@ -49,6 +49,23 @@ export type StudioLight = Pick<
   'enabled' | 'pause_reason' | 'daily_cap' | 'sent_today' | 'pending' | 'accepted' | 'replied' | 'queued' | 'last_sync_at'
 > & { qualified_queued?: number }
 
+export type HarvestClientKey = 'ivan' | 'swishdm' | 'risedtc'
+
+export type HarvestLiveStatus = {
+  active: boolean
+  burst: boolean
+  feeding: boolean
+  active_label: string | null
+  started_at: string | null
+  last_run_at: string | null
+  last_lead_at: string | null
+  qualified_24h: number
+  scanned_24h: number
+  pending_queue: number | null
+}
+
+export type HarvestStatusMap = Partial<Record<HarvestClientKey, HarvestLiveStatus>>
+
 export type LiveStatus = 'live' | 'syncing' | 'degraded' | 'offline'
 
 export type LanesLiveState = {
@@ -58,6 +75,7 @@ export type LanesLiveState = {
   ramps: Record<string, Ramp | null>
   studioLight: { anna: StudioLight | null; leah: StudioLight | null }
   readyMeta: ReadyMeta | null
+  harvest: HarvestStatusMap
   /** Timestamp of the most recent live sync (ms). */
   at: number | null
   /** Oldest heavy-cache generation timestamp (ms), if served from cache. */
@@ -100,6 +118,7 @@ type RawBundle = {
   inbound?: InboundRow[] | null
   anna?: StudioLight | null
   leah?: StudioLight | null
+  harvest?: HarvestStatusMap | null
   heavy?: {
     ready_summary?: { value?: ReadyRead & { meta?: ReadyMeta }; generated_at?: string; from_cache?: boolean }
     seat_activity?: { value?: SeatActivity[]; generated_at?: string; from_cache?: boolean }
@@ -118,6 +137,7 @@ type RawTick = {
   pauses?: Record<string, string>
   anna?: StudioLight | null
   leah?: StudioLight | null
+  harvest?: HarvestStatusMap | null
 }
 
 function parsePausesMap(raw: Record<string, string> | undefined | null): Pauses {
@@ -199,6 +219,7 @@ type StoredSnapshot = {
   ramps: Record<string, Ramp | null>
   studioLight: { anna: StudioLight | null; leah: StudioLight | null }
   readyMeta: ReadyMeta | null
+  harvest?: HarvestStatusMap
   cacheAt: number | null
 }
 
@@ -213,6 +234,7 @@ function seedFromMemo(): { snap: StoredSnapshot; at: number | null } {
       ramps: {},
       studioLight: { anna: null, leah: null },
       readyMeta: null,
+      harvest: {},
       cacheAt: null,
     },
     at: null,
@@ -227,6 +249,7 @@ export function useLanesLive(): LanesLiveState {
   const [ramps, setRamps] = useState<Record<string, Ramp | null>>(initial.snap.ramps)
   const [studioLight, setStudioLight] = useState<{ anna: StudioLight | null; leah: StudioLight | null }>(initial.snap.studioLight)
   const [readyMeta, setReadyMeta] = useState<ReadyMeta | null>(initial.snap.readyMeta)
+  const [harvest, setHarvest] = useState<HarvestStatusMap>(initial.snap.harvest ?? {})
   const [at, setAt] = useState<number | null>(initial.at)
   const [cacheAt, setCacheAt] = useState<number | null>(initial.snap.cacheAt)
   const [syncing, setSyncing] = useState(initial.at == null)
@@ -288,6 +311,7 @@ export function useLanesLive(): LanesLiveState {
         ramps: Object.keys(rampsMap).length ? rampsMap : ramps,
         studioLight: nextStudio,
         readyMeta: meta,
+        harvest: b.harvest ?? harvest,
         cacheAt: oldestCache,
       }, { at: nowMs })
       return next
@@ -297,9 +321,10 @@ export function useLanesLive(): LanesLiveState {
     if (Object.keys(rampsMap).length) setRamps(rampsMap)
     setStudioLight(nextStudio)
     if (meta) setReadyMeta(meta)
+    if (b.harvest && typeof b.harvest === 'object') setHarvest(b.harvest)
     setCacheAt(oldestCache)
     setAt(nowMs)
-  }, [interestPerf, ramps, seatActivity])
+  }, [harvest, interestPerf, ramps, seatActivity])
 
   const fallbackDirect = useCallback(async () => {
     const settled = await Promise.allSettled([
@@ -384,6 +409,9 @@ export function useLanesLive(): LanesLiveState {
       if (tk.anna || tk.leah) {
         setStudioLight(prev => ({ anna: tk.anna ?? prev.anna, leah: tk.leah ?? prev.leah }))
       }
+      if (tk.harvest && typeof tk.harvest === 'object') {
+        setHarvest(tk.harvest)
+      }
       setAt(nowMs)
       if (fromRealtime) setLivePulses(n => n + 1)
     } catch {
@@ -413,12 +441,19 @@ export function useLanesLive(): LanesLiveState {
     })
   }, [])
 
+  const anyHarvestActive = Object.values(harvest).some(h => Boolean(h?.active))
+
+  useEffect(() => {
+    // Accelerate live tick to 12s while any lane is actively harvesting, otherwise 25s.
+    const ms = anyHarvestActive ? 12_000 : 25_000
+    const tickTimer = window.setInterval(() => { void fetchTick(false) }, ms)
+    return () => window.clearInterval(tickTimer)
+  }, [anyHarvestActive, fetchTick])
+
   useEffect(() => {
     liveRef.current = true
     void fetchBundle(false)
 
-    // Fast 25s live tick for counters, monitor, budgets, pauses, Anna/Leah.
-    const tickTimer = window.setInterval(() => { void fetchTick(false) }, 25_000)
     // Full bundle refresh every 3 min (aligned with pg_cron cache cadence).
     const bundleTimer = window.setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') void fetchBundle(false)
@@ -450,7 +485,6 @@ export function useLanesLive(): LanesLiveState {
 
     return () => {
       liveRef.current = false
-      window.clearInterval(tickTimer)
       window.clearInterval(bundleTimer)
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
@@ -475,6 +509,7 @@ export function useLanesLive(): LanesLiveState {
     ramps,
     studioLight,
     readyMeta,
+    harvest,
     at,
     cacheAt,
     status,

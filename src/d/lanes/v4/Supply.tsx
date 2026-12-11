@@ -6,6 +6,7 @@ import { dayKey, dm } from '../model'
 import { verdict } from '../Refill'
 import type { Supply as SupplyData, SupplyDay } from '../supply'
 import type { LanesData } from '../useLanesData'
+import type { HarvestLiveStatus } from '../useLanesLive'
 
 export function mirror(days: SupplyDay[] | null, now: number) {
   return { days, max: Math.max(1, ...(days ?? []).flatMap(d => [d.inn, d.out])), today: (days ?? []).findIndex(d => d.day === dayKey(now)) }
@@ -47,9 +48,17 @@ function Mirror({ s, now }: { s: SupplyData; now: number }) {
   </div>
 }
 
-export function Supply({ seat, d, s, now, retry }: { seat: Seat; d: LanesData; s: SupplyData; now: number; retry: () => void }) {
+export function Supply({ seat, d, s, now, retry, harvest }: {
+  seat: Seat
+  d: LanesData
+  s: SupplyData
+  now: number
+  retry: () => void
+  harvest?: HarvestLiveStatus | null
+}) {
   const [explain, setExplain] = useState<string | null>(null)
   const v = supplyVerdict(s, d.replacement.value != null)
+  const feedingZero = s.ready === 0 && Boolean(harvest?.active || harvest?.feeding)
   const runway = d.ready.value != null ? slotRead(d.replacement, () => s.runwayDays) : slotRead(d.ready, () => s.runwayDays)
   const noPace = s.ready != null && d.replacement.value != null && s.runwayDays == null
   const noRefill = d.replacement.value != null && s.refill == null
@@ -57,11 +66,13 @@ export function Supply({ seat, d, s, now, retry }: { seat: Seat; d: LanesData; s
   return <section className="dl4-panel dl4-supply" data-band="refill" data-seat={seat} data-bx-block>
     <h2>Supply</h2>
     <div className="dl4-supply-numbers">
-      <div className={s.ready === 0 ? 'dl4-warn' : ''}><small>Ready</small><Figure r={slotRead(d.ready, () => s.ready)} retry={retry} /></div>
-      <div className={s.runwayDays != null && s.runwayDays < 3 ? 'dl4-warn' : ''}><small>Runway</small>{noPace ? <span className="dl4-no-pace">No sending pace</span> : <Figure r={runway} retry={retry} size="m" unit="days" />}</div>
+      <div className={s.ready === 0 && !feedingZero ? 'dl4-warn' : ''}><small>Ready</small><Figure r={slotRead(d.ready, () => s.ready)} retry={retry} /></div>
+      <div className={s.runwayDays != null && s.runwayDays < 3 && !feedingZero ? 'dl4-warn' : ''}><small>Runway</small>{noPace ? <span className="dl4-no-pace">No sending pace</span> : <Figure r={runway} retry={retry} size="m" unit="days" />}</div>
       <div className={s.refill != null && s.refill < 1 ? 'dl4-warn' : ''}><small>Refill · 7 days</small>{noRefill ? <span className="dl4-no-pace">No invites out</span> : <Figure r={slotRead(d.replacement, () => s.refill)} retry={retry} size="m" format={n => n.toFixed(2)} unit="x" />}</div>
     </div>
-    {v && d.ready.value && <p className={`dl4-verdict${v.bad ? ' dl4-warn' : ''}`}>{v.text}</p>}
+    {feedingZero && d.ready.value ? (
+      <p className="dl4-verdict">{harvest?.active ? '0 in reserve — harvesting is running live and feeding invites as leads qualify.' : '0 in reserve — live pipeline is feeding new leads into invites.'}</p>
+    ) : v && d.ready.value && <p className={`dl4-verdict${v.bad ? ' dl4-warn' : ''}`}>{v.text}</p>}
     <div className="dl4-supply-charts">
       <div className="dl4-stock"><h3>Ready by lane</h3>
         {!d.ready.value ? <div className="dl4-read"><Figure r={slotRead(d.ready, () => 0)} retry={retry} /><p>Who is ready {d.ready.failed ? 'could not be read' : 'is being read'}.</p></div>
