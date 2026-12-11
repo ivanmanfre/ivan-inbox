@@ -1,4 +1,5 @@
 import { actionItems, type ActionItem, type CallRow } from '../../lib/transcripts'
+import { isHiddenClient } from '../../lib/hiddenClients'
 
 export const ARCHIVE_TABS = [
   { id: 'sales', label: 'Sales', empty: 'No sales recordings.' },
@@ -35,12 +36,23 @@ export function archiveTab(query: string | null, selected: CallRow | null): Arch
   return selected ? archiveCategory(selected) : requested ?? 'sales'
 }
 
+export function isHiddenRecorder(call: CallRow): boolean {
+  if (call.source === 'fireflies-arch' && isHiddenClient('arch')) return true
+  if (call.source === 'fathom-risedtc' && isHiddenClient('risedtc')) return true
+  return false
+}
+
 export function buildArchive(calls: CallRow[]) {
   const ordered = [...calls].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0))
   const lists: Record<ArchiveTab, CallRow[]> = { sales: [], clients: [], other: [], all: [] }
   const byId = new Map<string, CallRow>()
   const imports = new Map<string, CallRow>()
   for (const call of ordered) {
+    // Keep deep links valid in byId, but hide churned client recordings (e.g. ARCH) from active lists.
+    if (isHiddenRecorder(call)) {
+      byId.set(call.id, call)
+      continue
+    }
     // Some RISE recordings were imported twice with different provider IDs.
     // Require identical meeting and extracted details and keep both links valid.
     if (call.source === 'fathom-risedtc' && call.title && call.date && call.duration_minutes && call.participants?.length) {

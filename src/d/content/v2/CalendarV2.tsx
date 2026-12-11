@@ -28,7 +28,7 @@ export function dotText(e: Entry): string {
   if (e.dot === 'posted') return `✓ ${warsawHm(e.it.postedAt ?? e.it.at)}`
   if (e.dot === 'set') return 'Scheduled'
   if (e.dot === 'review') return 'In review'
-  if (e.dot === 'planned') return e.lane === 'ivan' ? 'Not scheduled' : 'Not on board'
+  if (e.dot === 'planned') return e.lane === 'ivan' ? 'Not scheduled' : e.r?.board_visible ? 'On client board' : 'Not on board'
   if (e.dot === 'stuck') return 'Did not go out'
   return 'Queue only'
 }
@@ -292,6 +292,7 @@ export function BufferDock({ loose, lms, a, vertical = false, startOpen = true }
   const [open, setOpenState] = useState(() => { try { const v = localStorage.getItem(BUFFER_KEY); return v == null ? startOpen : v !== '0' } catch { return startOpen } })
   const setOpen = (v: boolean) => { setOpenState(v); try { localStorage.setItem(BUFFER_KEY, v ? '1' : '0') } catch { /* private mode */ } }
   const [tab, setTab] = useState<'loose' | 'lms'>('loose')
+  const [filter, setFilter] = useState('')
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : null
@@ -308,6 +309,10 @@ export function BufferDock({ loose, lms, a, vertical = false, startOpen = true }
   const lmPosts = loose.filter(l => l.lm)
   const lmN = lmPosts.length + lms.length
   const list = tab === 'lms' && lmN ? 'lms' : 'loose'
+  const q = filter.trim().toLowerCase()
+  const shownPosts = q ? posts.filter(l => l.hook.toLowerCase().includes(q)) : posts
+  const shownLmPosts = q ? lmPosts.filter(l => l.hook.toLowerCase().includes(q)) : lmPosts
+  const shownLms = q ? lms.filter(m => m.title.toLowerCase().includes(q)) : lms
   const tile = (l: Loose) => {
     const tags = postTagsOf(l.r, l.lane, l.lm)
     const hook = splitTitleTag(l.hook).text
@@ -332,10 +337,22 @@ export function BufferDock({ loose, lms, a, vertical = false, startOpen = true }
         <span className="cv2-grow" />
         <button type="button" className="cv2-buf-t" aria-expanded={open} aria-label={open ? 'Fold the buffer (B)' : 'Open the buffer (B)'} data-verb="buffer-toggle" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button>
       </div>
+      {open && vertical && (posts.length + lmN) >= 5 && (
+        <div className="cv5-buf-search-row">
+          <input
+            type="search"
+            className="cv5-buf-search"
+            value={filter}
+            onChange={e => setFilter(e.target.value)}
+            placeholder={`Filter ${list === 'loose' ? posts.length : lmN} drafts…`}
+            aria-label="Filter unscheduled drafts"
+          />
+        </div>
+      )}
       {open && (
         // Keyed by the list shown, so switching No date yet / Lead magnets (or opening it) plays the short enter.
         <div key={list} className="cv2-buf-strip" data-cal-noswipe>
-          {list === 'loose' ? posts.map(tile) : <>{lmPosts.map(tile)}{lms.map(m => (
+          {list === 'loose' ? shownPosts.map(tile) : <>{shownLmPosts.map(tile)}{shownLms.map(m => (
             <a key={m.id} className="cv2-tile cv2-tile-lm" href={dHash('content', 'magnets', { lane: m.lane, magnet: m.id })}>
               {m.cover ? <img src={m.cover} alt="" loading="lazy" draggable={false} /> : <span className="cv2-tile-nopic" aria-hidden="true">LM</span>}
               <span className="cv2-tile-t"><i className={`cv2-seatdot cv2-seatdot-${m.lane}`} aria-hidden="true" />{m.title}</span>

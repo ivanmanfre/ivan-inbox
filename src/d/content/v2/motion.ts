@@ -52,30 +52,24 @@ export function useReviewMotion(ref: RefObject<HTMLDivElement | null>) {
   })
 }
 
-/** The existing sub-tab body keeps its DOM and handlers; an inert snapshot carries its exit. */
+/** Lightweight sub-tab enter animation — zero DOM cloning, zero MutationObserver thrash. */
 export function useSubtabMotion(ref: RefObject<HTMLDivElement | null>, tab: string, enabled: boolean) {
   const level = useMotionLevel()
-  const previous = useRef<{ tab: string; copy: HTMLElement } | null>(null)
+  const prevTab = useRef<string | null>(null)
   useLayoutEffect(() => {
     const root = ref.current, body = root?.querySelector<HTMLElement>(':scope > .cn-split')
-    if (!root || !body || !enabled) { previous.current = null; return }
-    const old = previous.current, animations: Animation[] = []
-    let ghost: HTMLElement | null = null
-    if (old && old.tab !== tab && level !== 'off') {
-      ghost = old.copy
-      Object.assign(ghost.style, { position: 'absolute', left: `${body.offsetLeft}px`, top: `${body.offsetTop}px`, width: `${body.offsetWidth}px`, height: `${body.offsetHeight}px`, zIndex: '2', pointerEvents: 'none' })
-      root.append(ghost)
-      // A tab change settles inside 250ms (Ivan 2026-11-13: "not smooth enough"): the old page leaves in 100, the new
-      // one is fully there by 240, its first blocks rising 4px a few ms apart. It ran to ~640ms before.
-      const exit = play(ghost, [{ opacity: 1 }, { opacity: 0 }], 100, level === 'subtle'); if (exit) animations.push(exit)
-      const enter = play(body, [{ opacity: 0 }, { opacity: 1 }], 180, level === 'subtle'); if (enter) animations.push(enter)
-      const blocks = [...body.querySelectorAll<HTMLElement>('.cv2-bar,.cv2-answer,.cv2-rc,.cv2-idea,.cv2-tiles > *,[data-bx-block]')].slice(0, 8)
-      blocks.forEach((el, i) => { const a = play(el, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 200, level === 'subtle', content, 12+i*8); if (a) animations.push(a) })
+    if (!root || !body || !enabled) { prevTab.current = null; return }
+    const animations: Animation[] = []
+    if (prevTab.current && prevTab.current !== tab && level !== 'off') {
+      const enter = play(body, [{ opacity: 0 }, { opacity: 1 }], 150, level === 'subtle')
+      if (enter) animations.push(enter)
+      const blocks = [...body.querySelectorAll<HTMLElement>('.cv2-bar,.cv5-runway-wrap,.cv2-answer,.cv2-rc,.cv2-idea,[data-bx-block]')].slice(0, 6)
+      blocks.forEach((el, i) => {
+        const a = play(el, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 180, level === 'subtle', content, 8 + i * 10)
+        if (a) animations.push(a)
+      })
     }
-    const snapshot = () => { previous.current = { tab, copy: copy(body) } }
-    snapshot()
-    const observer = new MutationObserver(snapshot); observer.observe(body, { childList: true, characterData: true, subtree: true })
-    Promise.all(animations.map(a => a.finished.catch(() => {}))).then(() => ghost?.remove())
-    return () => { observer.disconnect(); animations.forEach(a => a.cancel()); ghost?.remove() }
+    prevTab.current = tab
+    return () => { animations.forEach(a => a.cancel()) }
   }, [ref, tab, enabled, level])
 }

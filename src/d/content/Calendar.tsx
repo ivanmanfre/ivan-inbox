@@ -12,7 +12,9 @@ import { warsawDay, warsawDayTime, warsawDm, warsawDow } from '../ui/time'
 import { useCalGestures } from './calGestures'
 import { MISSED_DROP, plainWhy } from './calWhy'
 import { useCalFit } from './useCalFit'
-import { useMotionLevel } from '../../ds/motionLevel'
+import { LiveBadge, MotionStudio, useMotionStudio } from '../../ds/motionStudio'
+import { useContentRunway } from './useContentRunway'
+import { RunwayStrip } from './v2/RunwayStrip'
 import {
   DOT_WORD, PICKS, PICK_KEY, calendarDays, coverOf, lanesOf, looseOf, magnetLane, monthOf, openDay,
   type Entry, type Loose, type Magnet, type Pick,
@@ -122,9 +124,13 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   movedRef.current = moved
   // Brief 4 desktop: date and time edited beside the card (WhenPopover), never off-screen.
   const [when, setWhen] = useState<{ id: string; lane: Lane; anchor: DOMRect; day?: string; focus: 'time' | 'day' } | null>(null)
-  // Reduce Motion, or Daily Brief's View options > Motion Off: no spring, no landing flight (motionLevel).
-  const motion = useMotionLevel()
+  const motionEngine = useMotionStudio()
+  const motion = motionEngine.dsLevel
   const reduced = motion === 'off'
+  const runway = useContentRunway()
+  const [replayKey, setReplayKey] = useState(0)
+  const [showWeekends, setShowWeekends] = useState(false)
+  const [sideTab, setSideTab] = useState<'queue' | 'day'>('queue')
   const rows = useMemo(() => ({ ivan: data.seats.ivan.rows, risedtc: data.seats.risedtc.rows, arch: data.seats.arch.rows , swishdm: data.seats.swishdm.rows}), [data.seats])
 
   // An optimistic day holds only until the re-read agrees (or the row is gone).
@@ -180,9 +186,13 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
     return Array.from({ length: 14 }, (_, i) => new Date(start + i * DAY_MS).toISOString().slice(0, 10))
   }, [grid2, lineDays])
   // Each seat's own weekly target, from its direction (the Content Brain reads the same): never a made-up 3.
+  // Skip churned arch from live direction reads.
+  const ivanDir = useDirection('ivan')
+  const riseDir = useDirection('risedtc')
+  const swishDir = useDirection('swishdm')
   const targets = {
-    ivan: weeklyOf('ivan', useDirection('ivan')), risedtc: weeklyOf('risedtc', useDirection('risedtc')),
-    arch: weeklyOf('arch', useDirection('arch')), swishdm: weeklyOf('swishdm', useDirection('swishdm')),
+    ivan: weeklyOf('ivan', ivanDir), risedtc: weeklyOf('risedtc', riseDir),
+    arch: null, swishdm: weeklyOf('swishdm', swishDir),
   }
   const cov = useMemo(() => coverageOf(items, now, targets), [items, now, targets.ivan, targets.risedtc, targets.arch, targets.swishdm]) // eslint-disable-line react-hooks/exhaustive-deps
   const label = view === 'month' ? monthLabel(ym.year, ym.month)
@@ -393,7 +403,7 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   // Phone: a tapped day's posts sit under the grid, below the fold behind the bottom nav (audit
   // 2026-10-15, tapping 19 Oct showed only the heading). After a tap, the day list scrolls up into view.
   const dayTapped = useRef(false)
-  const tapDay = (k: string) => { setSel(k); if (phone) dayTapped.current = true }
+  const tapDay = (k: string) => { setSel(k); setSideTab('day'); if (phone) dayTapped.current = true }
   useEffect(() => {
     if (!dayTapped.current) return
     dayTapped.current = false
@@ -411,17 +421,36 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
     const gridIn = view === 'month' ? inMonth : new Set(grid2Keys)
     // A narrow calendar (a small window, or the draft window open beside it): the buffer docks to the bottom, always on screen.
     const dockBottom = (view === 'lines' && !grid2) || phone || size === 'narrow'
-    // Month weekends are slimmer columns; a weekend with a post in view gets an equal one (audit 2026-10-15: Sun read "I…").
     const weBusy = asGrid && gridKeys.some((k, i) => (i % 7 === 0 || i % 7 === 6) && !!days.get(k)?.length)
+    const weSlim = asGrid && !phone && !weBusy && !showWeekends
     const lanes = lanesOf(pick)
     const nextWeek = new Set(lanes.flatMap(l => (data.seats[l].loadedAt ? cov.seats[l].gaps : [])))
     const riseLine = (pick === 'all' || pick === 'risedtc') ? warsawDay(now + 14 * DAY_MS) : null
+    const queueCount = loose.length + lms.length
     return (
       <section ref={root} className={`cal cv2 cv2-cal${phone ? ' cal-phone' : ''} cal-${view}${fit ? ' cv2-fit' : ''}`} data-cal-size={phone ? undefined : size} data-motion={motion} aria-label="Content calendar" data-cv2="calendar">
         <header className="cv2-bar cv2-cal-bar">
           <Seg label="Client" verb="cal-pick" value={pick} onChange={id => choose(id as Pick)} options={PICKS.map(p => ({ id: p, label: p === 'all' ? 'All' : <><SeatAv lane={p} />{PICK_NAME[p]}</> }))} />
           <Seg label="View" verb="cal-view" size="sm" value={view} onChange={id => setView(id as View)} options={[{ id: 'month', label: 'Month', title: 'M' }, { id: 'lines', label: '2 weeks', title: 'L' }]} />
+          {!phone && asGrid && !weBusy && (
+            <button
+              type="button"
+              className={`cv5-wknd-btn${showWeekends ? ' cv5-wknd-on' : ''}`}
+              onClick={() => setShowWeekends(v => !v)}
+              title={showWeekends ? 'Collapse empty weekend columns' : 'Expand weekend columns'}
+              aria-pressed={showWeekends}
+            >
+              {showWeekends ? '7d' : '5d · Mon–Fri'}
+            </button>
+          )}
           <span className="cv2-grow" />
+          <LiveBadge
+            label={runway.syncing ? 'Syncing…' : 'Live'}
+            syncing={runway.syncing}
+            pulseOn={motionEngine.pulseOn}
+            speed={motionEngine.prefs.speed}
+          />
+          <MotionStudio engine={motionEngine} onReplay={() => setReplayKey(k => k + 1)} title="Adjust Content animations" />
           {pick !== 'all' && panel(pick) && <a className="cv2-k cv2-panel" href={panelCal(panel(pick)!)} target="_blank" rel="noreferrer" data-verb="open-panel" title={`Open ${PICK_NAME[pick]}'s panel`}>{PICK_NAME[pick]} panel ↗</a>}
           <div className="cv2-calnav">
             <button type="button" data-cal-page="-1" data-verb="cal-prev" aria-label={view === 'month' ? 'Previous month' : 'Previous two weeks'} onClick={() => page(-1)}>‹</button>
@@ -430,13 +459,14 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
             <button type="button" className="cv2-today" data-verb="cal-today" disabled={off === 0} onClick={today}>Today</button>
           </div>
         </header>
+        {!phone && <RunwayStrip snap={runway.snap} cov={cov} activePick={pick} onPick={choose} motionEngine={motionEngine} replayKey={replayKey} />}
         <CoverageBar cov={cov} lanes={lanes} phone={phone} loaded={l => !!data.seats[l].loadedAt} />
         <div ref={bodyEl} className={`cv2-cal-body cv2-cal-${asGrid ? 'month' : view}`}>
           <div ref={stage} className="cal-stage cv2-stage">
             <div ref={track} className="cal-track">
               {asGrid ? (
-                <div className={`cal-grid cv2-month${grid2 ? ' cv2-two' : ''}${weBusy ? ' cv2-we-busy' : ''}`} role="group" aria-label={`${PICK_NAME[pick]}, ${label}`} style={{ '--cal-weeks': grid2 ? 2 : weeks.length } as CSSProperties}>
-                  {DOW.map((d, i) => <div key={d} className={`cal-wh${i === 0 || i === 6 ? ' cv2-we' : ''}`}>{phone ? d[0] : d}</div>)}
+                <div className={`cal-grid cv2-month${grid2 ? ' cv2-two' : ''}${weBusy ? ' cv2-we-busy' : ''}${weSlim ? ' cv5-we-slim' : ''}`} role="group" aria-label={`${PICK_NAME[pick]}, ${label}`} style={{ '--cal-weeks': grid2 ? 2 : weeks.length } as CSSProperties}>
+                  {DOW.map((d, i) => <div key={d} className={`cal-wh${i === 0 || i === 6 ? ' cv2-we' : ''}`}>{phone || (weSlim && (i === 0 || i === 6)) ? d[0] : d}</div>)}
                   {gridKeys.map((k, i) => {
                     const on = days.get(k) ?? []
                     const shown = Math.min(on.length, 3)
@@ -446,7 +476,7 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
                         <span className="cal-dn">{Number(k.slice(8))}<XMarks items={xDays.get(k)} time={!phone} /></span>
                         {on.slice(0, 3).map(e => (phone ? <Chip key={e.it.id} e={e} phone={phone} onOpen={openPost} /> : <MonthCard key={e.it.id} e={e} a={acts} />))}
                         {on.length > 3 && (phone ? <span className="cal-more">+{on.length - 3}</span>
-                          : <button type="button" className="cal-more cv2-more-day" data-verb="day-more" onClick={ev => { ev.stopPropagation(); setSel(k) }}>+{on.length - 3} more</button>)}
+                          : <button type="button" className="cal-more cv2-more-day" data-verb="day-more" onClick={ev => { ev.stopPropagation(); setSel(k); setSideTab('day') }}>+{on.length - 3} more</button>)}
                       </div>
                     )
                   })}
@@ -457,9 +487,21 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
             </div>
           </div>
           {(asGrid || phone) && (
-            <aside className="cv2-side">
-              <DayList day={day} isToday={day === todayKey} entries={agenda} reading={!lanes.every(l => data.seats[l].loadedAt)} a={acts} />
-              {!dockBottom && <BufferDock loose={loose} lms={lms} a={acts} vertical />}
+            <aside className="cv2-side cv5-side">
+              {!phone && !dockBottom && (
+                <div className="cv5-side-tabs" role="tablist" aria-label="Calendar sidebar view">
+                  <button type="button" role="tab" aria-selected={sideTab === 'queue'} className={sideTab === 'queue' ? 'on' : ''} onClick={() => setSideTab('queue')}>
+                    Unscheduled <b>{queueCount}</b>
+                  </button>
+                  <button type="button" role="tab" aria-selected={sideTab === 'day'} className={sideTab === 'day' ? 'on' : ''} onClick={() => setSideTab('day')}>
+                    {day === todayKey ? 'Today' : dayLabel(day).split(' ').slice(0, 2).join(' ')} <b>{agenda.length}</b>
+                  </button>
+                </div>
+              )}
+              {(phone || dockBottom || sideTab === 'day') && (
+                <DayList day={day} isToday={day === todayKey} entries={agenda} reading={!lanes.every(l => data.seats[l].loadedAt)} a={acts} />
+              )}
+              {!dockBottom && sideTab === 'queue' && <BufferDock loose={loose} lms={lms} a={acts} vertical />}
             </aside>
           )}
         </div>

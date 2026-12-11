@@ -41,6 +41,20 @@ const KNOWN: Record<string, string> = {
   // pipeline step from a clickup_backfill reconstruction (isBackfillEntry).
   n8n: 'Automated',
   linkedin: 'LinkedIn',
+  swishdm_anchor_engager: 'Anchor engager',
+  swishdm_free_pool: 'Free pool',
+  swishdm_first_degree: '1st-degree connection',
+  swishdm_replied: 'Replied',
+  swishdm_connected: 'Connected',
+  swishdm_dm_sent: 'DM sent',
+  swishdm_inmail_sent: 'InMail sent',
+  swishdm_staged_hold: 'Staged hold',
+  swishdm_invite_withdrawn: 'Invite withdrawn',
+  engager_warm: 'Warm engager',
+  company_expansion: 'Company expansion',
+  hiring_signal: 'Hiring signal',
+  new_in_role: 'New in role',
+  positive_reply: 'Positive reply',
 }
 
 // A value already written for a human: it carries a space and no underscore

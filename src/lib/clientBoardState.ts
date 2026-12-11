@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { supabase } from './supabase'
+import { isHiddenClient } from './hiddenClients'
 
 // WHAT THE CLIENT SAID ON THEIR PANEL, per post (db/243 operator_client_board_state). Ivan
 // 2026-10-08: the inbox and the client panels must agree. The panel writes approvals, removals and
@@ -42,7 +43,7 @@ export function setBoardState(client: string, rows: BoardState[]): void {
 /** Test seam: forget a client's state, as if never read. */
 export function clearBoardState(client: string): void { byClient.delete(client); emit() }
 
-export async function refreshClientBoardState(clients: readonly string[] = BOARD_CLIENTS): Promise<void> {
+export async function refreshClientBoardState(clients: readonly string[] = BOARD_CLIENTS.filter(c => !isHiddenClient(c))): Promise<void> {
   await Promise.all(clients.map(async client => {
     const { data, error } = await supabase.rpc('operator_client_board_state', { p_gate: GATE, p_client: client })
     const res = data as { ok?: boolean; rows?: BoardState[] } | null

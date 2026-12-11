@@ -1,5 +1,5 @@
-import { useMotionLevel } from '../../../ds/motionLevel'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { LiveBadge, MotionStudio, useMotionStudio } from '../../../ds/motionStudio'
 import { packsInWindow } from '../../../wb/sales/match'
 import { reviewPattern } from '../../../lib/transcripts'
 import type { PlaceProps } from '../../places'
@@ -11,6 +11,7 @@ import { Failed, Skeleton } from '../../ui/states'
 import { CallsOnRecord } from './Calls'
 import { Window } from './Window'
 import { Schedule } from './Schedule'
+import { SalesPulseStrip } from './SalesPulseStrip'
 import { Segmented } from '../../../ds/Segmented'
 import { filterFortnight, SalesFilter, tokenLine, useSalesTokens } from '../Filter'
 import { nextCall, packIndex, readFortnight, throughLabel } from '../model'
@@ -18,6 +19,7 @@ import { OrbitHost } from '../OrbitHost'
 import { EmailListsLink, EmailListsPage } from '../EmailLists'
 import { CallResultsLink, CallResultsPage } from '../CallResults'
 import { useSalesData } from '../useSalesData'
+import { useSalesLive } from '../useSalesLive'
 import { ARCHIVE_TABS, archiveTab, buildArchive, type ArchiveTab } from '../archive'
 import '../sales.css'
 import './sales4.css'
@@ -31,9 +33,25 @@ import './sales4.css'
 
 const ORBIT = dHash('sales', 'orbit', { tenant: 'ivan', range: '30d' })
 
+function relativeSync(at: number | null, nowMs: number): string {
+  if (at == null) return 'Live'
+  const sec = Math.max(0, Math.round((nowMs - at) / 1000))
+  if (sec < 8) return 'Live · now'
+  if (sec < 60) return `Live · ${sec}s`
+  return `Live · ${Math.round(sec / 60)}m`
+}
+
 export default function SalesPage({ layout, route, navigate }: PlaceProps) {
-  const motion = useMotionLevel()
+  const motionEngine = useMotionStudio()
+  const motion = motionEngine.dsLevel
   const data = useSalesData()
+  const live = useSalesLive()
+  const [replayKey, setReplayKey] = useState(0)
+  const [clockMs, setClockMs] = useState(() => Date.now())
+  useEffect(() => {
+    const t = window.setInterval(() => setClockMs(Date.now()), 15_000)
+    return () => window.clearInterval(t)
+  }, [])
   const [rail, setRail] = useState<'schedule' | 'calls'>('schedule')
   const idx = useMemo(() => packIndex(data.packs), [data.packs])
   const f = useMemo(() => readFortnight(data.events, idx, data.calls, data.now), [data.events, idx, data.calls, data.now])
@@ -49,7 +67,8 @@ export default function SalesPage({ layout, route, navigate }: PlaceProps) {
   const open = wanted ?? (layout === 'desktop' && !missing ? queue[0] ?? null : null)
   const [tokens, setTokens] = useSalesTokens()
   const shownF = useMemo(() => filterFortnight(f, tokens), [f, tokens])
-  const packsIn = data.state.packs === 'ok' || data.packs.length > 0 ? packsInWindow(data.events, idx.slugs, idx.meta) : null
+  const shownEvents = useMemo(() => Object.values(shownF).flat().map(r => r.ev), [shownF])
+  const packsIn = data.state.packs === 'ok' || data.packs.length > 0 ? packsInWindow(shownEvents, idx.slugs, idx.meta) : null
   const at = open ? queue.findIndex(c => c.id === open.id) + 1 : 0
   const go = useCallback((s: ArchiveTab, call?: string | null) => navigate(dHash('sales', null, call ? { seg: s, call } : { seg: s })), [navigate])
   const step = useCallback((d: 1 | -1) => {
@@ -59,13 +78,37 @@ export default function SalesPage({ layout, route, navigate }: PlaceProps) {
   const failedReads = (data.state.events === 'failed' ? 1 : 0) + (data.state.packs === 'failed' ? 1 : 0) + (data.state.calls === 'failed' ? 1 : 0)
   useReportFailed('sales', failedReads)
 
-  // Orbit opens inside the frame; the default view is today's (Ivan, 30 days).
+  const handleRefresh = () => {
+    data.retry()
+    void live.refresh()
+  }
+
+  // Primary tools stay clean; legacy Email & Orbit fold neatly into More ⋯ while preserving routes & links.
   const orbit = (
-    <>
+    <div className="sl5-tools">
+      <LiveBadge
+        label={live.syncing ? 'Syncing…' : relativeSync(live.syncedAt, clockMs)}
+        syncing={live.syncing}
+        error={failedReads > 0}
+        pulseOn={motionEngine.pulseOn}
+        speed={motionEngine.prefs.speed}
+      />
       <CallResultsLink navigate={navigate} />
-      <EmailListsLink navigate={navigate} />
-      <a href={ORBIT} className="sl-orbit" data-verb="open-orbit" onClick={e => { e.preventDefault(); navigate(ORBIT) }}><DIcon name="eye" /><span>Orbit</span></a>
-    </>
+      <MotionStudio engine={motionEngine} onReplay={() => setReplayKey(k => k + 1)} title="Adjust Sales animations" />
+      <button type="button" className="sl5-icon-btn" onClick={handleRefresh} title="Refresh Sales data" aria-label="Refresh Sales">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <path d="M21 3v6h-6" />
+        </svg>
+      </button>
+      <details className="sl5-more">
+        <summary className="sl5-icon-btn" aria-label="More Sales tools" title="Email lists & Orbit">⋯</summary>
+        <div className="sl5-more-menu">
+          <EmailListsLink navigate={navigate} />
+          <a href={ORBIT} className="sl-orbit" data-verb="open-orbit" onClick={e => { e.preventDefault(); navigate(ORBIT) }}><DIcon name="eye" /><span>Orbit</span></a>
+        </div>
+      </details>
+    </div>
   )
   const n = nextCall(f)
   const through = throughLabel(data.week.to)
@@ -116,6 +159,7 @@ export default function SalesPage({ layout, route, navigate }: PlaceProps) {
     return (
       <div data-motion={motion} className="sl4 sl4-phone" data-layout-v4="sales">
         {answer}
+        <SalesPulseStrip snap={live.snap} motionEngine={motionEngine} replayKey={replayKey} navigate={navigate} />
         {cal}
         {calls(6)}
       </div>
@@ -125,11 +169,12 @@ export default function SalesPage({ layout, route, navigate }: PlaceProps) {
   return (
     <div data-motion={motion} className="sl4 sl4-desktop" data-layout-v4="sales">
       {answer}
+      <SalesPulseStrip snap={live.snap} motionEngine={motionEngine} replayKey={replayKey} navigate={navigate} />
       <div className="sl4-desk" data-rail={rail}>
         <div className="sl4-rail-tabs"><Segmented markerId="sl4-rail" label="Sales rail" value={rail} options={[{ id:'schedule', label:'Schedule' }, { id:'calls', label:'Calls' }]} onChange={r => setRail(r as 'schedule' | 'calls')} /></div>
         <section className="sl4-cal" data-d-scroll>{cal}</section>
         <section className="sl4-mid">{calls()}</section>
-        <section className="sl4-win"><Window row={open} at={at} of={queue.length} onStep={step} layout="desktop" missing={missing} sendsRecorded={sendsRecorded} pattern={pattern} /></section>
+        <section className="sl4-win"><Window row={open} at={at} of={queue.length} onStep={step} layout="desktop" missing={missing} sendsRecorded={sendsRecorded} pattern={pattern} motionEngine={motionEngine} /></section>
       </div>
     </div>
   )

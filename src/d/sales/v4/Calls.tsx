@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { talkLine, type CallRow } from '../../../lib/transcripts'
 import { warsawDm } from '../../ui/time'
 import { Segmented } from '../../../ds/Segmented'
@@ -6,11 +6,22 @@ import { callsByWeek, otherPerson } from './model'
 import type { ReadState } from '../useSalesData'
 import { archiveActions, ARCHIVE_TABS, clientRecorder, type ArchiveTab } from '../archive'
 
+function inWeek(iso: string | null | undefined, weekMonday: string): boolean {
+  if (!iso) return false
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return false
+  const start = Date.parse(`${weekMonday}T00:00:00Z`)
+  return ms >= start - 86_400_000 && ms < start + 7 * 86_400_000
+}
+
 export function CallsOnRecord({ lists, state, seg, setSeg, openId, onOpen, onRetry, limit, now = new Date() }: {
   lists: Record<ArchiveTab, CallRow[]>; state: ReadState; seg: ArchiveTab; setSeg: (tab: ArchiveTab) => void
   openId: string | null; onOpen: (id: string) => void; onRetry: () => void; limit?: number; now?: Date
 }) {
   const box = useRef<HTMLElement>(null)
+  const [query, setQuery] = useState('')
+  const [pickedWeek, setPickedWeek] = useState<string | null>(null)
+  useEffect(() => { setPickedWeek(null) }, [seg])
   // The open call stays in view (a report or j / k can open one far down the list).
   useEffect(() => {
     if (!openId) return
@@ -18,21 +29,64 @@ export function CallsOnRecord({ lists, state, seg, setSeg, openId, onOpen, onRet
   }, [openId, seg])
   const queue = lists[seg]
   const known = state === 'ok' || lists.all.length > 0
-  const weeks = callsByWeek(queue, now, state)
+  const weeks = useMemo(() => callsByWeek(queue, now, state), [queue, now, state])
   const max = Math.max(1, ...(weeks?.map(w => w.n) ?? []))
+  const filteredQueue = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return queue.filter(c => {
+      if (pickedWeek && !inWeek(c.date, pickedWeek)) return false
+      if (!q) return true
+      const hay = `${otherPerson(c)} ${c.title ?? ''} ${c.summary ?? ''} ${c.brief?.next_step ?? ''} ${clientRecorder(c) ?? ''}`.toLowerCase()
+      return hay.includes(q)
+    })
+  }, [queue, query, pickedWeek])
   const [more, setMore] = useState(false)
-  const shown = limit && !more ? queue.slice(0, limit) : queue
+  const shown = limit && !more ? filteredQueue.slice(0, limit) : filteredQueue
   return (
     <section className="sl4-rec" aria-label="Calls on record" ref={box}>
-      <div className="sl4-record-head"><h2 className="sl4-eyebrow">Calls on record</h2>{weeks && <div className="sl4-spark" aria-label="Calls in the last 8 weeks">{weeks.map(w => <button key={w.day} type="button" title={`Week of ${w.day}: ${w.n} calls${w.avg != null ? ` · ${w.avg}m avg` : ''}`} aria-label={`Week of ${w.day}: ${w.n} calls`}><i data-current={w.current} style={{ height: `${Math.max(2,w.n / max * 100)}%` }} /></button>)}</div>}</div>
+      <div className="sl4-record-head">
+        <h2 className="sl4-eyebrow">Calls on record</h2>
+        {weeks && (
+          <div className="sl4-spark" aria-label="Calls in the last 8 weeks">
+            {weeks.map(w => (
+              <button
+                key={w.day}
+                type="button"
+                data-picked={pickedWeek === w.day || undefined}
+                onClick={() => setPickedWeek(cur => cur === w.day ? null : w.day)}
+                title={`Week of ${w.day}: ${w.n} calls${w.avg != null ? ` · ${w.avg}m avg` : ''} (click to filter)`}
+                aria-label={`Week of ${w.day}: ${w.n} calls`}
+                aria-pressed={pickedWeek === w.day}
+              >
+                <i data-current={w.current} style={{ height: `${Math.max(2, w.n / max * 100)}%` }} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {state === 'failed' && (
         <div className="sl-warn">{lists.all.length ? 'The last read failed. These are the calls that loaded before it.' : 'The call archive did not load. This is not an empty archive, it is an unread one.'}
           <button type="button" data-verb="retry" onClick={onRetry}>Read again</button></div>
       )}
       {state === 'loading' && lists.all.length === 0 && <div className="sl-quiet">Reading the call archive…</div>}
-      <Segmented markerId="sl4-segment" className="sl4-segments" label="Calls on record" value={seg} onChange={s => setSeg(s as ArchiveTab)} options={ARCHIVE_TABS.map(tab => ({ id: tab.id, label: <>{tab.label} <b>{known ? lists[tab.id].length : state === 'failed' ? '?' : <span className="ols-skeleton" aria-label="Reading count" />}</b></> }))} />
-      {state === 'ok' && queue.length === 0 && (
-        <div className="sl-quiet">{ARCHIVE_TABS.find(tab => tab.id === seg)?.empty}</div>
+      <Segmented markerId="sl4-segment" className="sl4-segments" label="Calls on record" value={seg} onChange={s => setSeg(s as ArchiveTab)} options={ARCHIVE_TABS.map(tab => ({ id: tab.id, label: <span className="sl5-seg-lbl">{tab.label}<b>{known ? lists[tab.id].length : state === 'failed' ? '?' : <span className="ols-skeleton" aria-label="Reading count" />}</b></span> }))} />
+      <div className="sl5-search-row">
+        <input
+          type="search"
+          className="sl5-search"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder={`Search ${queue.length} calls…`}
+          aria-label="Search calls on record"
+        />
+        {pickedWeek && (
+          <button type="button" className="sl5-week-chip" onClick={() => setPickedWeek(null)}>
+            Wk {pickedWeek.slice(5)} ×
+          </button>
+        )}
+      </div>
+      {state === 'ok' && filteredQueue.length === 0 && (
+        <div className="sl-quiet">{query || pickedWeek ? 'No matching recordings.' : ARCHIVE_TABS.find(tab => tab.id === seg)?.empty}</div>
       )}
       {shown.map((c, index) => {
         const n = archiveActions(c).length
