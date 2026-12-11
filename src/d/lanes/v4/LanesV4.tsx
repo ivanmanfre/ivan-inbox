@@ -31,7 +31,7 @@ import { ControlSheet } from '../ControlSheet'
 import { monitorLine } from '../foot'
 import { RangeSheet } from '../LedgerSheet'
 import { answerOf, hm, RANGES, type Range } from '../model'
-import { SEAT_KEY as LANES_SEAT_KEY, storedSeat, storeSeat } from '../prefs'
+import { storedSeat, storeSeat } from '../prefs'
 import { Strip } from './Strip'
 import { SeatView4 } from './SeatView'
 import { AnnaLane } from '../AnnaLane'
@@ -52,11 +52,10 @@ import '../lanes.css'
 import '../lanes3.css'
 import './lanes4.css'
 
-const LANES_PICK = 'd-lanes-pick-v2'
+const LANES_PICK = 'd-lanes-pick-v3'
 const OVERVIEW_TOKEN = 'overview'
 
 function readLanesPick(): string | null { try { return localStorage.getItem(LANES_PICK) } catch { return null } }
-function rawStoredSeat(): string | null { try { return localStorage.getItem(LANES_SEAT_KEY) } catch { return null } }
 function writeLanesPick(raw: string) { try { localStorage.setItem(LANES_PICK, raw) } catch { /* private mode */ } }
 
 const SHEETS: SheetKind[] = ['decisions', 'log', 'ledger', 'delivery', 'problems']
@@ -118,9 +117,9 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
 
   const hasExplicitRouteTarget = Boolean(setupSeat || q.get('seat') || q.get('group') || q.get('sheet'))
   // Default landing view with no explicit ?group/?seat is the All-Lanes Command Center ('overview').
-  const inOverview = grouped && !hasExplicitRouteTarget && (keptPick === OVERVIEW_TOKEN || (keptPick == null && rawStoredSeat() == null))
+  const inOverview = grouped && !hasExplicitRouteTarget && (keptPick === OVERVIEW_TOKEN || keptPick == null)
 
-  const gpick: SeatPick = resolvePick(sg.groups, setupSeat ?? q.get('seat'), q.get('group'), keptPick === OVERVIEW_TOKEN ? null : (keptPick ?? rawStoredSeat()), 'ivan')
+  const gpick: SeatPick = resolvePick(sg.groups, setupSeat ?? q.get('seat'), q.get('group'), keptPick === OVERVIEW_TOKEN ? null : keptPick, 'ivan')
   const shown = pickSeats(sg.groups, gpick)
   const one = gpick.seat === 'all' ? null : shown[0] ?? null
   const seat: Seat = grouped
