@@ -33,14 +33,68 @@ describe('readSwishBuild', () => {
 })
 
 describe('readIvanBuild', () => {
-  it('an attempt after the yes reads as building', () => {
-    const b = readIvanBuild({ requested_at: '2026-01-05T10:02:00Z', first_requested_at: '2026-01-05T10:02:00Z', attempts: 1 }, ctx)
-    expect(b?.head).toBe('Alex said yes to the audit. It is being built now (started 10:02).')
+  it('an attempt after the yes reads as building while inside the run window', () => {
+    const b = readIvanBuild({ requested_at: '2026-01-05T10:12:00Z', first_requested_at: '2026-01-05T10:12:00Z', attempts: 1 }, ctx)
+    expect(b?.tone).toBe('wait')
+    expect(b?.head).toBe('Alex said yes to the audit. It is being built now (started 10:12).')
     expect(b?.body).toContain('usually within 30 minutes')
   })
   it('a stale stamp from an older yes draws nothing (the drafter never clears it)', () => {
     expect(readIvanBuild({ requested_at: '2025-12-01T10:00:00Z', attempts: 2 }, ctx)).toBeNull()
-    expect(readIvanBuild({ requested_at: '2026-01-05T10:02:00Z' }, { ...ctx, since: null })).toBeNull()
+    expect(readIvanBuild({ requested_at: '2026-01-05T10:12:00Z' }, { ...ctx, since: null })).toBeNull()
+  })
+  it('a failed build try shows an alert with the failure time and reason instead of "being built now"', () => {
+    const b = readIvanBuild({
+      requested_at: '2026-01-05T10:12:00Z',
+      first_requested_at: '2026-01-05T10:02:00Z',
+      attempts: 2,
+      state: 'failed',
+      last_failed_at: '2026-01-05T10:14:00Z',
+      last_error: 'RuntimeError: diagnosis check rejected count',
+    }, ctx)
+    expect(b?.tone).toBe('alert')
+    expect(b?.head).toBe('Alex said yes to the audit. The last audit build try failed at 10:14 (try 2).')
+    expect(b?.body).toContain('RuntimeError: diagnosis check rejected count')
+  })
+  it('a newer retry attempt supersedes an older failure timestamp', () => {
+    const b = readIvanBuild({
+      requested_at: '2026-01-05T10:18:00Z',
+      first_requested_at: '2026-01-05T10:02:00Z',
+      attempts: 3,
+      last_failed_at: '2026-01-05T10:14:00Z',
+      last_error: 'old error',
+    }, ctx)
+    expect(b?.tone).toBe('wait')
+    expect(b?.head).toContain('It is being built now')
+    expect(b?.body).toContain('try 3, the last one at 10:18')
+  })
+  it('an attempt older than 15 minutes without completion alerts as unfinished instead of "being built now"', () => {
+    const b = readIvanBuild({ requested_at: '2026-01-05T10:02:00Z', first_requested_at: '2026-01-05T10:02:00Z', attempts: 1 }, ctx)
+    expect(b?.tone).toBe('alert')
+    expect(b?.head).toBe('Alex said yes to the audit. Build try 1 from 10:02 did not finish.')
+  })
+  it('exhausted retries alert instead of saying "being built now"', () => {
+    const b = readIvanBuild({
+      requested_at: '2026-01-05T10:15:00Z',
+      first_requested_at: '2026-01-05T09:00:00Z',
+      attempts: 4,
+      exhausted_alert_at: '2026-01-05T10:18:00Z',
+      last_error: 'RuntimeError: failed 4x',
+    }, ctx)
+    expect(b?.tone).toBe('alert')
+    expect(b?.head).toBe('Alex said yes to the audit. The audit build failed after 4 tries.')
+    expect(b?.body).toContain('RuntimeError: failed 4x')
+  })
+  it('a completed build waiting on page publication says so clearly', () => {
+    const b = readIvanBuild({
+      requested_at: '2026-01-05T10:12:00Z',
+      first_requested_at: '2026-01-05T10:02:00Z',
+      attempts: 2,
+      state: 'complete',
+      completed_at: '2026-01-05T10:15:00Z',
+    }, ctx)
+    expect(b?.tone).toBe('wait')
+    expect(b?.head).toBe('Alex said yes to the audit. The audit is built (10:15). Waiting for the page to publish.')
   })
   it('a slow build says how many tries; a thin profile is an alert', () => {
     expect(readIvanBuild({ requested_at: '2026-01-05T10:15:00Z', first_requested_at: '2026-01-05T09:00:00Z', attempts: 4 }, ctx)?.body).toContain('try 4, the last one at 10:15')

@@ -17,7 +17,10 @@ export type SwishRequest = {
   reasons_error?: string; checks_error?: string
   v8?: { state?: string; first_at?: string; at?: string; until?: string; why?: string; retry_after?: string } | null
 }
-export type IvanBuild = { requested_at?: string; first_requested_at?: string; attempts?: number; skipped?: string; at?: string; exhausted_alert_at?: string }
+export type IvanBuild = {
+  requested_at?: string; first_requested_at?: string; attempts?: number; skipped?: string; at?: string; exhausted_alert_at?: string
+  state?: string; last_failed_at?: string; last_error?: string | null; completed_at?: string
+}
 
 export type BuildStatus = { tone: 'wait' | 'alert'; head: string; body: string; url?: string | null }
 
@@ -70,6 +73,14 @@ export function readSwishBuild(rq: SwishRequest | null, c: Ctx): BuildStatus | n
   return null
 }
 
+const IVAN_RUN_WINDOW_MS = 15 * 60e3 // a real /build-hypertarget run finishes within ~15 min; older than that is stalled or failed
+
+function cleanBuildError(err?: string | null): string {
+  const s = String(err ?? '').replace(/\s+/g, ' ').trim()
+  if (!s) return ''
+  return s.length > 140 ? `${s.slice(0, 137)}...` : s
+}
+
 export function readIvanBuild(sb: IvanBuild | null, c: Ctx): BuildStatus | null {
   if (!sb || !c.since) return null
   const since = Date.parse(c.since) - RECENT_SLACK_MS
@@ -80,8 +91,46 @@ export function readIvanBuild(sb: IvanBuild | null, c: Ctx): BuildStatus | null 
   }
   if (!sb.requested_at || Date.parse(sb.requested_at) < since) return null
   const n = sb.attempts ?? 1
+  const reqMs = Date.parse(sb.requested_at)
   const first = sb.first_requested_at ?? sb.requested_at
-  const slow = n >= 3 || Boolean(sb.exhausted_alert_at)
+  const reason = cleanBuildError(sb.last_error)
+
+  if (sb.exhausted_alert_at && Date.parse(sb.exhausted_alert_at) >= since) {
+    return {
+      tone: 'alert',
+      head: `${yes} The audit build failed after ${n} ${n === 1 ? 'try' : 'tries'}.`,
+      body: `${reason ? `Last error: ${reason}. ` : ''}No reply was drafted. Write it yourself below.`,
+    }
+  }
+
+  const failedMs = sb.last_failed_at ? Date.parse(sb.last_failed_at) : NaN
+  const latestFailed = (Number.isFinite(failedMs) && failedMs >= reqMs - 5_000) || (sb.state === 'failed' && !Number.isFinite(failedMs))
+  if (latestFailed) {
+    return {
+      tone: 'alert',
+      head: `${yes} The last audit build try failed${sb.last_failed_at ? ` at ${c.hm(sb.last_failed_at)}` : ''} (try ${n}).`,
+      body: `${reason ? `Reason: ${reason}. ` : ''}It retries automatically every 25 minutes. Nothing goes out without the audit.`,
+    }
+  }
+
+  const completedMs = sb.completed_at ? Date.parse(sb.completed_at) : NaN
+  if (sb.state === 'complete' && Number.isFinite(completedMs) && completedMs >= reqMs - 5_000) {
+    return {
+      tone: 'wait',
+      head: `${yes} The audit is built (${c.hm(sb.completed_at!)}). Waiting for the page to publish.`,
+      body: 'The reply with the link drafts itself here once the page is live, usually within 10 minutes. Nothing goes out without the audit.',
+    }
+  }
+
+  if (c.now - reqMs > IVAN_RUN_WINDOW_MS) {
+    return {
+      tone: 'alert',
+      head: `${yes} Build try ${n} from ${c.hm(sb.requested_at)} did not finish.`,
+      body: `The last try likely failed or timed out (started ${c.hm(first)}). It retries every 25 minutes. Nothing goes out without the audit.`,
+    }
+  }
+
+  const slow = n >= 3
   return {
     tone: 'wait',
     head: `${yes} It is being built now (started ${c.hm(first)}).`,
