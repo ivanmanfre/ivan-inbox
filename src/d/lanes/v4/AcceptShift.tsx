@@ -1,7 +1,10 @@
 /* Acceptance and posters, per seat: the Mac menu's Accept 3d / Posters / Accept 7d columns on the phone and the web.
-   Read-only (operator_menu_seat_activity). An arrow and a colour appear only on a real change (acceptShift.ts). */
+   Read-only (operator_menu_seat_activity, or preloaded instantaneously via lanes_live_bundle_v1).
+   An arrow and a colour appear only on a real change (acceptShift.ts). */
+import { useState } from 'react'
 import { Failed } from '../../ui/states'
 import { useRetryRead } from '../useRead'
+import type { Slot } from '../useLanesData'
 import {
   acceptPct, arrow, changeLine, changeShift, fetchSeatActivity, posterLine, posterPct, recentPct, recentShift, usualPct,
   type SeatActivity, type Shift,
@@ -35,21 +38,58 @@ export function AcceptRow({ name, s }: { name: string; s: SeatActivity }) {
   )
 }
 
-export function AcceptShift({ seats }: { seats: { key: string; name: string }[] }) {
-  const [read, retry] = useRetryRead(fetchSeatActivity, 'operator_menu_seat_activity')
+export function AcceptShift({
+  seats,
+  preloaded,
+  onRetry,
+  compact = false,
+}: {
+  seats: { key: string; name: string }[]
+  preloaded?: Slot<SeatActivity[]>
+  onRetry?: () => void
+  compact?: boolean
+}) {
+  const [showHelp, setShowHelp] = useState(false)
+  const useLiveFetch = preloaded === undefined
+  const [read, retryLocal] = useRetryRead(useLiveFetch ? fetchSeatActivity : null, 'operator_menu_seat_activity')
   if (seats.length === 0) return null
+
+  const state: { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; data: SeatActivity[] } =
+    preloaded !== undefined
+      ? preloaded.value
+        ? { kind: 'ready', data: preloaded.value }
+        : preloaded.failed
+          ? { kind: 'failed', message: preloaded.failed }
+          : { kind: 'loading' }
+      : read
+
+  const retry = onRetry ?? retryLocal
+
   return (
-    <section className="dl4-seat dl4-acc" data-band="accept-shift" aria-label="Acceptance and posters">
-      <h2 className="dl4-more-head">Acceptance and posters</h2>
-      {read.kind === 'failed' ? <Failed compact what="acceptance" detail={read.message} onRetry={retry} />
-        : read.kind === 'loading' ? <p className="dl4-acc-wait"><span className="ols-skeleton" aria-label="Reading acceptance" /></p>
+    <section className={`dl4-seat dl4-acc${compact ? ' dl4-acc-compact' : ''}`} data-band="accept-shift" aria-label="Acceptance and posters">
+      <div className="dl4-acc-head">
+        <h2 className="dl4-more-head">Acceptance and posters</h2>
+        <button
+          type="button"
+          className="dl5-info-btn"
+          aria-expanded={showHelp}
+          onClick={() => setShowHelp(v => !v)}
+          title="How Accept 3d, Posters, and Accept 7d are calculated"
+        >
+          {showHelp ? 'Hide definitions' : 'How it’s measured'}
+        </button>
+      </div>
+      {showHelp && (
+        <p className="dl4-acc-note">Accept 3d: accepted within 24h of invites sent 1-4 days ago, ↑ or ↓ against the seat's usual. Posters: invitees who posted in the 30 days before the invite. Accept 7d: accepted within 72h, invites 3-10 days old, ↑ or ↓ against the 30 days before the seat's last change.</p>
+      )}
+      {state.kind === 'failed' ? <Failed compact what="acceptance" detail={state.message} onRetry={retry} />
+        : state.kind === 'loading' ? <p className="dl4-acc-wait"><span className="ols-skeleton" aria-label="Reading acceptance" /></p>
         : <ul className="dl4-acc-rows">
             {seats.map(x => {
-              const s = read.data.find(r => r.seat_key === x.key)
+              const s = state.data.find(r => r.seat_key === x.key)
               return s ? <AcceptRow key={x.key} name={x.name} s={s} /> : null
             })}
           </ul>}
-      <p className="dl4-acc-note">Accept 3d: accepted within 24h of invites sent 1-4 days ago, ↑ or ↓ against the seat's usual. Posters: invitees who posted in the 30 days before the invite. Accept 7d: accepted within 72h, invites 3-10 days old, ↑ or ↓ against the 30 days before the seat's last change.</p>
     </section>
   )
 }

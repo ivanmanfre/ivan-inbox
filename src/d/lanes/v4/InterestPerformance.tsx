@@ -1,6 +1,7 @@
 import type { Seat } from '../../seats'
 import { INTEREST_LABEL } from '../interest'
 import { fetchInterestPerf, type InterestPerf } from '../interestReads'
+import type { Slot } from '../useLanesData'
 import { useRetryRead } from '../useRead'
 
 export function InterestPerformanceRows({ rows, seat }: { rows: InterestPerf[]; seat: Seat }) {
@@ -14,12 +15,20 @@ export function InterestPerformanceRows({ rows, seat }: { rows: InterestPerf[]; 
   </div>)}</div>
 }
 
-export function InterestPerformance({ seat }: { seat: Seat }) {
-  const [read, retry] = useRetryRead(fetchInterestPerf, 'interest-performance-v1')
+export function InterestPerformance({ seat, preloaded, onRetry }: { seat: Seat; preloaded?: Slot<InterestPerf[]>; onRetry?: () => void }) {
+  const useLiveFetch = preloaded === undefined
+  const [read, retryLocal] = useRetryRead(useLiveFetch ? fetchInterestPerf : null, 'interest-performance-v1')
+  const state = preloaded !== undefined
+    ? preloaded.value ? { kind: 'ready' as const, data: preloaded.value }
+      : preloaded.failed ? { kind: 'failed' as const, message: preloaded.failed }
+        : { kind: 'loading' as const }
+    : read
+  const retry = onRetry ?? retryLocal
+
   return <section className="dl4-panel dl4-campaigns" data-band="interest-sources" data-seat={seat} data-bx-block>
     <h2>Interest sources <small>7 days</small></h2>
-    {read.kind === 'ready' ? <InterestPerformanceRows rows={read.data} seat={seat} />
-      : read.kind === 'failed' ? <p className="dl-fo dl-unk">Interest sources could not be read. <button type="button" onClick={retry}>Retry</button></p>
+    {state.kind === 'ready' ? <InterestPerformanceRows rows={state.data} seat={seat} />
+      : state.kind === 'failed' ? <p className="dl-fo dl-unk">Interest sources could not be read. <button type="button" onClick={retry}>Retry</button></p>
         : <p className="dl-fo dl-unk">Reading interest sources…</p>}
   </section>
 }

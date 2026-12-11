@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BandCtx } from '../bandCells'
 import { parseSpendTrend } from '../spendTrendData'
@@ -28,12 +28,16 @@ afterEach(cleanup)
 
 const lane = (name: string, yesterday: number) => ({ lane: name, today: 1, yesterday, days: Array.from({ length: 7 }, (_, i) => ({ day: `2026-03-${10 + i}`, usd: i })), last7: 10, prev7: 5, last7_delta: 5, last7_pct: 100, mtd: 3, mtd_prev: 3, mtd_delta: 0, mtd_pct: 0, last30: 40, prev30: 40, last30_delta: 0, last30_pct: 0 })
 
-it('shows the Spend card open in the active V4 More fold, with the unassigned line', async () => {
+it('lazy-loads the Spend card in the Spend & Cost tab, with the unassigned line', async () => {
   readSpend.mockResolvedValue({ schema_version: 1, generated_at: '2026-03-19T12:00:00Z', timezone: 'UTC', as_of: '2026-03-19', mtd_days: 3, lanes: ['ivan', 'risedtc', 'arch', 'swishdm', 'unassigned', 'all'].map((n, i) => lane(n, 10 + i)) })
   parseSpendTrend(await readSpend())
+  readSpend.mockClear()
   const ctx = { d: { cc: { value: null }, inbound: { value: null } }, now: Date.parse('2026-03-19T12:00:00Z'), range: '7d' } as unknown as BandCtx
   render(<SeatView4 seat="ivan" ctx={ctx} range="7d" setRange={() => {}} onCustom={() => {}} retry={() => {}} />)
-  expect(screen.getByRole('button', { name: /Spend/ }).getAttribute('aria-expanded')).toBe('true')
+  expect(readSpend).not.toHaveBeenCalled()
+  const spendTab = screen.getByRole('tab', { name: /Spend & Cost/ })
+  fireEvent.click(spendTab)
+  expect(spendTab.getAttribute('aria-selected')).toBe('true')
   await screen.findByText('Unassigned / hand-run')
   expect(screen.getByText('$14.00')).toBeTruthy()
 })
