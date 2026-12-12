@@ -12,6 +12,7 @@ export function CalTags({ t, compact = false, lead }: { t: PostTags | null; comp
   return (
     <span className={`cv2-tags${compact ? ' cv2-tags-c' : ''}`} title={tagsLine(t)}>
       {lead}
+      {t.seat && <span className="cv2-tag cv2-tag-seat" title={t.seatTitle}>{t.seat}</span>}
       {t.board === 'on' && <span className="cv2-tag cv2-tag-board" title={t.boardTitle}>{t.boardWord}</span>}
       {t.board === 'removed' && <span className="cv2-tag cv2-tag-removed" title={t.boardTitle}>{t.boardWord}</span>}
       {t.lm && <span className="cv2-tag cv2-tag-lm">LM</span>}

@@ -208,7 +208,7 @@ html.cal-dragging,html.cal-dragging *{cursor:grabbing!important;user-select:none
 /* Every post of a day stays on screen: two or three on a day trade their tag lines for room, the
    day list (click the day) shows them in full. The hook gets as many lines as the row allows
    (the cell is a size container in the fitted grid). */
-:root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-tags-c .cv2-tag:not(.cv2-tag-board):not(.cv2-tag-removed){display:none}
+:root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-tags-c .cv2-tag:not(.cv2-tag-board):not(.cv2-tag-removed):not(.cv2-tag-seat){display:none}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n3 .cv2-tags-c{display:none}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-mc-time{display:none}
 @container (min-height:126px){
@@ -227,7 +227,7 @@ html.cal-dragging,html.cal-dragging *{cursor:grabbing!important;user-select:none
 @container (min-height:190px){
   :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-tags-c .cv2-tag:is(.cv2-tag-fmt,.cv2-tag-aim){display:inline-flex}
   :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n3 .cv2-tags-c{display:flex}
-  :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n3 .cv2-tags-c .cv2-tag:not(.cv2-tag-board):not(.cv2-tag-removed){display:none}
+  :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n3 .cv2-tags-c .cv2-tag:not(.cv2-tag-board):not(.cv2-tag-removed):not(.cv2-tag-seat){display:none}
 }
 @container (max-height:106px){
   :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n1 .cv2-mc-t{--mc-lines:2}
@@ -265,6 +265,8 @@ html.cal-dragging .cv2-mc-acts{opacity:0!important}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cv2-tags-c .cv2-tag-pillar{padding:0 1px}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-mc-main,:root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n3 .cv2-mc-main{padding:4px 6px}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cv2-tag-removed{background:var(--ds-sev-urgent-soft);color:var(--ds-sev-urgent-ui);font-weight:600}
+/* Another seat's post under this client's lane (SwishDM: Zeke): named, so it never reads as the main seat's schedule. */
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-tag-seat{background:var(--ds-text);color:var(--ds-surface-1);font-weight:600}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cv2-tag-lm{background:var(--ds-accent-soft);color:var(--ds-text);font-weight:600;letter-spacing:.04em}
 /* Narrow cells drop the quieter tags first: pillar, then aim; three posts on a day keep time + board. */
 @container (max-width:124px){

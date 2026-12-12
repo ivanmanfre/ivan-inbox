@@ -108,6 +108,10 @@ describe('the On board tag and the post tags', () => {
     expect(postTagsOf(dated, 'risedtc')).toMatchObject({ board: 'on', boardWord: 'On board', format: 'Carousel', aim: 'Buyers', pillar: 'Teardown' })
     expect(postTagsOf({ ...dated, funnel_stage: 'reach', taxonomy: { pillar: 'reach' } } as typeof dated, 'risedtc')).toMatchObject({ aim: 'Reach', pillar: null })
     expect(postTagsOf(row('ivan-one', { board_visible: true }), 'ivan')?.board).toBeNull()
+    // Another seat's post under the client's lane says whose it is; the lane's own posts carry no seat tag.
+    expect(postTagsOf(row('second-seat', { client_id: 'swishdm', taxonomy: { seat: 'swishdm_zeke' } }), 'swishdm')).toMatchObject({ seat: 'Zeke', board: null })
+    expect(postTagsOf(row('main-seat', { client_id: 'swishdm', board_visible: true }), 'swishdm')).toMatchObject({ seat: null, board: 'on' })
+    expect(postTagsOf(dated, 'risedtc')?.seat).toBeNull()
   })
   it('a dated card offers Remove date in its ⋯ menu and next to it, with Undo on the receipt', async () => {
     writes.clearScheduleDate.mockResolvedValue(undefined)
