@@ -123,3 +123,37 @@ describe('a saved copy is marked until a live answer replaces it (Home never cou
     vi.restoreAllMocks()
   })
 })
+
+describe('return to the app: the visibilitychange + focus pair reads each key once (2026-12-12 speed pass)', () => {
+  afterEach(cleanup)
+  it('a pair of events during the open-time reads does not queue a second pass', async () => {
+    const hold: Array<(v: { unreadGroups: number }) => void> = []
+    const bell = vi.fn(() => new Promise<{ unreadGroups: number }>(r => { hold.push(r) }))
+    const ops = vi.fn().mockResolvedValue({ ivan: 0, risedtc: 0, arch: 0, swishdm: 0, anna: 0, leah: 0 })
+    render(<FrameCountsProvider readers={{ ...ZERO_READERS, bell, ops }}><Count /></FrameCountsProvider>)
+    await act(async () => { await Promise.resolve() })
+    expect(bell).toHaveBeenCalledTimes(1)
+    // bell is still being read: the pair must not queue a second read behind it
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+      hold[0]({ unreadGroups: 1 })
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+    })
+    expect(bell).toHaveBeenCalledTimes(1)
+    // the settled keys (ops) were read again by the first event and not by the second
+    expect(ops).toHaveBeenCalledTimes(2)
+  })
+  it('an explicit refresh during a busy read still queues behind it', async () => {
+    let finish!: (v: { unreadGroups: number }) => void
+    const bell = vi.fn().mockImplementationOnce(() => new Promise(r => { finish = r })).mockResolvedValue({ unreadGroups: 0 })
+    render(<FrameCountsProvider readers={{ ...ZERO_READERS, bell }}><RefreshCount /></FrameCountsProvider>)
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      screen.getByRole('button').click()
+      finish({ unreadGroups: 1 })
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+    })
+    expect(bell).toHaveBeenCalledTimes(2)
+  })
+})

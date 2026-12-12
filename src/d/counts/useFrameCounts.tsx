@@ -144,8 +144,11 @@ export function FrameCountsProvider({ children, readers = LIVE, savedSeed }: { c
   const retries = useRef(new Map<string, number>())
   useEffect(() => () => { for (const t of retries.current.values()) window.clearTimeout(t); retries.current.clear() }, [])
 
-  const run = useCallback(function go<T>(key: string, read: () => Promise<T>, set: (f: (prev: Slice<T>) => Slice<T>) => void) {
-    if (busy.current.has(key)) { pending.current.set(key, () => go(key, read, set)); return }
+  // `soft`: a return-to-app or poll caller (the visibilitychange + focus pair fires both within ms): a key that is
+  // already being read is skipped, not queued, because the read in flight answers the same question. Explicit
+  // refreshes, realtime nudges and pushes stay hard: they queue, so a write is never missed.
+  const run = useCallback(function go<T>(key: string, read: () => Promise<T>, set: (f: (prev: Slice<T>) => Slice<T>) => void, soft = false) {
+    if (busy.current.has(key)) { if (!soft) pending.current.set(key, () => go(key, read, set)); return }
     busy.current.add(key)
     // No read waits forever: past READ_TIMEOUT_MS it counts as failed (the UI
     // says "could not read" with Retry) and busy is released for the retry.
@@ -183,20 +186,22 @@ export function FrameCountsProvider({ children, readers = LIVE, savedSeed }: { c
   // list (dmsLive below), so the per-seat read would only re-read inbox_messages_v for a value
   // nobody sees (2026-09-29, CB-24: ~14 view requests every 3 min on an idle app).
   const inboxCovers = useRef(false)
-  const refresh = useCallback((what?: CountKey | CountKey[]) => {
+  const readKeys = useCallback((what: CountKey | CountKey[] | undefined, soft: boolean) => {
     const keys = what == null ? ALL : Array.isArray(what) ? what : [what]
     for (const k of keys) {
-      if (k === 'dms' && !inboxCovers.current) for (const s of SEATS) run(`dms:${s}`, () => readers.dm(s), f => setDms(p => ({ ...p, [s]: f(p[s]) })))
-      if (k === 'content') for (const s of SEATS.filter(s => !isStudioSeat(s))) run(`content:${s}`, () => readers.content(s), f => setContent(p => ({ ...p, [s]: f(p[s]) })))
-      if (k === 'ops') run('ops', readers.ops, setOps)
-      if (k === 'nextCall') run('nextCall', readers.nextCall, setNextCall)
-      if (k === 'bell') run('bell', readers.bell, setBell)
-      if (k === 'alerts') run('alerts', readers.alerts, setAlerts)
-      if (k === 'health') run('health', readers.health, setHealth)
-      if (k === 'magnets') run('magnets', readers.magnets, setMagnets)
-      if (k === 'calls') run('calls', readers.calls, setCalls)
+      if (k === 'dms' && !inboxCovers.current) for (const s of SEATS) run(`dms:${s}`, () => readers.dm(s), f => setDms(p => ({ ...p, [s]: f(p[s]) })), soft)
+      if (k === 'content') for (const s of SEATS.filter(s => !isStudioSeat(s))) run(`content:${s}`, () => readers.content(s), f => setContent(p => ({ ...p, [s]: f(p[s]) })), soft)
+      if (k === 'ops') run('ops', readers.ops, setOps, soft)
+      if (k === 'nextCall') run('nextCall', readers.nextCall, setNextCall, soft)
+      if (k === 'bell') run('bell', readers.bell, setBell, soft)
+      if (k === 'alerts') run('alerts', readers.alerts, setAlerts, soft)
+      if (k === 'health') run('health', readers.health, setHealth, soft)
+      if (k === 'magnets') run('magnets', readers.magnets, setMagnets, soft)
+      if (k === 'calls') run('calls', readers.calls, setCalls, soft)
     }
   }, [run, readers])
+  const refresh = useCallback((what?: CountKey | CountKey[]) => readKeys(what, false), [readKeys])
+  const refreshSoft = useCallback(() => readKeys(undefined, true), [readKeys])
 
   useEffect(() => {
     // 2026-11-15 speed review: the DM numbers come off the frame's inbox once it lands, and with the
@@ -210,15 +215,15 @@ export function FrameCountsProvider({ children, readers = LIVE, savedSeed }: { c
     const dmsSaved = SEATS.some(s => saved[`dms:${s}`]?.value != null) && inboxScope.current === 'all'
     refresh(dmsSaved ? ALL.filter(k => k !== 'dms') : undefined)
     const firstDms = dmsSaved ? window.setTimeout(() => refresh('dms'), DMS_FIRST_WAIT_MS) : null
-    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
-    const onFocus = () => refresh()
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshSoft() }
+    const onFocus = () => refreshSoft()
     const onSw = (e: MessageEvent) => {
       if ((e.data as { type?: string } | undefined)?.type === 'push') refresh(['bell', 'dms', 'alerts'])
     }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', onFocus)
     navigator.serviceWorker?.addEventListener?.('message', onSw)
-    const t = window.setInterval(() => refresh(), POLL_MS)
+    const t = window.setInterval(refreshSoft, POLL_MS)
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onFocus)
@@ -226,7 +231,7 @@ export function FrameCountsProvider({ children, readers = LIVE, savedSeed }: { c
       window.clearInterval(t)
       if (firstDms !== null) window.clearTimeout(firstDms)
     }
-  }, [refresh, saved])
+  }, [refresh, refreshSoft, saved])
 
   // The count query finds the earliest expiry across every open row, including
   // rows already read and rows outside the feed's 200-row window.
