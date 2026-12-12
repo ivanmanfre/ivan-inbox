@@ -10,7 +10,7 @@
 insert into public.integration_config (key, value) values
   ('ivan_scan_reopen_draft', 'off'),
   ('ivan_second_resource', 'off'),
-  ('ivan_second_touch_config', '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":3,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":7}')
+  ('ivan_second_touch_config', '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2.5,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":3650}')
 on conflict (key) do nothing;
 
 -- B. one claim per prospect per ledger while not released
@@ -67,7 +67,7 @@ grant execute on function public.ivan_second_resource_public(text) to anon, auth
 create or replace function public.ivan_second_touch_cfg()
 returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
-  d constant jsonb := '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":3,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":7}';
+  d constant jsonb := '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2.5,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":3650}';
   v jsonb; k text; out jsonb := d;
 begin
   begin
@@ -205,9 +205,10 @@ begin
       (r.pid = any(v_cb_ids)) as f_cb,
       -- the live follow-up lane only works people at or above its ICP floor; this lane does not go below it
       (coalesce(r.icp_score, 0) < (c ->> 'icp_floor')::numeric) as f_icp,
-      -- Ivan threw away a follow-up on this thread in the last discard_pause_days and nothing has moved since.
-      -- The live lanes stop their nudges for good on that; this lane waits the same 7 days the live lane uses for a
-      -- discarded reply, then may offer the new page (it is new value, the nudge was a repeat).
+      -- Ivan threw away a follow-up on this thread and nothing has moved since. Every live lane stands down on that
+      -- until the thread moves, and so does this one: discard_pause_days defaults to 3650, which means "as long as the
+      -- discard is open". A smaller number (7 is what the live lane uses for a discarded reply) reopens such threads
+      -- to this lane after that many days.
       exists (select 1 from public.outreach_messages d where d.prospect_id = r.pid and d.direction = 'outbound'
                 and d.sent_at is null and d.send_blocked_reason = 'discarded_in_inbox'
                 and coalesce(d.discard_mode, '') not in ('answered_by_send', 'reply_myself')

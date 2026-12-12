@@ -24,7 +24,7 @@ alter table public.outreach_messages add column if not exists send_blocked_reaso
 alter table public.outreach_prospects add column if not exists reply_count int default 0, add column if not exists needs_manual_reply boolean default false,
   add column if not exists next_touch_after timestamptz, add column if not exists skip_reason text, add column if not exists skip_state text;
 `
-const DEFAULT_CFG = '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":3,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":7}'
+const DEFAULT_CFG = '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2.5,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":3650}'
 const C = { ivan: '00000000-0000-0000-0000-00000000c001', risedtc: '00000000-0000-0000-0000-00000000c002', clientA: '00000000-0000-0000-0000-00000000c003', clientB: '00000000-0000-0000-0000-00000000c004' }
 const M_REOPEN = 'ivan_scan_reopen_followup_v1'
 const M_RES = 'ivan_second_resource_followup_v1'
@@ -187,13 +187,15 @@ describe('blocked_by, one reason at a time', () => {
     expect(await why(b)).toBe('scripted_ladder_owner')
   })
   it('7 pending_draft: unsent unblocked draft of any lane; a connection note or a blocked draft does not count', async () => {
-    const a = await mk(), b = await mk(), c = await mk()
+    const a = await mk(), b = await mk(), c = await mk(), d = await mk()
     await msg(a.id, { draft: true, ago: 1, model: 'stall_bump_v1' })
     await msg(b.id, { draft: true, ago: 1, type: 'connection_note' })
     await msg(c.id, { draft: true, ago: 9, reason: 'discarded_in_inbox', blockedAgo: 8 })
+    await msg(d.id, { draft: true, ago: 9, reason: 'superseded_by_newer_inbound', blockedAgo: 8 })
     expect(await why(a)).toBe('pending_draft')
     expect(await why(b)).toBeNull()
-    expect(await why(c)).toBeNull()
+    expect(await why(c)).toBe('discard_pause') // not pending, but a discarded follow-up holds the lane by default
+    expect(await why(d)).toBeNull()
   })
   it('8 scheduled_or_redraft: a scheduled or redraft-requested unsent row created in the last 3 days', async () => {
     const a = await mk(), b = await mk(), c = await mk()
@@ -399,7 +401,7 @@ describe('second resource window', () => {
 
 describe('11 ladder_due', () => {
   const GAPS = [2, 5, 7, 14, 21, 30, 90]
-  // a reopen candidate (window 2 days, quiet 2 days) whose Nth delivered burst is the last one, due at as_of + deltaH
+  // a reopen candidate (window 2.5 days, quiet 2 days) whose Nth delivered burst is the last one, due at as_of + deltaH
   async function rung(bursts: number, deltaH: number) {
     const gap = GAPS[Math.min(bursts, 7) - 1]
     const lastAgo = gap - deltaH / 24
@@ -409,17 +411,17 @@ describe('11 ladder_due', () => {
     return p
   }
   for (let b = 1; b <= 7; b++) {
-    it(`rung ${b} (gap ${GAPS[b - 1]} days): holds when due inside the 3 day window or overdue at any age, frees when due further ahead`, async () => {
+    it(`rung ${b} (gap ${GAPS[b - 1]} days): holds when due inside the 2.5 day window or overdue at any age, frees when due further ahead`, async () => {
       const inside = await rung(b, -47)
       expect(await one(inside, 'scan_reopen'), 'due 47h ago').toMatchObject({ blocked_by: 'ladder_due' })
       expect((await one(inside, 'scan_reopen'))!.detail).toMatchObject({ ladder_bursts: b, ladder_gap_days: GAPS[b - 1] })
       expect(await one(await rung(b, -49), 'scan_reopen'), 'overdue by 49h').toMatchObject({ blocked_by: 'ladder_due' })
       if (b > 1) {
         expect(await one(await rung(b, 47), 'scan_reopen'), 'due in 47h').toMatchObject({ blocked_by: 'ladder_due' })
-        expect(await one(await rung(b, 71), 'scan_reopen'), 'due in 71h').toMatchObject({ blocked_by: 'ladder_due' })
+        expect(await one(await rung(b, 59), 'scan_reopen'), 'due in 59h').toMatchObject({ blocked_by: 'ladder_due' })
         expect(await one(await rung(b, 0), 'scan_reopen'), 'due now').toMatchObject({ blocked_by: 'ladder_due' })
       }
-      if (b > 2) expect(await one(await rung(b, 73), 'scan_reopen'), 'due in 73h').toMatchObject({ eligible: true, blocked_by: null })
+      if (b > 2) expect(await one(await rung(b, 61), 'scan_reopen'), 'due in 61h').toMatchObject({ eligible: true, blocked_by: null })
     })
   }
   it('an overdue rung holds at any age', async () => {
@@ -450,7 +452,15 @@ describe('11 ladder_due', () => {
   })
   describe('discard_pause and the frozen ladder', () => {
     const disc = (pid: string, o: MO = {}) => msg(pid, { draft: true, ago: 2, reason: 'discarded_in_inbox', blockedAgo: 2, ...o })
-    it('a discard in the last 7 days pauses the lane; older than that it does not hold but still freezes the ladder', async () => {
+    it('by default a discarded follow-up holds the lane for as long as the thread does not move, like the live lanes', async () => {
+      const a = await mk(); await disc(a.id)
+      expect(await why(a)).toBe('discard_pause')
+      const old = await mk({ closed: false }); await disc(old.id, { ago: 9, blockedAgo: 8 }) // older than a week, newer than our last send
+      expect(await why(old)).toBe('discard_pause')
+      expect((await one(old, 'second_resource'))!.detail).toMatchObject({ ladder_frozen_by_discard: true })
+    })
+    it('with discard_pause_days 7: a discard in the last 7 days pauses the lane; older than that it does not hold but still freezes the ladder', async () => {
+      await setCfg({ discard_pause_days: 7 })
       const a = await mk(); await disc(a.id)
       expect(await why(a)).toBe('discard_pause')
       const b = await mk({ closed: false }); await disc(b.id, { ago: 9, blockedAgo: 8 })
