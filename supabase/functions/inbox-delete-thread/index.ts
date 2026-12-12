@@ -59,6 +59,7 @@ const uni = (path: string, method = 'GET') =>
   fetch(`https://${DSN}/api/v1${path}`, {
     method,
     headers: { 'X-API-KEY': KEY!, accept: 'application/json' },
+    signal: AbortSignal.timeout(20_000),
   })
 
 Deno.serve(async (req) => {

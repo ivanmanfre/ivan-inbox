@@ -1,20 +1,32 @@
 // get-morning-brief — single aggregation endpoint for the Daily Brief surface in Ivan Listener.app.
 // Returns one JSON payload covering all panels. Panels never null; arrays default to [].
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 import { loadSpokenOutreach } from "./spoken-outreach.ts";
+import { corsHeaders, verifyBriefCaller } from "./auth.ts";
 const SB_URL = Deno.env.get("SUPABASE_URL");
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const N8N_HOST = Deno.env.get("N8N_HOST") ?? "https://n8n.ivanmanfredi.com";
 const N8N_KEY = Deno.env.get("N8N_API_KEY") ?? "";
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
-  "Content-Type": "application/json"
-};
-export async function buildBrief(req) {
+/**
+ * @param {Request} req
+ * @param {"service_role" | "authenticated" | null} [verifiedRole]
+ */
+export async function buildBrief(req, verifiedRole = null) {
+  const cors = corsHeaders(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", {
     headers: cors
   });
+  let callerRole = verifiedRole;
+  if (!callerRole) {
+    const auth = await verifyBriefCaller(req);
+    if (!auth.ok) {
+      return new Response(JSON.stringify({ error: auth.error }), {
+        status: auth.status,
+        headers: cors
+      });
+    }
+    callerRole = auth.role;
+  }
   const sb = createClient(SB_URL, SB_KEY);
   // --- mode (2026-07-25) ---
   // "full"   (default) — unchanged payload SHAPE; the Swift Brief decoder owns it.
@@ -28,20 +40,7 @@ export async function buildBrief(req) {
       return "full";
     }
   })();
-  // --- D11 gating (2026-07-25) --- full payload is authenticated-only.
-  // The gateway (verify_jwt=true) already validated the JWT signature; we only read
-  // the role claim here. Anon-key callers are forced to the counts shape — no approve
-  // tokens / PII ever reach an unauthenticated caller.
-  const callerRole = (()=>{
-    try {
-      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-      const payload = JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-      return payload.role ?? "anon";
-    } catch  {
-      return "anon";
-    }
-  })();
-  // Spoken mode is counts-only and skips the existing full/counts query blocks.
+  // Spoken mode is counts-only and skips the existing full/counts query blocks (caller already verified above).
   if (mode === "spoken") return new Response(JSON.stringify(await loadSpokenOutreach(sb, new Date())), { headers: cors });
   const countsMode = mode === "counts" || callerRole !== "authenticated" && callerRole !== "service_role";
   const cnt = async (q)=>(await q).count ?? 0;
@@ -698,7 +697,8 @@ export async function buildBrief(req) {
           headers: {
             "X-N8N-API-KEY": N8N_KEY,
             accept: "application/json"
-          }
+          },
+          signal: AbortSignal.timeout(5_000)
         });
         if (wr.ok) {
           const wj = await wr.json();
@@ -709,7 +709,8 @@ export async function buildBrief(req) {
         headers: {
           "X-N8N-API-KEY": N8N_KEY,
           accept: "application/json"
-        }
+        },
+        signal: AbortSignal.timeout(5_000)
       });
       if (r.ok) {
         const j = await r.json();

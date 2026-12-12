@@ -12,6 +12,7 @@
 // dry: true works for ANY of Ivan's own drafts in review, writes nothing and returns the full result (replay).
 // No supabase-js (as content-poland-read): plain fetch. Post text and keys are never logged.
 import { ASK_SLUG, buildAskBody, DAY_RE, PROMPT_SCOPE, proxyCall, proxyUrl, readAsk, UUID_RE } from '../_shared/content-card.ts'
+import { timingSafeEqual } from '../_shared/secret.ts'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 const CALL_TIMEOUT_MS = 120_000
@@ -21,7 +22,7 @@ const reply = (status: number, data: unknown) => new Response(JSON.stringify(dat
 Deno.serve(async (req) => {
   const secret = Deno.env.get('INBOX_PUSH_SECRET')
   if (!secret) return reply(503, { error: 'not_configured' })
-  if (req.headers.get('x-inbox-secret') !== secret) return reply(401, { error: 'unauthorized' })
+  if (!timingSafeEqual(req.headers.get('x-inbox-secret'), secret)) return reply(401, { error: 'unauthorized' })
   if (req.method !== 'POST') return reply(405, { error: 'method_not_allowed' })
 
   const base = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '')
@@ -33,6 +34,7 @@ Deno.serve(async (req) => {
         method: body === undefined ? 'GET' : 'POST',
         headers: { apikey: sk, Authorization: `Bearer ${sk}`, 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
       })
       if (!res.ok) { await res.body?.cancel(); return { data: null, ok: false } }
       return { data: await res.json(), ok: true }

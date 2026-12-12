@@ -29,6 +29,7 @@
 //      if the broker refuses, every one of them is unstamped again.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { timingSafeEqual } from '../_shared/secret.ts'
 import {
   buildBundle, type FeedRow, LAST_HEAD_CHARS, MUTED_FAMILIES, paceAllowance, scanForFresh,
   TOLD_WINDOW_MS, type ToldTurn, toldKeys,
@@ -137,7 +138,7 @@ Deno.serve(async (req) => {
   // 1. secret, before anything else touches the request
   const secret = Deno.env.get('INBOX_PUSH_SECRET')
   if (!secret) return err(503, 'bot_tick_not_configured')
-  if (req.headers.get('x-inbox-secret') !== secret) return err(401, 'unauthorized')
+  if (!timingSafeEqual(req.headers.get('x-inbox-secret'), secret)) return err(401, 'unauthorized')
   if (req.method !== 'POST') return err(405, 'method_not_allowed')
 
   const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
@@ -383,6 +384,7 @@ Deno.serve(async (req) => {
         prompt: bundle.text,
         system_append: briefBody,
       }),
+      signal: AbortSignal.timeout(45_000),
     })
   } catch (e) {
     await unstamp(db, groupKey, previousKeys)

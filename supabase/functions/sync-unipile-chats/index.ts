@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { timingSafeEqual } from "../_shared/secret.ts";
 
 // Keeps `unipile_chats` fed, so every DM in the inbox can carry a LinkedIn chat URL.
 //
@@ -20,8 +21,32 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const MAX_PAGES = 6;
 const PAGE = 100;
 
-Deno.serve(async () => {
+function isAuthorized(req: Request): boolean {
+  const pushSecret = Deno.env.get("INBOX_PUSH_SECRET");
+  const cronSecret = Deno.env.get("CRON_SECRET");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+  const headerSecret = req.headers.get("x-inbox-secret") ?? req.headers.get("x-cron-secret");
+  if (timingSafeEqual(headerSecret, pushSecret) || timingSafeEqual(headerSecret, cronSecret)) {
+    return true;
+  }
+
+  const authz = req.headers.get("authorization") ?? "";
+  const bearer = authz.replace(/^Bearer\s+/i, "").trim();
+  if (!bearer) return false;
+  return (
+    timingSafeEqual(bearer, serviceKey) ||
+    timingSafeEqual(bearer, cronSecret) ||
+    timingSafeEqual(bearer, pushSecret)
+  );
+}
+
+Deno.serve(async (req: Request) => {
   try {
+    if (!isAuthorized(req)) {
+      return json({ ok: false, stage: "auth", error: "unauthorized" }, 401);
+    }
+
     const dsn = Deno.env.get("UNIPILE_DSN") ?? Deno.env.get("FOLLOWER_UNIPILE_DSN");
     const key = Deno.env.get("UNIPILE_KEY") ?? Deno.env.get("FOLLOWER_UNIPILE_KEY");
     if (!dsn || !key) return json({ ok: false, stage: "config", error: "no unipile dsn/key" }, 500);
@@ -29,6 +54,7 @@ Deno.serve(async () => {
     const uni = (path: string) =>
       fetch(`https://${dsn}/api/v1${path}`, {
         headers: { "X-API-KEY": key, accept: "application/json" },
+        signal: AbortSignal.timeout(20_000),
       });
 
     // Read the seats rather than hardcoding them, so a new seat starts syncing on its own.

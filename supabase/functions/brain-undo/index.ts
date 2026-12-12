@@ -22,6 +22,7 @@ Deno.serve(async (req) => {
     method: 'POST',
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_token: t }),
+    signal: AbortSignal.timeout(15_000),
   })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) return page('Undo failed', 'The change was not undone. Nothing else was touched.', 500)

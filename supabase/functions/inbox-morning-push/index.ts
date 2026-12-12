@@ -1,11 +1,12 @@
 import webpush from 'npm:web-push@3.6.7'
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { timingSafeEqual } from '../_shared/secret.ts'
 
 // Morning brief push (fired by pg_cron at 09:30 UTC = 06:30 BA).
 // BORN-DEAD: no-ops until integration_config.morning_push_enabled = 'true'.
 // Auth mirrors inbox-push: x-inbox-secret header, verify_jwt off.
 Deno.serve(async (req) => {
-  if (req.headers.get('x-inbox-secret') !== Deno.env.get('INBOX_PUSH_SECRET'))
+  if (!timingSafeEqual(req.headers.get('x-inbox-secret'), Deno.env.get('INBOX_PUSH_SECRET')))
     return new Response('unauthorized', { status: 401 })
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   const { data: cfg } = await db.from('integration_config')
@@ -19,6 +20,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/get-morning-brief?mode=counts`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(20_000),
   })
   if (!res.ok) {
     console.log(JSON.stringify({ morning_push: 'counts_fetch_failed', status: res.status }))

@@ -22,6 +22,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { notify } from '../_shared/notify.ts'
+import { timingSafeEqual } from '../_shared/secret.ts'
 import { planCompletion } from './completion.ts'
 import { canSummarize, startSummary, summarizeBundle, SUMMARY_CLAIM } from './bundle-summary.ts'
 
@@ -113,7 +114,7 @@ async function sweep(db: SupabaseClient) {
 Deno.serve(async (req) => {
   const secret = Deno.env.get('INBOX_PUSH_SECRET')
   if (!secret) return err(503, 'turn_run_not_configured')
-  if (req.headers.get('x-inbox-secret') !== secret) return err(401, 'unauthorized')
+  if (!timingSafeEqual(req.headers.get('x-inbox-secret'), secret)) return err(401, 'unauthorized')
   if (req.method !== 'POST') return err(405, 'method_not_allowed')
 
   let p: Record<string, unknown>

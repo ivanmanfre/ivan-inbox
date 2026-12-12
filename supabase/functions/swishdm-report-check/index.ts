@@ -14,6 +14,7 @@
 // Nothing is sent to the requester. Nothing here ever pushes to the phone: only the insert trigger rings.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { notify } from '../_shared/notify.ts'
+import { timingSafeEqual } from '../_shared/secret.ts'
 import {
   buildPrompt, cardBody, cardTitle, emailMatch, htmlFacts, normDomain, parseVerdict, publicHost,
   type Evidence, type RequestRow, type SiteFacts, type StoreLeadsFacts, type Verdict,
@@ -249,7 +250,7 @@ async function runCheck(db: SupabaseClient, requestId: string, claimedRef: { att
 Deno.serve(async (req) => {
   const secret = Deno.env.get('INBOX_PUSH_SECRET')
   if (!secret) return reply(503, { error: 'not_configured' })
-  if (req.headers.get('x-inbox-secret') !== secret) return reply(401, { error: 'unauthorized' })
+  if (!timingSafeEqual(req.headers.get('x-inbox-secret'), secret)) return reply(401, { error: 'unauthorized' })
   if (req.method !== 'POST') return reply(405, { error: 'method_not_allowed' })
   let body: { request_id?: unknown; wait?: unknown }
   try { body = await req.json() } catch { return reply(400, { error: 'bad_json' }) }

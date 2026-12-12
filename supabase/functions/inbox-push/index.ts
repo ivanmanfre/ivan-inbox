@@ -1,9 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { sendPush } from '../_shared/push-send.ts'
 import { presentPush } from '../_shared/alert-kinds.ts'
+import { timingSafeEqual } from '../_shared/secret.ts'
 
 Deno.serve(async (req) => {
-  if (req.headers.get('x-inbox-secret') !== Deno.env.get('INBOX_PUSH_SECRET'))
+  if (!timingSafeEqual(req.headers.get('x-inbox-secret'), Deno.env.get('INBOX_PUSH_SECRET')))
     return new Response('unauthorized', { status: 401 })
   const { message_id } = await req.json()
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
