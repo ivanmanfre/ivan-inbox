@@ -361,6 +361,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
       } catch (e) {
         deps.log('route_error', { route, name: e instanceof Error ? e.name : 'unknown' })
         o = err('internal')
+        write = false // an enrol that threw (the gate itself may have failed) leaves no unauthenticated row
       }
       if (write) await audit(null, route, o, { ...extra, ms: deps.now().getTime() - started })
       return respond(o)

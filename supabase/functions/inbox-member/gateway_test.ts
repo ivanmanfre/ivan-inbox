@@ -500,6 +500,13 @@ Deno.test('F1 AUDIT no row without a resolved member, none for a rate-limited en
   eq(w.fake.gate.length - gateRows, 0, 'and no gate row')
 })
 
+Deno.test('N1 AUDIT an enrol whose gate call throws writes no audit row', async () => {
+  const w = await world()
+  w.fake.enrolGate = () => Promise.reject(new Error('gate down'))
+  for (let i = 0; i < 100; i++) eq((await call(w, 'enrol', { code: 'ZZZZ-ZZZZ' }, { token: null })).status, 500, `internal ${i}`)
+  eq(w.fake.audits.length, 0, 'no unauthenticated row when the gate itself fails')
+})
+
 Deno.test('F2 IP: cf-connecting-ip, then x-real-ip, then the LAST x-forwarded-for hop; HMAC with the server secret', async () => {
   const req = (h: Record<string, string>) => new Request('https://example.invalid/functions/v1/inbox-member/enrol', { method: 'POST', headers: h })
   eq(clientIp(req({ 'cf-connecting-ip': '192.0.2.1', 'x-real-ip': '192.0.2.2', 'x-forwarded-for': '192.0.2.3' })), '192.0.2.1', 'cf first')
