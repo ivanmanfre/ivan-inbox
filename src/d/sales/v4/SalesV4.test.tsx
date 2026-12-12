@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { CallRow } from '../../../lib/transcripts'
 import type { DRoute } from '../../route'
 
+const salesDataMounts = vi.hoisted(() => ({ n: 0 }))
 const now = new Date('2026-11-17T10:00:00Z')
 const mk = (id: string, ivanPct: number | null): CallRow => ({
   id, title: 'Meet', date: '2026-11-10T13:00:00Z', duration_minutes: 30, participants: ['Ivan Manfredi', 'Ada'],
@@ -31,7 +32,7 @@ vi.mock('../../ui/AnswerRow', () => ({
   AnswerRow: ({ title, tools }: { title: ReactNode; tools: ReactNode }) => <><h1>{title}</h1>{tools}</>,
 }))
 vi.mock('../useSalesData', () => ({
-  useSalesData: () => ({
+  useSalesData: () => (salesDataMounts.n++, {
     now, week: { from: '2026-11-16', to: '2026-11-22' }, events: [], packs: [], calls,
     state: { events: 'ok', packs: 'ok', calls: 'ok' }, saved: {}, eventsError: '', retry: () => {},
   }),
@@ -76,4 +77,16 @@ it('shows a recorded no-show without a transcript and keeps missing outcomes unc
   expect(screen.getByText('Unconfirmed')).toBeTruthy()
   expect(screen.getByText('Follow-up open')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Prospect B' }).getAttribute('href')).toBe('#exp/d/dms?seat=ivan&thread=prospect-b')
+})
+
+it('the Email lists and Call results sub-screens (Orbit takes the same branch, not rendered here: it needs the Shell confirm provider) do not mount the Sales data; the Sales screen does', async () => {
+  salesDataMounts.n = 0
+  const r = render(<SalesPage layout="phone" route={route('', 'results')} navigate={() => {}} />)
+  expect(await screen.findByText('No-show')).toBeTruthy()
+  r.unmount()
+  render(<SalesPage layout="desktop" route={route('', 'email')} navigate={() => {}} />)
+  cleanup()
+  expect(salesDataMounts.n).toBe(0)
+  render(<SalesPage layout="desktop" route={route()} navigate={() => {}} />)
+  expect(salesDataMounts.n).toBeGreaterThan(0)
 })

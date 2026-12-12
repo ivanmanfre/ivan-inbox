@@ -2,7 +2,7 @@
 // Verb wiring: each key calls TODAY'S lib write with today's arguments, both legs on a pair,
 // and the two-way discard passes the mode. The lib is mocked; the rules under it are not.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderInFrame } from '../test-utils'
 
 vi.mock('../../lib/inbox', async orig => {
@@ -13,7 +13,7 @@ vi.mock('../../lib/inbox', async orig => {
     snoozeDraft: vi.fn(async () => {}), unsnoozeDraft: vi.fn(async () => {}), restoreDraft: vi.fn(async () => true),
     discardLegs: vi.fn(async () => []), composeReply: vi.fn(async () => []), markThreadRead: vi.fn(async () => {}),
     emailReplyTarget: vi.fn(async () => ({ recipient_email: 'ofir.b@doktorabc.com', message_text_prefix: 'Subject: Re: Meeting\n\n' })),
-    markSpam: vi.fn(async () => {}), markNotSpam: vi.fn(async () => {}),
+    markSpam: vi.fn(async () => {}), markNotSpam: vi.fn(async () => {}), deleteThread: vi.fn(async () => ({ keptOnLinkedIn: false })),
     readSendState: vi.fn(async () => []), findLandedReply: vi.fn(async () => null),
   }
 })
@@ -33,11 +33,12 @@ vi.mock('../../lib/emailCompositionSave', async orig => ({
   }),
 }))
 
+vi.mock('./solved', async orig => ({ ...(await orig<typeof import('./solved')>()), writeSolved: vi.fn(async () => {}) }))
 vi.mock('../../lib/rejectedDm', async orig => ({ ...(await orig<typeof import('../../lib/rejectedDm')>()), sendRejectedDm: vi.fn(async () => {}), editHeldDm: vi.fn(async () => {}) }))
 import { editHeldDm, sendRejectedDm } from '../../lib/rejectedDm'
 import * as lib from '../../lib/inbox'
 import { DmAsks } from './asks'
-import { NOW, drafted, msg, threads } from './fixtures'
+import { NOW, drafted, msg, threads, owedNoDraft } from './fixtures'
 import { ThreadPane } from './Thread'
 import { NO_ANSWER_NOT_SENT, NO_ANSWER_UNCHECKED, useDmVerbs } from './verbs'
 import { NoAnswerError } from '../../lib/noAnswer'
@@ -838,3 +839,84 @@ describe('after an action, the next Needs you thread (#9)', () => {
     await waitFor(() => expect(lib.restoreDraft).toHaveBeenCalledWith(t.draft!.id))
   })
 })
+
+// N1 (2026-12-12): every verb tells the list WHICH conversation it wrote, so the list re-reads that conversation
+// (plus a changed-since sweep) instead of the whole view. deleteSeat alone keeps the whole read: its edge function
+// closes the person on every lane (other prospect rows, unipile_chats) with no stamp the sweep can see.
+describe('N1: each verb names the conversation it wrote', () => {
+  let v!: ReturnType<typeof useDmVerbs>
+  function Grab() { v = useDmVerbs(ctx); return null }
+  const grab = () => renderInFrame(<DmAsks><Grab /></DmAsks>, { hash: '#exp/d/dms' })
+  const ed = (t: Thread) => ({ main: t.draft!.message_text, email: null, companion: null })
+  const one = (pid: string) => threads(drafted(pid, { prospect_name: 'Nora Vale', client_id: 'arch' }))[0]
+  const lastRefresh = () => ctx.refresh.mock.calls.at(-1)
+  const press = async (verb: string) => fireEvent.click(await waitFor(() => { const b = key(verb); expect(b).not.toBeNull(); return b }))
+  const noWholeRead = () => expect(ctx.refresh.mock.calls.every(c => Array.isArray(c[0]) && c[0].length > 0)).toBe(true)
+
+  it('approve & send', async () => {
+    grab(); const t = one('p-send')
+    let r!: Promise<string | null>
+    act(() => { r = v.send(t, ed(t)) })
+    await press('confirm-send')
+    expect(await r).toBeNull()
+    expect(lastRefresh()).toEqual([['p-send']]); noWholeRead()
+  })
+
+  it('discard, then its Undo', async () => {
+    grab(); const t = one('p-disc')
+    let r!: Promise<string | null>
+    act(() => { r = v.discard(t) })
+    await press('discard-confirm')
+    expect(await r).toBeNull()
+    expect(lastRefresh()).toEqual([['p-disc']])
+    fireEvent.click(await screen.findByText('Undo'))
+    await waitFor(() => expect(ctx.refresh).toHaveBeenCalledTimes(2))
+    expect(lastRefresh()).toEqual([['p-disc']]); noWholeRead()
+  })
+
+  it('quick discard, mark as solved, Later, spam and not spam', async () => {
+    grab()
+    await act(async () => { await v.quickDiscard(one('p-quick')) })
+    expect(lastRefresh()).toEqual([['p-quick']])
+    await act(async () => { await v.solved(threads(owedNoDraft('p-solve', { client_id: 'arch' }))[0]) })
+    expect(lastRefresh()).toEqual([['p-solve']])
+    await act(async () => { await v.bringBackNow(one('p-later')) })
+    expect(lastRefresh()).toEqual([['p-later']])
+    const s1 = v.spam(one('p-spam'))
+    await press('confirm-spam')
+    await act(async () => { await s1 })
+    expect(lastRefresh()).toEqual([['p-spam']])
+    await act(async () => { await v.notSpam(one('p-ham')) })
+    expect(lastRefresh()).toEqual([['p-ham']]); noWholeRead()
+  })
+
+  it('a bulk discard names every conversation it touched', async () => {
+    grab()
+    const p = v.bulkDiscard([one('p-b1'), one('p-b2')], 'Stale.')
+    await press('confirm-bulk')
+    await act(async () => { await p })
+    expect(lastRefresh()).toEqual([['p-b1', 'p-b2']]); noWholeRead()
+  })
+
+  it('a failed write still re-reads its conversation, so the screen ends on server truth', async () => {
+    grab(); const t = one('p-fail')
+    vi.mocked(editHeldDm).mockRejectedValueOnce(new Error('Server said no'))
+    let r!: Promise<unknown>
+    act(() => { r = v.editHeld(t, t.draft!, 'new words') })
+    expect(await r).toBeNull()
+    expect(lastRefresh()).toEqual([['p-fail']])
+    vi.mocked(lib.discardLegs).mockRejectedValueOnce(new Error('Offline'))
+    await act(async () => { await v.quickDiscard(one('p-fail2')) })
+    expect(lastRefresh()).toEqual([['p-fail2']]); noWholeRead()
+  })
+
+  it('delete from the seat keeps the whole read', async () => {
+    grab(); const t = one('p-del')
+    let r!: Promise<boolean>
+    act(() => { r = v.deleteSeat(t) })
+    await press('confirm-delete')
+    expect(await r).toBe(true)
+    expect(lastRefresh()).toEqual([])
+  })
+})
+

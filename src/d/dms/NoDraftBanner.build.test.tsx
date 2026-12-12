@@ -26,7 +26,7 @@ it('shows the draft date on an active check-back', () => {
 })
 
 it('Ivan lane: an audit build after the yes replaces "no draft"', async () => {
-  vi.mocked(fetchBuildRaw).mockResolvedValue({ sw: null, sb: { requested_at: at(0.5), first_requested_at: at(0.5), attempts: 1 } })
+  vi.mocked(fetchBuildRaw).mockResolvedValue({ sw: null, sb: { requested_at: at(0.2), first_requested_at: at(0.2), attempts: 1 } })
   const [t] = threads(owedNoDraft('p1', { prospect_name: 'Alex Example', client_id: 'ivan' }, 1))
   render(<NoDraftBanner t={t} now={NOW} />)
   expect(await screen.findByText(/Alex said yes to the audit\. It is being built now/)).toBeTruthy()

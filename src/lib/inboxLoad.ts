@@ -12,10 +12,13 @@ import { dedupeMessages, fetchDraftContextGaps, fetchDraftEmailStamps, fetchEmai
  * open app does; a second assembly would drift and the saved copy would lie.
  */
 const FIRST_ROWS_REUSE_MS = 10_000
+/** The early side probes also feed the final assemble while they are this young (they started with the rows read). */
+export const EARLY_PROBES_REUSE_MS = 60_000
 
 export async function loadInbox(knownRows: number, onNewest?: (threads: Thread[], priority?: boolean) => void): Promise<{ viewRows: InboxMessage[]; rows: InboxMessage[]; threads: Thread[] }> {
   let settled = false
   let priorityPainted = false
+  const earlyAt = Date.now()
   const early = onNewest ? sideProbes() : null
   // Complete histories for every Needs-you and Coming-up candidate go first.
   // Classification remains the existing client rule; the full archive follows.
@@ -30,8 +33,13 @@ export async function loadInbox(knownRows: number, onNewest?: (threads: Thread[]
   }
   const viewRows = await fetchMessages(knownRows, !priorityPainted && early && onNewest ? rows =>
     assembleInbox(rows, early).then(r => { if (!settled) onNewest(r.threads, false) }, () => {}) : undefined)
-  const full = await assembleInbox(viewRows)
+  // 2026-12-12 (F4-c): every row is in, so a newest-page paint still assembling is no longer wanted (the
+  // complete list follows), and the final assemble reuses the early probes instead of reading the same
+  // four again. They started with this read, so a row written while it ran can carry a probe value up to
+  // that old until the next re-read of its conversation (realtime owes it); past 60 s (a very slow
+  // read) the final assemble reads its own, as before.
   settled = true
+  const full = await assembleInbox(viewRows, early && Date.now() - earlyAt < EARLY_PROBES_REUSE_MS ? early : null)
   return { viewRows, ...full }
 }
 
@@ -42,17 +50,21 @@ export async function loadInbox(knownRows: number, onNewest?: (threads: Thread[]
  * place). Null = the first-rows RPC is absent, so the caller takes the whole read instead.
  */
 export async function loadPriority(): Promise<{ viewRows: InboxMessage[]; rows: InboxMessage[]; threads: Thread[] } | null> {
+  // 2026-12-12 (F4-b): the side probes go out WITH the rows read, not after it (one serial hop fewer on
+  // every phone cold open). Same four requests; each still degrades on its own (sideProbes).
+  const probes = sideProbes()
   const read = await readFirstRows(FIRST_ROWS_REUSE_MS)
   if (!read) return null
   // Deduped the way the whole read (fetchMessages) and the per-seat counts dedupe their rows.
   const viewRows = dedupeMessages(read)
-  return { viewRows, ...(await assembleInbox(viewRows)) }
+  return { viewRows, ...(await assembleInbox(viewRows, probes)) }
 }
 
-type Probes = [Set<string>, Map<string, DraftEmailStamp> | null, Map<string, { recipient_email: string; email_cc: string[] }>, Awaited<ReturnType<typeof fetchDeferredCheckbacks>>]
+export type Probes = [Set<string>, Map<string, DraftEmailStamp> | null, Map<string, { recipient_email: string; email_cc: string[] }>, Awaited<ReturnType<typeof fetchDeferredCheckbacks>>]
 
-/** Row-independent side probes, each degrading on its own (see assembleInbox). */
-function sideProbes(): Promise<Probes> {
+/** Row-independent side probes, each degrading on its own (see assembleInbox). Never rejects.
+ *  Exported so a caller can start them WITH its rows read and hand them to assembleInbox. */
+export function sideProbes(): Promise<Probes> {
   return Promise.all([
     fetchManualReplyIds().catch(() => new Set<string>()),
     fetchDraftEmailStamps().catch(() => null),

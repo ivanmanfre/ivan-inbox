@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { emptyReadOverRows, fetchOpsDrafts, isStaleComment, OUTBOUND_MAX_AGE_MS, type OpsDraft } from '../lib/ops'
 import { forget, recall, remember } from '../lib/pageMemo'
+import { onResume } from '../lib/resume'
 import { currentUserId } from '../lib/swr'
 
 const MEMO = 'ops:drafts'
@@ -99,14 +100,10 @@ export function useOps(enabled = true) {
     const ch = supabase.channel(topic)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ops_drafts' }, refresh)
       .subscribe()
-    const onFocus = () => refresh()
-    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
-    window.addEventListener('focus', onFocus)
-    document.addEventListener('visibilitychange', onVisible)
+    const offResume = onResume(refresh)
     return () => {
       supabase.removeChannel(ch)
-      window.removeEventListener('focus', onFocus)
-      document.removeEventListener('visibilitychange', onVisible)
+      offResume()
     }
   }, [refresh, topic, enabled])
   return { drafts, loading, error, loadedAt, saved, refresh, markDone }

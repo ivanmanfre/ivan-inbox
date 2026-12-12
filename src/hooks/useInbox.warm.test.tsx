@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   fullReads: 0,
   fetched: [] as string[][],
   saved: [] as { rows: number; watermark: string; fullAt: number }[],
+  order: [] as string[],
+  probesGiven: [] as boolean[],
 }))
 vi.mock('../lib/supabase', () => ({ supabase: { channel: () => { const ch = { on: () => ch, subscribe: () => ch }; return ch }, removeChannel: () => {} } }))
 vi.mock('../lib/inboxCache', () => ({ readInboxCache: () => null, writeInboxCache: () => {} }))
@@ -34,7 +36,7 @@ vi.mock('../lib/inboxDelta', async () => {
   const real = await vi.importActual<typeof import('../lib/inboxDelta')>('../lib/inboxDelta')
   return {
     ...real,
-    changedSince: async (since: string | null) => ({ now: '2026-11-15T20:00:00.000Z', ids: since === null ? [] : h.changed }),
+    changedSince: async (since: string | null) => { if (since !== null) h.order.push('delta'); return { now: '2026-11-15T20:00:00.000Z', ids: since === null ? [] : h.changed } },
     fetchConversations: async (ids: string[]) => { h.fetched.push(ids); return h.fresh.filter(m => ids.includes(m.prospect_id)) },
   }
 })
@@ -42,7 +44,8 @@ vi.mock('../lib/inboxLoad', async () => {
   const { groupThreads } = await vi.importActual<typeof import('../lib/inbox')>('../lib/inbox')
   const assemble = async (rows: InboxMessage[]) => ({ rows, threads: groupThreads(rows, new Set()) })
   return {
-    assembleInbox: assemble,
+    assembleInbox: async (rows: InboxMessage[], probes?: unknown) => { h.probesGiven.push(probes != null); return assemble(rows) },
+    sideProbes: async () => { h.order.push('probes'); return null },
     loadInbox: async () => {
       h.fullReads++
       const all = [row('a1', 'A', '2026-11-01T10:00:00+00:00'), row('z1', 'Z', '2026-11-15T19:00:00+00:00')]
@@ -59,7 +62,7 @@ const snap = (fullAt = '2026-11-15T19:45:00.000Z') => ({ user: 'u1', watermark: 
 describe('useInbox warm start from the device snapshot', () => {
   beforeEach(() => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-15T20:00:00.000Z'))
-    h.snapshot = null; h.changed = []; h.fresh = []; h.fullReads = 0; h.fetched = []; h.saved = []
+    h.snapshot = null; h.changed = []; h.fresh = []; h.fullReads = 0; h.fetched = []; h.saved = []; h.order = []; h.probesGiven = []
   })
   afterEach(() => { cleanup(); vi.useRealTimers() })
 
@@ -74,6 +77,17 @@ describe('useInbox warm start from the device snapshot', () => {
     expect(result.current.loadedAt).not.toBeNull()
     expect(result.current.threads.map(t => t.prospect_id).sort()).toEqual(['A', 'B', 'C'])
     expect(result.current.threads.find(t => t.prospect_id === 'B')!.last.message_text).toBe('edited text')
+  })
+
+  it('F4-b: the side probes go out with the delta read and feed its assemble', async () => {
+    h.snapshot = snap()
+    h.changed = ['B']
+    h.fresh = [row('b1', 'B', '2026-11-02T10:00:00+00:00', 'edited text')]
+    const { result } = renderHook(() => useInbox())
+    await settle()
+    expect(h.order.slice(0, 2)).toEqual(['probes', 'delta'])
+    expect(h.probesGiven).toEqual([true])
+    expect(result.current.loadedAt).not.toBeNull()
   })
 
   it('nothing moved: the snapshot lands as read, still with no whole read', async () => {

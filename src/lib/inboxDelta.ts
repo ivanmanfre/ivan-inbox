@@ -75,22 +75,51 @@ export function prospectOfEvent(p: Payload, idToProspect: ReadonlyMap<string, st
   return id ? idToProspect.get(id) ?? null : null
 }
 
+/* 2026-12-12: the conversation re-read goes through public.inbox_phone_rows_r2(p_ids uuid[]) first, the row
+   builder the paged whole read (inbox_phone_messages_page_r2) and the first-rows read already use. Checked
+   live: it RETURNS SETOF inbox_messages_v with the view's exact select list and joins, SECURITY INVOKER like
+   the view (security_invoker=on, same RLS), and its copy_route join (inbox_phone_copy_routes_r2) is the
+   view's inbox_arch_copy_route_v restricted to p_ids, where every route is computed from that prospect's own
+   rows. So the rows are the same; the view read computed the ARCH routes for every ARCH prospect each time
+   (live mean ~1.2 s), the RPC only for these (~3 ms on a copy). It returns a SET, so PostgREST still clamps a
+   response at 1,000 rows: it is paged with the same order + range as the view read. Any RPC failure (missing
+   function, 4xx/5xx, a payload that is not an array) reads that chunk from the view instead, as before. */
+const CONV_PAGE = 1000
+
+type Page = { data: unknown; error: unknown }
+async function pagedChunk(page: (from: number) => PromiseLike<Page>, strict: boolean): Promise<InboxMessage[]> {
+  const rows: InboxMessage[] = []
+  for (let from = 0; ; from += CONV_PAGE) {
+    const { data, error } = await page(from)
+    if (error) throw error
+    if (strict && !Array.isArray(data)) throw new Error('inbox_phone_rows_r2 returned no rows array')
+    rows.push(...(data as InboxMessage[]))
+    if (!data || (data as InboxMessage[]).length < CONV_PAGE) break
+  }
+  return rows
+}
+
+const viewPage = (chunk: string[]) => (from: number) => supabase.from('inbox_messages_v').select('*')
+  .in('prospect_id', chunk)
+  .order('created_at', { ascending: true }).order('id', { ascending: true })
+  .range(from, from + CONV_PAGE - 1)
+const rpcPage = (chunk: string[]) => (from: number) => supabase.rpc('inbox_phone_rows_r2', { p_ids: chunk })
+  .order('created_at', { ascending: true }).order('id', { ascending: true })
+  .range(from, from + CONV_PAGE - 1)
+
 /** Every row of these conversations, in full-read order. Chunked (PostgREST `in()` dies around 16 KB). */
 export async function fetchConversations(prospectIds: readonly string[]): Promise<InboxMessage[]> {
   const chunks: string[][] = []
   for (let i = 0; i < prospectIds.length; i += ID_CHUNK) chunks.push(prospectIds.slice(i, i + ID_CHUNK))
+  let warned = false
   const parts = await Promise.all(chunks.map(async chunk => {
-    const rows: InboxMessage[] = []
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from('inbox_messages_v').select('*')
-        .in('prospect_id', chunk)
-        .order('created_at', { ascending: true }).order('id', { ascending: true })
-        .range(from, from + 999)
-      if (error) throw error
-      rows.push(...(data as InboxMessage[]))
-      if (!data || data.length < 1000) break
+    try {
+      return await pagedChunk(rpcPage(chunk), true)
+    } catch (e) {
+      if (!warned) { warned = true; console.warn('[inbox] inbox_phone_rows_r2 failed; reading the conversations from inbox_messages_v instead', e) }
+      // The whole chunk is read again from the view, so an RPC page never mixes with a view page.
+      return pagedChunk(viewPage(chunk), false)
     }
-    return rows
   }))
   return parts.flat()
 }

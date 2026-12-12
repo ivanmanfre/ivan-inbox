@@ -39,8 +39,10 @@ export type VerbCtx = {
   swishdmSeatName?: (t: Thread) => string | null
   /** Preserve the open editor before a row can leave the queue. */
   prepareQuickDiscard?: () => boolean
-  /** Re-read the list (and the frame's DM counts). */
-  refresh: () => void
+  /** Re-read the list (and the frame's DM counts). `pids`: the conversations this verb wrote; the list then
+   *  re-reads those plus a changed-since sweep instead of the whole view (2026-12-12, N1). No ids = the whole
+   *  view, as before. Every call below names its conversation except deleteSeat (see the table below). */
+  refresh: (pids?: readonly string[]) => void
   /** Optimistic: show these rows changed until the next read lands. */
   patch: (ids: string[], p: Partial<InboxMessage>) => void
   /** Show a solve (or its undo) at once on every reader of the frame's inbox. */
@@ -84,6 +86,13 @@ export function legName(m: InboxMessage): string {
 
 const isBump = (m: InboxMessage) => /stall_bump|_bump_|bump_v/.test(m.ai_model ?? '')
 
+// ctx.refresh([pid]) (2026-12-12, N1): every verb below writes only its own conversation's outreach_messages
+// rows (approve RPCs, discard/restore, snooze, save, send-via, cc, file, holds, redraft, the hand reply insert)
+// and/or its own outreach_prospects row (writeSolved, markSpam, markNotSpam: all stamp updated_at), so the
+// list re-reads that conversation (view rows, prospect columns, side probes, evidence) plus a changed-since
+// sweep that catches any message a trigger touched elsewhere. deleteSeat alone calls ctx.refresh() (the whole
+// view): its edge function closes the person on every lane, which no stamp or revision row reports.
+
 export function useDmVerbs(ctx: VerbCtx) {
   const quickPending = useRef(new Set<string>())
   // "Jonathan’s LinkedIn" / "Zeke’s LinkedIn", or "the SwishDM LinkedIn" while the owner is not proven.
@@ -104,14 +113,14 @@ export function useDmVerbs(ctx: VerbCtx) {
       // LinkedIn will not deliver to this person: one neutral line, never a failure (Ivan 10-21).
       if (kind === 'unreachable') {
         toast.show({ message: `Not delivered: ${t.prospect_name} ${(r.send_blocked_reason ?? '').includes('blocked_recipient') ? 'blocked messages' : 'can\u2019t receive messages'} on LinkedIn` })
-        ctx.refresh()
+        ctx.refresh([t.prospect_id])
         return
       }
       // Every hold that reaches here is final: nothing retries it (dispatch_error is written on the 3rd and last try).
       toast.show({ tone: 'failed', ms: 15_000,
         message: `Not sent to ${t.prospect_name}: ${heldReasonText(r.send_blocked_reason)}`,
         sub: 'It was held after you pressed Send. Your text is kept: open the thread to edit it or send anyway.' })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
     })
 
     async function saveCcs(t: Thread, ed: Edits) {
@@ -175,7 +184,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       try {
         const saved = await setDraftSendVia(t.draft.id, mode)
         ctx.patch([t.draft.id], saved)
-        ctx.refresh()
+        ctx.refresh([t.prospect_id])
         return true
       } catch (e) { fail(`Channel choice not saved: ${errText(e)}`); return false }
     }
@@ -184,7 +193,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       if (!t.draft || t.client_id !== 'ivan') throw new Error('Open a LinkedIn reply draft first.')
       const evidence = await changeDraftFile(t.draft.id, t.draft.draft_evidence?.dm_attachment?.id ?? null, change)
       ctx.patch([t.draft.id], { draft_evidence: evidence })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
     }
 
     /** Approve & send (both legs on a pair). Always asks first, as today's thread does.
@@ -240,7 +249,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       } catch (e) {
         if (!isNoAnswer(e)) { const m = errText(e); fail(`Not sent: ${m}`); return m }
         const ok = await landed([draft.id])
-        if (!ok) { const m = ok === false ? NO_ANSWER_NOT_SENT : NO_ANSWER_UNCHECKED; fail(m); ctx.refresh(); return m }
+        if (!ok) { const m = ok === false ? NO_ANSWER_NOT_SENT : NO_ANSWER_UNCHECKED; fail(m); ctx.refresh([t.prospect_id]); return m }
       }
       // The SwishDM approval clears the review hold on the row. Without the same here the approved reply reads as
       // held: the thread shows "owed a reply, no draft" until the next read lands (Siddik Patel, 2026-11-13).
@@ -269,7 +278,7 @@ export function useDmVerbs(ctx: VerbCtx) {
         ? { message: `Approved the reply to ${t.prospect_name}.${nx}`, sub: `${cap(swishSender(t))} sender picks it up within about 10 minutes. A reply you approve does not wait for the send window.` }
         : { message: `Queued to ${t.prospect_name}.${nx}`, sub: 'The sender picks it up within about 2 minutes.' })
       if (!swish) watch(t, half ? [draft.id] : [draft.id, ...(comp ? [comp.id] : [])])
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       return half
     }
 
@@ -283,7 +292,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       if (!ok) return
       let went: boolean | null = true
       try { await sendRejectedDm(m, threadChatId(t)) } catch (e) {
-        if (!isNoAnswer(e)) { fail(`Not queued: ${errText(e)}`); ctx.refresh(); return }
+        if (!isNoAnswer(e)) { fail(`Not queued: ${errText(e)}`); ctx.refresh([t.prospect_id]); return }
         went = await landed([m.id])
         if (!went) fail(went === false ? NO_ANSWER_NOT_SENT : NO_ANSWER_UNCHECKED)
       }
@@ -292,7 +301,7 @@ export function useDmVerbs(ctx: VerbCtx) {
         toast.show({ message: `Queued to ${t.prospect_name}.`, sub: 'The sender picks it up within about 2 minutes.' })
         watch(t, [m.id])
       }
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
     }
 
     /** Ivan 10-21 (Leighton Penrose): save an edit to a held message. It stays held, nothing is sent; Send
@@ -302,13 +311,13 @@ export function useDmVerbs(ctx: VerbCtx) {
       if (!text.trim()) { fail('The message is empty. Nothing was saved.'); return null }
       if (text === m.message_text) return m
       try { await editHeldDm(m, text) } catch (e) {
-        if (!isNoAnswer(e)) { fail(`Not saved: ${errText(e)}`); ctx.refresh(); return null }
+        if (!isNoAnswer(e)) { fail(`Not saved: ${errText(e)}`); ctx.refresh([t.prospect_id]); return null }
         const ok = await landed([m.id], r => r.message_text === text)
-        if (!ok) { fail(ok === false ? 'No answer from the server. The edit was not saved and nothing was sent: try again.' : NO_ANSWER_UNCHECKED); ctx.refresh(); return null }
+        if (!ok) { fail(ok === false ? 'No answer from the server. The edit was not saved and nothing was sent: try again.' : NO_ANSWER_UNCHECKED); ctx.refresh([t.prospect_id]); return null }
       }
       ctx.patch([m.id], { message_text: text, approved_at: null })
       if (!opts.quiet) toast.show({ message: `Saved the held message to ${t.prospect_name}.`, sub: 'Still held. Nothing was sent.' })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       return { ...m, message_text: text, approved_at: null }
     }
 
@@ -320,10 +329,10 @@ export function useDmVerbs(ctx: VerbCtx) {
         message: 'It will not be sent. It stays under Discarded for 3 days.', confirmText: 'Discard', verb: 'confirm-discard-held' })
       if (!ok) return
       let failed
-      try { failed = await discardLegs([m]) } catch (e) { fail(`Not discarded: ${errText(e)}`); ctx.refresh(); return }
-      if (failed.length) { fail(failed.map(legFailureText).join(' ')); ctx.refresh(); return }
+      try { failed = await discardLegs([m]) } catch (e) { fail(`Not discarded: ${errText(e)}`); ctx.refresh([t.prospect_id]); return }
+      if (failed.length) { fail(failed.map(legFailureText).join(' ')); ctx.refresh([t.prospect_id]); return }
       ctx.patch([m.id], { send_blocked_reason: 'discarded_in_inbox', send_blocked_at: new Date().toISOString(), discard_mode: null })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       // A message stopped on purpose is never brought back as a sendable draft by Undo.
       toast.show({ message: `Discarded the ${stopped ? 'stopped' : 'held'} message to ${t.prospect_name}.`, sub: 'It stays under Discarded for 3 days.',
         action: stopped ? undefined : { label: 'Undo', verb: 'undo', run: () => { void undoDiscard([m]) } } })
@@ -341,9 +350,9 @@ export function useDmVerbs(ctx: VerbCtx) {
           if (!(await requestRedraft(leg.id, shown, note))) throw new Error('This draft changed (approved, sent or edited somewhere else). Refresh and try again.')
           done.push(leg.id)
         }
-      } catch (e) { const m = errText(e); fail(m); ctx.refresh(); return m }
+      } catch (e) { const m = errText(e); fail(m); ctx.refresh([t.prospect_id]); return m }
       ctx.patch(done, { send_blocked_reason: REDRAFT_REASON, send_blocked_at: new Date().toISOString() })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       toast.show({ message: `Writing a new follow-up for ${first(t)}.`, sub: 'It shows up here within about 15 minutes. Nothing is sent until you approve it.' })
       return null
     }
@@ -365,7 +374,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       try { failed = await discardLegs(legs, ans === 'myself' ? REPLY_MYSELF : null) } catch (e) { const m = errText(e); fail(m); return m }
       const gone = legs.filter(l => !failed.some(f => f.leg.id === l.id))
       ctx.patch(gone.map(l => l.id), { send_blocked_reason: 'discarded_in_inbox', send_blocked_at: new Date().toISOString(), discard_mode: ans === 'myself' ? REPLY_MYSELF : null })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       if (failed.length) { const m = failed.map(legFailureText).join(' '); fail(m); return m }
       toast.show({
         message: `Discarded the draft to ${t.prospect_name}.${next(t)}`,
@@ -397,7 +406,7 @@ export function useDmVerbs(ctx: VerbCtx) {
         }
         if (failed.length) fail(failed.map(legFailureText).join(' '))
       } catch (e) { fail(`Could not discard: ${errText(e)}`) }
-      finally { quickPending.current.delete(t.prospect_id); ctx.refresh() }
+      finally { quickPending.current.delete(t.prospect_id); ctx.refresh([t.prospect_id]) }
     }
 
     async function undoQuickDiscard(prospectId: string, legs: InboxMessage[]) {
@@ -407,7 +416,7 @@ export function useDmVerbs(ctx: VerbCtx) {
           ctx.patch([leg.id], { send_blocked_reason: leg.send_blocked_reason, send_blocked_at: leg.send_blocked_at, discard_mode: leg.discard_mode ?? null })
         } catch (e) { fail(`Could not bring it back: ${errText(e)}`) }
       }
-      ctx.refresh()
+      ctx.refresh([prospectId])
     }
 
     /** Mark as solved: no answer needed. solved_at on the prospect; any pending legs discarded (plain)
@@ -431,8 +440,8 @@ export function useDmVerbs(ctx: VerbCtx) {
       const holdReason = hold?.send_blocked_reason === 'reply_retry_pending' ? 'reply_retry_pending' : 'owner_confirmation'
       if (hold) {
         try {
-          if (!(await dismissConfirmation(hold.id, holdReason, at))) { const m = 'The internal question changed. Refresh and try again.'; fail(m); ctx.refresh(); return m }
-        } catch (e) { const m = errText(e); fail(`Not marked: ${m}`); ctx.refresh(); return m }
+          if (!(await dismissConfirmation(hold.id, holdReason, at))) { const m = 'The internal question changed. Refresh and try again.'; fail(m); ctx.refresh([t.prospect_id]); return m }
+        } catch (e) { const m = errText(e); fail(`Not marked: ${m}`); ctx.refresh([t.prospect_id]); return m }
       }
       try { await writeSolved(t.prospect_id, lower ? { solved_at: at, needs_manual_reply: false } : { solved_at: at }) } catch (e) {
         const m = errText(e)
@@ -442,12 +451,12 @@ export function useDmVerbs(ctx: VerbCtx) {
           } catch { fail('Could not restore the internal question after the solve failed. Refresh this thread.') }
         }
         fail(gone.length ? `The draft is discarded, but the solve was not saved: ${m}` : `Not marked: ${m}`)
-        ctx.refresh()
+        ctx.refresh([t.prospect_id])
         return m
       }
       if (hold) ctx.patch([hold.id], { send_blocked_reason: 'owner_confirmation_superseded', send_blocked_at: at })
       ctx.solved?.(t.prospect_id, at)
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       toast.show({
         message: `Marked ${t.prospect_name} as solved.${next(t)}`,
         sub: `It comes back if ${first(t)} writes again.${gone.length ? ' The draft stays under Discarded for 3 days.' : ''}`,
@@ -467,7 +476,7 @@ export function useDmVerbs(ctx: VerbCtx) {
         }
         ctx.solved?.(pid, prevAt)
       } catch (e) { fail(`Could not undo: ${errText(e)}`) }
-      ctx.refresh()
+      ctx.refresh([pid])
     }
 
     async function undoDiscard(legs: InboxMessage[]) {
@@ -475,7 +484,7 @@ export function useDmVerbs(ctx: VerbCtx) {
         for (const l of legs) await restoreDraft(l.id)
         ctx.patch(legs.map(l => l.id), { send_blocked_reason: null, send_blocked_at: null, discard_mode: null })
       } catch (e) { fail(`Could not bring it back: ${errText(e)}`) }
-      ctx.refresh()
+      ctx.refresh(legs.map(l => l.prospect_id))
     }
 
     /** Later: ONE key. A pending draft is snoozed (today's push); a draftless Rise/Arch thread gets
@@ -501,7 +510,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       } catch (e) { const m = errText(e); fail(m); return m }
       const ids = draftLegs(t).map(l => l.id)
       ctx.patch(ids, { snoozed_until: until, snoozed_at: new Date().toISOString() })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       toast.show({
         message: `Later: ${first(t)} comes back ${formatReturn(until)}.${next(t)}`, sub: 'Nothing is sent. It comes back sooner if they write.',
         action: { label: 'Undo', verb: 'undo', run: () => { void bringBackNow(t) } },
@@ -512,7 +521,7 @@ export function useDmVerbs(ctx: VerbCtx) {
     async function bringBackNow(t: Thread) {
       try { for (const l of draftLegs(t)) await unsnoozeDraft(l.id) } catch (e) { fail(errText(e)) }
       ctx.patch(draftLegs(t).map(l => l.id), { snoozed_until: null, snoozed_at: null })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
     }
 
     async function saveEdit(t: Thread, ed: Edits): Promise<string | null> {
@@ -525,7 +534,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       } catch (e) { const m = errText(e); fail(`Not saved: ${m}`); return m }
       ctx.patch([draft.id], { message_text: saved.main.message_text, email_mirror_text: saved.main.email_mirror_text })
       toast.show({ message: 'Draft saved.', sub: 'Nothing is sent until you press Send.' })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       return null
     }
 
@@ -585,7 +594,7 @@ export function useDmVerbs(ctx: VerbCtx) {
           if (!hit) {
             fail(hit === false ? 'No answer from the server, and your reply is not on the thread: nothing was sent. Press Send again: it checks first, so it never goes twice.'
               : `${NO_ANSWER_UNCHECKED} Your text is kept.`)
-            ctx.refresh(); return false
+            ctx.refresh([t.prospect_id]); return false
           }
           failed = await discardLegs(draftLegs(t)).catch(() => [])
         }
@@ -597,7 +606,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       if (hold) await dismissConfirmation(hold.id, hold.send_blocked_reason === 'reply_retry_pending' ? 'reply_retry_pending' : 'owner_confirmation').catch(e => fail(`Your reply is queued, but the internal question stayed open: ${errText(e)}`))
       if (failed.length) fail(`Your reply is queued. ${failed.map(legFailureText).join(' ')}`)
       else toast.show({ message: `Queued your reply to ${t.prospect_name}.`, sub: queueNote })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       return true
     }
 
@@ -607,7 +616,7 @@ export function useDmVerbs(ctx: VerbCtx) {
         if (!did) fail('Nothing changed. This row moved on since the screen loaded, so the draft was left alone.')
         else { ctx.patch([m.id], { send_blocked_reason: null, send_blocked_at: null, discard_mode: null }); toast.show({ message: `The draft to ${t.prospect_name} is back.`, sub: 'It waits on you. Nothing is sent until you approve it.' }) }
       } catch (e) { fail(errText(e)) }
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
     }
 
     async function cameBackDismiss(pid: string, name: string, after: () => void) {
@@ -622,12 +631,12 @@ export function useDmVerbs(ctx: VerbCtx) {
       const ok = await confirm({ title: 'File as likely spam?', message: `${t.prospect_name} leaves the inbox and the reply lane, and any pending draft is discarded. "Not spam" on the thread brings it back.`, confirmText: 'File as spam', verb: 'confirm-spam', danger: true })
       if (!ok) return
       try { await markSpam(t); toast.show({ message: `Filed ${t.prospect_name} as likely spam.` }) } catch (e) { fail(errText(e)) }
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
     }
 
     async function notSpam(t: Thread) {
       try { await markNotSpam(t); toast.show({ message: `${t.prospect_name} is back in Needs you.` }) } catch (e) { fail(errText(e)) }
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
     }
 
     async function deleteSeat(t: Thread): Promise<boolean> {
@@ -676,7 +685,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       const ok = await confirm({ title: 'Discard this internal question?', message: 'No reply will be drafted for it. The thread stays reachable, and a new message from them starts a fresh draft.', confirmText: 'Discard', verb: 'confirm-hold-discard', danger: true })
       if (!ok) return
       try { if (!(await dismissConfirmation(hold.id))) fail('This question was already retired or answered. Nothing was changed.') } catch (e) { fail(errText(e)) }
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
     }
 
     /** Release hold (Ivan 09-29): he has the owner's answer and writes the reply himself. The same
@@ -687,15 +696,15 @@ export function useDmVerbs(ctx: VerbCtx) {
       if (!hold) return
       const at = new Date().toISOString()
       try {
-        if (!(await dismissConfirmation(hold.id, 'owner_confirmation', at))) { fail('This question was already retired or answered. Nothing was changed.'); ctx.refresh(); return }
+        if (!(await dismissConfirmation(hold.id, 'owner_confirmation', at))) { fail('This question was already retired or answered. Nothing was changed.'); ctx.refresh([t.prospect_id]); return }
       } catch (e) { fail(errText(e)); return }
       ctx.patch([hold.id], { send_blocked_reason: 'owner_confirmation_superseded', send_blocked_at: at })
-      ctx.refresh()
+      ctx.refresh([t.prospect_id])
       toast.show({
         message: `Hold released on ${t.prospect_name}.`, sub: 'Write the reply below. Nothing is sent until you press Send.',
         action: { label: 'Undo', verb: 'undo', run: () => {
           void restoreConfirmation(hold.id, 'owner_confirmation', at, hold.send_blocked_at)
-            .then(ok => { if (!ok) fail('The question changed since. Refresh this thread.'); ctx.refresh() })
+            .then(ok => { if (!ok) fail('The question changed since. Refresh this thread.'); ctx.refresh([t.prospect_id]) })
             .catch(e => fail(`Could not undo: ${errText(e)}`))
         } },
       })
@@ -716,7 +725,7 @@ export function useDmVerbs(ctx: VerbCtx) {
         if (failed.length) fail(failed.map(legFailureText).join(' '))
         else toast.show({ message: `Discarded ${ts.length} draft${ts.length === 1 ? '' : 's'}.`, sub: 'Each stays under Discarded for 3 days.' })
       } catch (e) { fail(errText(e)) }
-      ctx.refresh()
+      ctx.refresh(ts.map(x => x.prospect_id))
     }
 
     /** Today's list-row Discard (InboxList onRowDiscard): every leg, danger confirm, today's words. */

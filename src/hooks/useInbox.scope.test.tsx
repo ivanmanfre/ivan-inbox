@@ -43,6 +43,7 @@ vi.mock('../lib/inboxLoad', async () => {
   const assemble = async (rows: InboxMessage[]) => ({ rows, threads: groupThreads(rows, new Set()) })
   return {
     assembleInbox: assemble,
+    sideProbes: async () => null,
     loadPriority: async () => {
       h.priorityReads++
       if (h.holdPriority) await h.holdPriority

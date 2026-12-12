@@ -15,6 +15,15 @@ import { warsawDm, warsawDow, warsawHm } from '../ui/time'
 import { owedSince } from './model'
 import type { DmVerbs } from './verbs'
 
+/** `read` every 60 s while the tab is visible. A tick that lands while it is hidden is skipped, and runs once when the tab is visible again. */
+function everyMinuteWhileVisible(read: () => void): () => void {
+  let skipped = false
+  const iv = setInterval(() => { if (document.visibilityState === 'hidden') skipped = true; else read() }, 60_000)
+  const onVisible = () => { if (skipped && document.visibilityState === 'visible') { skipped = false; read() } }
+  document.addEventListener('visibilitychange', onVisible)
+  return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVisible) }
+}
+
 const firstOf = (t: Thread) => firstName(t.prospect_name) || t.prospect_name
 
 export function OwnerHoldBanner({ t, verbs, onNote, onRetry }: { t: Thread; verbs: DmVerbs; onNote: () => void; onRetry: () => void }) {
@@ -110,8 +119,8 @@ export function NoDraftBanner({ t, now }: { t: Thread; now: number }) {
     // keeps what the pane last knew and is tried again on the next tick.
     const read = () => { fetchCheckState(t.prospect_id).then(c => { if (live) setCheck(c) }).catch(() => {}) }
     read()
-    const iv = setInterval(read, 60_000)
-    return () => { live = false; clearInterval(iv) }
+    const stop = everyMinuteWhileVisible(read)
+    return () => { live = false; stop() }
   }, [t.prospect_id, swish, lastId])
   // Ivan + SwishDM: the scan/report/audit build after a yes. Re-read every minute like the check above:
   // the build moving on changes the prospect row, never the thread.
@@ -123,8 +132,8 @@ export function NoDraftBanner({ t, now }: { t: Thread; now: number }) {
     let live = true
     const read = () => { fetchBuildRaw(t.prospect_id).then(b => { if (live) setBuild(b) }).catch(() => {}) }
     read()
-    const iv = setInterval(read, 60_000)
-    return () => { live = false; clearInterval(iv) }
+    const stop = everyMinuteWhileVisible(read)
+    return () => { live = false; stop() }
   }, [t.prospect_id, swish, ivan, lastId])
   const wait = swish ? readCheckWait(check, t.messages, now) : null
   const since = owedSince(t)
