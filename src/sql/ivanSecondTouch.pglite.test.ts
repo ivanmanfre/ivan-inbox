@@ -287,7 +287,7 @@ describe('precedence', () => {
     }
     // after the recent touch moved back to 6 days ago: bursts since the last inbound = 2, gap 5, due -1 day: inside the 3 day window
     expect(await why(p)).toBe('ladder_due')
-    await db.query(`update outreach_prospects set reply_count = 0 where id = $1`, [p.id])
+    await db.query(`update outreach_prospects set icp_score = 5 where id = $1`, [p.id])
     expect(await why(p)).toBe('no_buyer_definition')
   })
 })
@@ -717,7 +717,7 @@ describe('privileges and file hygiene', () => {
     }
   })
   it('the migration touches only new objects and has no em dash', () => {
-    for (const f of [UP, DOWN]) expect(f).not.toContain('—')
+    for (const f of [UP, DOWN]) expect(f).not.toContain(String.fromCharCode(0x2014))
     expect(UP).not.toMatch(/create\s+trigger|drop\s+/i)
     for (const m of UP.matchAll(/alter\s+table\s+(?:if exists\s+)?(?:only\s+)?(\S+)/gi)) expect(m[1]).toMatch(/^public\.ivan_second_/)
     const fns = [...UP.matchAll(/create or replace function public\.(\w+)/g)].map((m) => m[1])
