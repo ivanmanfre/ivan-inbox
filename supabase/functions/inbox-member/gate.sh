@@ -2,7 +2,8 @@
 # G2 gate for the member gateway: runs the Deno tests and counts the negative cases.
 # Prints "G2 PASS routes=<n> negative=<m>" and exits 0 only when every test passed, every route of the
 # contract has its four NEG cases, and the route count matches handler.ts ROUTES. Exits non-zero otherwise.
-# No network, no permissions: the tests run against an injected data layer (fake_data.ts).
+# The tests need no network and no permissions: they run against an injected data layer (fake_data.ts).
+# It also checks that index.ts never pulls in dev_server.ts or fake_data.ts (deno info may fetch npm metadata).
 set -uo pipefail
 cd "$(dirname "$0")"
 
@@ -25,4 +26,14 @@ if [ "$routes" != "$expected" ] || [ "$negative" != "$((expected * 4))" ] || [ -
   echo "G2 FAIL routes=$routes (expected $expected) negative=$negative (expected $((expected * 4))) ${short:+short: $short}"
   exit 1
 fi
-echo "G2 PASS routes=$routes negative=$negative"
+# The local dev server and the in-memory data layer must never be in the deployed function's import graph.
+graph=$(DENO_NO_PACKAGE_JSON=1 deno info --node-modules-dir=none --json index.ts 2>/dev/null)
+if [ -z "$graph" ] || ! printf '%s' "$graph" | grep -q 'inbox-member/handler.ts'; then
+  echo "G2 FAIL could not read the index.ts import graph"
+  exit 1
+fi
+if printf '%s' "$graph" | grep -qE 'inbox-member/(dev_server|fake_data)\.ts'; then
+  echo "G2 FAIL index.ts imports dev_server.ts or fake_data.ts"
+  exit 1
+fi
+echo "G2 PASS routes=$routes negative=$negative dev_server_isolated=yes"
