@@ -31,6 +31,10 @@ const OVERDUE_FULL_AFTER_MS = 120_000
 /** The first-rows read holds every prospect with an inbound row this recent (db: inbox_phone_first_rows_r2). */
 const PRIORITY_INBOUND_MS = 15 * 86_400_000
 
+/** What the next run owes. `verb`: conversations a DMs verb just wrote (refreshChanged), read at once. */
+type Owed = { full: boolean; pids: Set<string>; sweep: boolean; urgent: boolean; verb: Set<string> }
+const nothingOwed = (): Owed => ({ full: false, pids: new Set(), sweep: false, urgent: false, verb: new Set() })
+
 /**
  * 'all': the whole message view (the DMs list). 'priority' (2026-11-17 speed pass): only the
  * complete conversations of every Needs-you and Coming-up candidate (lib/inboxLoad loadPriority),
@@ -126,7 +130,11 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
   const nudgeRef = useRef<((urgent?: boolean) => void) | null>(null)
   // What the next run owes: a whole read, these conversations, or a changed-since sweep.
   // `urgent`: an inbound message or a return/reconnect check is owed, which runs at the coalesce even inside the gap.
-  const owed = useRef<{ full: boolean; pids: Set<string>; sweep: boolean; urgent: boolean }>({ full: false, pids: new Set(), sweep: false, urgent: false })
+  // `verb` (2026-12-12, N1): conversations a DMs verb wrote; they are read with a changed-since sweep.
+  const owed = useRef<Owed>(nothingOwed())
+  // The last read that ran failed (or came back empty over known rows): a verb's refresh then takes the whole read,
+  // as it always did, instead of landing one conversation over a list the screen marks as failed.
+  const lastFailed = useRef(false)
   // 2026-11-17 speed pass (InboxScope): whether the whole view is wanted (sticky), and what the rows
   // behind viewRows are: nothing yet, the Needs-you read only, or the whole view.
   const [all, setAll] = useState(scope === 'all')
@@ -148,6 +156,7 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
     // screen to say "this is a live read, not a stall". A genuinely empty
     // inbox on a cold open (knownRows 0) falls through and keeps that copy.
     if (grouped.length === 0 && knownRows.current > 0) {
+      lastFailed.current = true
       setError('The inbox read came back empty')
       setLoading(false)
       return false
@@ -161,6 +170,7 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
     if (latest) newestInbound.current = latest
     base.current = kind
     setBaseKind(kind)
+    lastFailed.current = false
     provisional.current = false
     savedBeforePaint.current = null
     knownRows.current = grouped.length
@@ -237,8 +247,9 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
       for (;;) {
         const due = owed.current
         if (due.full || viewRows.current === null) {
-          // A whole read settles everything owed before it started.
-          owed.current = { full: false, pids: new Set(), sweep: false, urgent: false }
+          // A whole read settles everything owed before it started (a verb's conversations included: the
+          // read starts after the write, so it carries it).
+          owed.current = nothingOwed()
           const whole = wantAll.current
           // The snapshot is the whole view: only a read that wants it starts from it (the mount's,
           // or the first one after 'priority' turned into 'all').
@@ -315,13 +326,19 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
           ranIncremental = true
           continue
         }
-        if (ranIncremental || (due.pids.size === 0 && !due.sweep)) break
+        if (ranIncremental || (due.pids.size === 0 && !due.sweep && due.verb.size === 0)) break
         ranIncremental = true
-        lastIncremental.current = readStarted.current = Date.now()
-        owed.current = { full: false, pids: new Set(), sweep: false, urgent: false }
-        const pids = new Set(due.pids)
+        readStarted.current = Date.now()
+        // A run that only carries a verb's conversations does not start the background gap: other
+        // conversations' realtime changes wait no longer than they did before verbs stopped reading the whole view.
+        if (due.pids.size > 0 || due.sweep) lastIncremental.current = readStarted.current
+        owed.current = nothingOwed()
+        const pids = new Set([...due.pids, ...due.verb])
         let nextMark: string | null = null
-        if (due.sweep) {
+        // A verb's run always sweeps too: every message the verb's write (or a trigger behind it) touched, on
+        // any conversation, is in inbox_changed_since (outreach_message_revisions), so this read covers every
+        // optimistic patch made before it started, which is what useDmsData's drop rule needs.
+        if (due.sweep || due.verb.size > 0) {
           if (watermark.current === null) { owed.current.full = true; continue }
           const c = await changedSince(withOverlap(watermark.current)).catch(() => null)
           // The sweep could not ask, or the watermark is too old to answer from: fall back to
@@ -344,6 +361,7 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
         if (nextMark) { watermark.current = nextMark; saveSnapshot(SNAPSHOT_SAVE_EVERY_MS) }
       }
     } catch (e: unknown) {
+      lastFailed.current = true
       // A newest-page paint is not a read that landed: never leave it on screen as the last good list.
       if (provisional.current) { provisional.current = false; setThreads(savedBeforePaint.current ?? []); setPriorityAt(null) }
       savedBeforePaint.current = null
@@ -352,7 +370,7 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
     } finally {
       busy.current = false
       const o = owed.current
-      if (o.full || o.urgent) nudgeRef.current?.(true)
+      if (o.full || o.urgent || o.verb.size > 0) nudgeRef.current?.(true)
       else if (o.pids.size > 0 || o.sweep) nudgeRef.current?.()
     }
   }, [land, warmStart, saveSnapshot])
@@ -361,6 +379,19 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
     owed.current.full = true
     void pump()
   }, [pump])
+  // 2026-12-12 (N1/F4-a): after a DMs verb, re-read only the conversations it wrote, plus a changed-since
+  // sweep (the path a return to the app takes), instead of the whole view (first-rows RPC, side probes, head
+  // count, ~13 pages, evidence: ~25-30 requests and ~12 MB per verb). Runs at once like refresh(): no
+  // coalesce, no gap, no typing hold, visible or not. Anything that cannot be trusted as a base for a
+  // conversation re-read takes refresh() exactly as before: no ids, no rows read yet, the whole view still
+  // owed on the DMs page, or the last read failed. A run already in flight finishes first and this one
+  // follows at the coalesce (the same path refresh() takes when a run is busy).
+  const refreshChanged = useCallback((pids: readonly string[]) => {
+    if (pids.length === 0 || viewRows.current === null || lastFailed.current || (wantAll.current && base.current !== 'full')) { refresh(); return }
+    for (const pid of pids) owed.current.verb.add(pid)
+    owed.current.urgent = true
+    void pump()
+  }, [pump, refresh])
   // THE CACHE IS WRITTEN FROM WHAT THE SCREEN IS RENDERING, never from the raw
   // response. `threads` is the reconciled array: anything the app removed or
   // changed locally after the fetch is already in it, so the next open cannot
@@ -468,7 +499,7 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
   const partial = all && baseKind === 'priority'
   return {
     threads, loading: loading || (partial && error === null), error, loadedAt: partial ? null : loadedAt, readStartedAt,
-    priorityAt: partial ? (priorityAt ?? loadedAt) : priorityAt, fromCache, cachedAt, refresh,
+    priorityAt: partial ? (priorityAt ?? loadedAt) : priorityAt, fromCache, cachedAt, refresh, refreshChanged,
     /** When the last read that holds every Needs-you conversation landed (either scope): the frame's DM counts read this. */
     liveAt: loadedAt,
     scope: (all ? 'all' : 'priority') as InboxScope,

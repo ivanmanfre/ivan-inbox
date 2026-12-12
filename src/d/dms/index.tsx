@@ -80,8 +80,12 @@ function Dms({ layout, route, navigate }: PlaceProps) {
   const advance = useRef<(t: Thread) => string | null>(() => null)
   const needsOrder = useRef<{ pid: string; ids: string[] } | null>(null)
   const seatNameRef = useRef<(t: Thread) => string | null>(() => 'Jonathan')
-  const ctx = useMemo(() => ({ swishdmSeatName: (t: Thread) => seatNameRef.current(t), prepareQuickDiscard: () => prepareQuick.current(), refresh: () => { data.refreshList(); data.reloadCame(); refreshCounts('dms') }, patch: data.patch, solved: data.solved.setLocal, dated: data.reloadDated, advance: (t: Thread) => advance.current(t) }),
-    [data.refreshList, data.reloadCame, data.patch, data.solved.setLocal, data.reloadDated, refreshCounts]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A verb that names the conversations it wrote re-reads those (plus a changed-since sweep); with no ids it
+  // takes the whole view, as every verb did before 2026-12-12 (N1). The verb table is in verbs.ts.
+  const ctx = useMemo(() => ({ swishdmSeatName: (t: Thread) => seatNameRef.current(t), prepareQuickDiscard: () => prepareQuick.current(),
+    refresh: (pids?: readonly string[]) => { if (pids && pids.length) data.refreshChanged(pids); else data.refreshList(); data.reloadCame(); refreshCounts('dms') },
+    patch: data.patch, solved: data.solved.setLocal, dated: data.reloadDated, advance: (t: Thread) => advance.current(t) }),
+    [data.refreshList, data.refreshChanged, data.reloadCame, data.patch, data.solved.setLocal, data.reloadDated, refreshCounts]) // eslint-disable-line react-hooks/exhaustive-deps
   const verbs = useDmVerbs(ctx)
   const toast = useToast()
   const fail = useCallback((message: string) => { toast.show({ message, tone: 'failed' }) }, [toast])

@@ -10,7 +10,9 @@ const row = (id: string, pid: string, created_at: string): InboxMessage => ({
   prospect_stage: 'replied', prospect_email: null, profile_photo_url: null,
 } as InboxMessage)
 
-const h = vi.hoisted(() => ({ handler: null as null | ((p: unknown) => void), status: null as null | ((s: string) => void), full: 0, convReads: [] as string[][], sweeps: [] as (string | null)[], sweepIds: ['B'], delay: 0, chimes: 0, empty: false }))
+const h = vi.hoisted(() => ({ handler: null as null | ((p: unknown) => void), status: null as null | ((s: string) => void), full: 0, convReads: [] as string[][], sweeps: [] as (string | null)[], sweepIds: ['B'], delay: 0, chimes: 0, empty: false,
+  // N1 (2026-12-12): what the server holds, when a test sets it (whole read and conversation re-reads both read it).
+  server: null as InboxMessage[] | null, wholeDelay: 0, convFail: false }))
 vi.mock('../lib/supabase', () => ({
   supabase: {
     channel: () => {
@@ -26,7 +28,7 @@ vi.mock('../lib/inboxLoad', async () => {
   const { groupThreads } = await vi.importActual<typeof import('../lib/inbox')>('../lib/inbox')
   const assemble = async (rows: InboxMessage[]) => ({ rows, threads: groupThreads(rows, new Set()) })
   return {
-    loadInbox: async () => { h.full += 1; const v = [row('a1', 'A', '2026-09-28T10:00:00+00:00'), row('b1', 'B', '2026-09-28T10:01:00+00:00')]; return { viewRows: v, ...(await assemble(v)) } },
+    loadInbox: async () => { h.full += 1; if (h.wholeDelay) await new Promise(r => setTimeout(r, h.wholeDelay)); const v = h.server ? [...h.server] : [row('a1', 'A', '2026-09-28T10:00:00+00:00'), row('b1', 'B', '2026-09-28T10:01:00+00:00')]; return { viewRows: v, ...(await assemble(v)) } },
     assembleInbox: assemble,
     sideProbes: async () => null,
   }
@@ -36,7 +38,7 @@ vi.mock('../lib/inboxDelta', async () => {
   return {
     ...real,
     changedSince: async (since: string | null) => { h.sweeps.push(since); return { now: '2026-09-28T10:05:00.000Z', ids: since === null ? [] : h.sweepIds } },
-    fetchConversations: async (ids: string[]) => { h.convReads.push([...ids].sort()); if (h.delay) await new Promise(r => setTimeout(r, h.delay)); if (h.empty) return []; return ids.includes('A') ? [row('a1', 'A', '2026-09-28T10:00:00+00:00'), row('a2', 'A', '2026-09-28T10:04:00+00:00')] : [row('b1', 'B', '2026-09-28T10:01:00+00:00')] },
+    fetchConversations: async (ids: string[]) => { h.convReads.push([...ids].sort()); if (h.delay) await new Promise(r => setTimeout(r, h.delay)); if (h.convFail) throw new Error('read failed'); if (h.empty) return []; if (h.server) return h.server.filter(m => ids.includes(m.prospect_id)); return ids.includes('A') ? [row('a1', 'A', '2026-09-28T10:00:00+00:00'), row('a2', 'A', '2026-09-28T10:04:00+00:00')] : [row('b1', 'B', '2026-09-28T10:01:00+00:00')] },
   }
 })
 import { useInbox } from './useInbox'
@@ -44,7 +46,7 @@ import { useInbox } from './useInbox'
 const flush = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(2000) }) }
 
 describe('useInbox reads incrementally after the first load', () => {
-  beforeEach(() => { vi.useFakeTimers(); h.full = 0; h.convReads = []; h.sweeps = []; h.sweepIds = ['B']; h.handler = null; h.status = null; h.delay = 0; h.chimes = 0; h.empty = false })
+  beforeEach(() => { vi.useFakeTimers(); h.full = 0; h.convReads = []; h.sweeps = []; h.sweepIds = ['B']; h.handler = null; h.status = null; h.delay = 0; h.chimes = 0; h.empty = false; h.server = null; h.wholeDelay = 0; h.convFail = false })
   afterEach(() => { cleanup(); vi.useRealTimers() })
 
   it('mount = one whole read; a realtime insert = one conversation read, no second whole read', async () => {
@@ -229,3 +231,151 @@ describe('useInbox reads incrementally after the first load', () => {
     expect(h.full).toBe(2)
   })
 })
+
+// N1 / F4-a (2026-12-12): a DMs verb re-reads the conversations it wrote (plus a changed-since sweep), never the
+// whole view. loadInbox (mocked here) is the whole read: the first-rows RPC, the page-0 view read and every
+// inbox_phone_messages_page_r2 page go through it, so h.full counts them.
+describe('useInbox refreshChanged (a verb re-reads its own conversations)', () => {
+  const out = (id: string, pid: string, created_at: string, p: Partial<InboxMessage> = {}): InboxMessage =>
+    ({ ...row(id, pid, created_at), direction: 'outbound', sent_at: null, ai_model: 'reply_v1', ...p } as InboxMessage)
+  const A_IN = row('a1', 'A', '2026-09-28T10:00:00+00:00')
+  const B_IN = row('b1', 'B', '2026-09-28T10:01:00+00:00')
+  const A_DRAFT = out('ad', 'A', '2026-09-28T10:02:00+00:00')
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-28T10:05:00Z')); h.full = 0; h.convReads = []; h.sweeps = []; h.sweepIds = []; h.handler = null; h.status = null; h.delay = 0; h.chimes = 0; h.empty = false; h.wholeDelay = 0; h.convFail = false
+    h.server = [A_IN, B_IN, A_DRAFT] })
+  afterEach(() => { cleanup(); vi.useRealTimers() })
+  const mount = async () => { const r = renderHook(() => useInbox()); await flush(); expect(h.full).toBe(1); return r }
+  const thread = (r: { current: ReturnType<typeof useInbox> }, pid: string) => r.current.threads.find(t => t.prospect_id === pid)
+
+  it('approve: re-reads that conversation with a sweep, no whole read, and the list shows the new state', async () => {
+    const { result } = await mount()
+    expect(thread(result, 'A')!.draft?.id).toBe('ad')
+    h.server = [A_IN, B_IN, { ...A_DRAFT, approved_at: '2026-09-28T10:05:00Z' }]
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    expect(h.full).toBe(1)
+    expect(h.convReads).toEqual([['A']])
+    expect(h.sweeps.filter(x => x !== null)).toHaveLength(1)
+    expect(thread(result, 'A')!.draft).toBeNull()
+    expect(thread(result, 'A')!.messages.find(m => m.id === 'ad')!.approved_at).toBe('2026-09-28T10:05:00Z')
+  })
+
+  it('discard: a discarded draft leaves the thread, and a row gone from the view disappears (replace, not upsert)', async () => {
+    const { result } = await mount()
+    h.server = [A_IN, B_IN, { ...A_DRAFT, send_blocked_reason: 'discarded_in_inbox', send_blocked_at: '2026-09-28T10:05:00Z' }]
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    expect(thread(result, 'A')!.draft).toBeNull()
+    h.server = [A_IN, B_IN]
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    expect(thread(result, 'A')!.messages.map(m => m.id)).toEqual(['a1'])
+    expect(h.full).toBe(1)
+  })
+
+  it('the sweep carries what the write touched elsewhere (another conversation changed by a trigger)', async () => {
+    const { result } = await mount()
+    h.server = [A_IN, { ...B_IN, message_text: 'changed by a trigger' }, A_DRAFT]
+    h.sweepIds = ['B']
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    expect(h.convReads).toEqual([['A', 'B']])
+    expect(thread(result, 'B')!.last.message_text).toBe('changed by a trigger')
+    expect(h.full).toBe(1)
+  })
+
+  it('a failed verb still ends on server truth: the conversation is re-read as the server holds it', async () => {
+    const { result } = await mount()
+    // The write did not land: the server still holds the pending draft.
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    expect(thread(result, 'A')!.draft?.id).toBe('ad')
+    expect(result.current.error).toBeNull()
+  })
+
+  it('the read starts after the verb: readStartedAt moves past the write (optimistic patches made before it drop)', async () => {
+    const { result } = await mount()
+    const before = result.current.readStartedAt
+    vi.setSystemTime(new Date('2026-09-28T10:06:00Z'))
+    const patchAt = Date.now()
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    expect(result.current.readStartedAt).toBeGreaterThan(before)
+    expect(result.current.readStartedAt).toBeGreaterThanOrEqual(patchAt)
+  })
+
+  it('two verbs in quick succession: both land, the second right after the first, still no whole read', async () => {
+    const { result } = await mount()
+    h.delay = 1000
+    h.server = [A_IN, B_IN, { ...A_DRAFT, approved_at: '2026-09-28T10:05:00Z' }]
+    act(() => { result.current.refreshChanged(['A']) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) }) // A's read in flight
+    const bDraft = out('bd', 'B', '2026-09-28T10:03:00+00:00', { send_blocked_reason: 'discarded_in_inbox', send_blocked_at: '2026-09-28T10:05:00Z' })
+    h.server = [...h.server, bDraft]
+    act(() => { result.current.refreshChanged(['B']) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(h.convReads).toEqual([['A'], ['B']])
+    expect(h.full).toBe(1)
+    expect(thread(result, 'A')!.draft).toBeNull()
+    expect(thread(result, 'B')!.messages.map(m => m.id)).toContain('bd')
+  })
+
+  it('a verb during a whole read: the whole read lands, then the verb\'s conversation is re-read (one whole read only)', async () => {
+    const { result } = await mount()
+    h.wholeDelay = 1000
+    act(() => { result.current.refresh() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    h.server = [A_IN, B_IN, { ...A_DRAFT, approved_at: '2026-09-28T10:05:00Z' }]
+    act(() => { result.current.refreshChanged(['A']) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(h.full).toBe(2)
+    expect(h.convReads).toEqual([['A']])
+    expect(thread(result, 'A')!.draft).toBeNull()
+  })
+
+  it('runs at once while the tab is hidden and while a field is focused (no coalesce, no typing hold)', async () => {
+    const { result } = await mount()
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const input = document.createElement('textarea'); document.body.appendChild(input); input.focus()
+    act(() => { result.current.refreshChanged(['A']) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+    expect(h.convReads).toEqual([['A']])
+    input.blur(); input.remove(); vis.mockRestore()
+  })
+
+  it('falls back to the whole read when it cannot be trusted: no ids, or the last read failed', async () => {
+    const { result } = await mount()
+    act(() => { result.current.refreshChanged([]) })
+    await flush()
+    expect(h.full).toBe(2)
+    h.convFail = true
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    expect(result.current.error).toBe('read failed')
+    h.convFail = false
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    expect(h.full).toBe(3)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('pull-to-refresh / Retry (refresh) still read the whole view', async () => {
+    const { result } = await mount()
+    act(() => { result.current.refresh() })
+    await flush()
+    expect(h.full).toBe(2)
+    expect(h.convReads).toEqual([])
+  })
+
+  it('a verb-only run does not start the background gap: a realtime change elsewhere still lands at the coalesce', async () => {
+    const { result } = await mount()
+    act(() => { result.current.refreshChanged(['A']) })
+    await flush()
+    h.server = [A_IN, { ...B_IN, message_text: 'edited' }, A_DRAFT]
+    act(() => { h.handler!({ eventType: 'UPDATE', new: { id: 'b1', prospect_id: 'B', direction: 'inbound' }, old: { id: 'b1' } }) })
+    await flush()
+    expect(h.convReads).toEqual([['A'], ['B']])
+    expect(thread(result, 'B')!.last.message_text).toBe('edited')
+  })
+})
+

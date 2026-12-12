@@ -193,7 +193,9 @@ export function useDmsData() {
 
   return {
     threads, loading: inbox.loading, error: inbox.error, loadedAt: inbox.loadedAt, priorityAt: inbox.priorityAt, fromCache: inbox.fromCache, cachedAt: inbox.cachedAt,
-    refreshList: inbox.refresh, refreshAll, patch, solved: inbox.solved,
+    // refreshList: the whole view (pull, Retry, a verb kept on the whole read). refreshChanged: a verb's own
+    // conversations plus a changed-since sweep (hooks/useInbox, 2026-12-12 N1).
+    refreshList: inbox.refresh, refreshChanged: inbox.refreshChanged, refreshAll, patch, solved: inbox.solved,
     cameBack: { ...cameRaw, rows: cameBack }, dropCameBack: (pid: string) => editCame(r => r.filter(c => c.prospect_id !== pid)), reloadCame,
     ownerEngagers, reloadOwners, dropOwnerEngager: (card: OwnerEngagerCard) => editOwners(r => r.filter(c => c.tenant !== card.tenant || c.profile_id !== card.profile_id)),
     strangers, scanDays, interestRanks, warm, viewSeen, dropWarm: (pid: string) => editWarm(r => r.filter(c => c.prospect_id !== pid)), reloadWarm,
