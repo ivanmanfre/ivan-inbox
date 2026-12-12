@@ -45,7 +45,14 @@ export function thisWeekDays(now: number): string[] {
   return weekdaysFrom(t)
 }
 
-export function coverageOf(items: Record<Lane, Map<string, PlanItem[]>>, now: number, targets: Partial<Record<Lane, number | null>> = {}): Coverage {
+/**
+ * `skip` leaves a post out of its lane's week: another seat's post on the same client (calTags
+ * otherSeatOf) is on the wall but is not the lane's own cadence.
+ */
+export function coverageOf(
+  items: Record<Lane, Map<string, PlanItem[]>>, now: number, targets: Partial<Record<Lane, number | null>> = {},
+  skip: (it: PlanItem) => boolean = () => false,
+): Coverage {
   const days = nextWeekDays(now)
   const seats = {} as Record<Lane, SeatCoverage>
   for (const lane of LANES) {
@@ -55,7 +62,7 @@ export function coverageOf(items: Record<Lane, Map<string, PlanItem[]>>, now: nu
     let set = 0
     const gaps: string[] = []
     for (const k of days) {
-      const n = (items[lane].get(k) ?? []).filter(it => dotOf(it) === 'set').length
+      const n = (items[lane].get(k) ?? []).filter(it => dotOf(it) === 'set' && !skip(it)).length
       set += n
       if (n === 0) gaps.push(k)
     }
@@ -66,6 +73,7 @@ export function coverageOf(items: Record<Lane, Map<string, PlanItem[]>>, now: nu
   for (const lane of LANES) {
     const w: WeekCount = { set: 0, posted: 0 }
     for (const k of thisWeekDays(now)) for (const it of items[lane].get(k) ?? []) {
+      if (skip(it)) continue
       const d = dotOf(it)
       if (d === 'set') w.set++
       else if (d === 'posted') w.posted++

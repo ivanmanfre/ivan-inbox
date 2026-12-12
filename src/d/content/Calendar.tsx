@@ -29,6 +29,7 @@ import { useXDays, XMarks, type XDays } from './xDays'
 import './calendar.css'
 import './phone-ox-cal.css'
 import { coverageOf } from './v2/coverage'
+import { otherSeatOf } from './calTags'
 import { directionWords, policyOf, useDirection, type DirectionState } from './ContentBrain'
 import { BufferDock, CoverageBar, DayList, MonthCard, WallV2, type CardActs } from './v2/CalendarV2'
 import { SeatAv, Seg } from './v2/ui'
@@ -190,11 +191,20 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   const ivanDir = useDirection('ivan')
   const riseDir = useDirection('risedtc')
   const swishDir = useDirection('swishdm')
+  // The live runway's target wins when it is in (db/20261212c: the plan's own posts a week, SwishDM 3):
+  // the direction still said 5 for Rise after Ivan set 4, and has no adopted count for SwishDM.
+  const liveTarget = (l: Lane) => { const t = runway.snap?.lanes?.find(x => x.lane === l)?.target_week; return typeof t === 'number' && t > 0 ? t : null }
   const targets = {
-    ivan: weeklyOf('ivan', ivanDir), risedtc: weeklyOf('risedtc', riseDir),
-    arch: null, swishdm: weeklyOf('swishdm', swishDir),
+    ivan: liveTarget('ivan') ?? weeklyOf('ivan', ivanDir), risedtc: liveTarget('risedtc') ?? weeklyOf('risedtc', riseDir),
+    arch: null, swishdm: liveTarget('swishdm') ?? weeklyOf('swishdm', swishDir),
   }
-  const cov = useMemo(() => coverageOf(items, now, targets), [items, now, targets.ivan, targets.risedtc, targets.arch, targets.swishdm]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Another seat's posts (Zeke's under SwishDM) stay on the wall with their tag, out of the lane's count.
+  const otherSeatIds = useMemo(() => {
+    const out = new Set<string>()
+    for (const l of ['risedtc', 'swishdm'] as Lane[]) for (const r of rows[l]) if (otherSeatOf(r, l)) out.add(r.id)
+    return out
+  }, [rows])
+  const cov = useMemo(() => coverageOf(items, now, targets, it => otherSeatIds.has(it.source === 'draft' ? it.id : it.draftId ?? '')), [items, now, targets.ivan, targets.risedtc, targets.arch, targets.swishdm, otherSeatIds]) // eslint-disable-line react-hooks/exhaustive-deps
   const label = view === 'month' ? monthLabel(ym.year, ym.month)
     : grid2 ? `${dayLabel(grid2Keys[0])} – ${dayLabel(grid2Keys[13])}`
     : `${dayLabel(lineDays[0].key)} – ${dayLabel(lineDays[lineDays.length - 1].key)}`
