@@ -216,6 +216,7 @@ if (import.meta.main) {
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),
     playbook: '# Dev playbook\nInvented text for the local fake.',
     model: 'dev-fake',
+    ipSecret: 'dev-only-ip-secret',
     log: (event, fields) => console.log(JSON.stringify({ dev: event, ...fields })),
   })
   console.log(`dev_server: http://${HOST}:${PORT}/functions/v1/inbox-member/<route>  stage=${stage} can_send=${canSendRaw}  code=DEMO-CODE`)

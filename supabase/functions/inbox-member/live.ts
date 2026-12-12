@@ -38,7 +38,7 @@ export function liveData(db: SupabaseClient): MemberData {
     audit: (r: AuditRow) => call<null>('member_audit_write', {
       p_member: r.member_id, p_session: r.session_id, p_route: r.route, p_outcome: r.outcome, p_detail: r.detail,
     }).then(() => undefined),
-    helpAllowed: (m) => call<boolean>('member_help_allowed', { p_member: m }).then((v) => v === true),
+    reserve: (m, k) => call<boolean>('member_rate_reserve', { p_member: m, p_kind: k }).then((v) => v === true),
 
     today: (m) => call<Obj | null>('member_today', { p_member: m }),
     threads: (m, f, c) => call<Obj | null>('member_threads', { p_member: m, p_filter: f, p_cursor: c }),

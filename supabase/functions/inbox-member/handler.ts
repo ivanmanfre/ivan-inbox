@@ -5,11 +5,12 @@
 //   POST only, JSON, body cap 64 KB (ask: 4 MB). No CORS headers at all; OPTIONS answers 403 (native clients only).
 //   `Authorization: Bearer <opaque>` on every route but enrol. The token is 32 random bytes base64url; only its
 //   sha256 hex reaches the database. No route takes a table, RPC, member, campaign, seat or client id.
-//   Every request to a known route writes one member_audit row (session id only; never a token or a code).
+//   Every request from a resolved member writes one member_audit row (session id only; never a token or a code);
+//   a 401 writes nothing, and enrol writes a row only when its rate gate let the attempt through.
 //   401 is byte-identical for every credential failure. An id outside the member's scope answers exactly like an
 //   id that does not exist (404 {"error":"not_found"}).
 
-import { bearer, mintToken, normalizeCode, sha256Hex } from './crypto.ts'
+import { bearer, hmacHex, mintToken, normalizeCode, sha256Hex } from './crypto.ts'
 import {
   askModel, helpPrompt, judgePrompt, learnPrompt, parseHelp, parseJudge, parseVerdict, type HelpTurn,
 } from './prompts.ts'
@@ -130,10 +131,15 @@ function routeOf(req: Request): Route | null {
   return (ROUTES as readonly string[]).includes(name) ? name as Route : null
 }
 
-function clientIp(req: Request): string {
-  const xf = req.headers.get('x-forwarded-for') ?? ''
-  const first = xf.split(',')[0]?.trim()
-  return first || req.headers.get('x-real-ip')?.trim() || 'unknown'
+/** cf-connecting-ip, then x-real-ip, then the LAST x-forwarded-for hop (the one the platform appended; earlier
+ * hops are whatever the client sent). Which of these Supabase Edge sets is unverified: see ENROL-NOTES.md. */
+export function clientIp(req: Request): string {
+  const cf = req.headers.get('cf-connecting-ip')?.trim()
+  if (cf) return cf
+  const real = req.headers.get('x-real-ip')?.trim()
+  if (real) return real
+  const hops = (req.headers.get('x-forwarded-for') ?? '').split(',').map((h) => h.trim()).filter(Boolean)
+  return hops.at(-1) ?? 'unknown'
 }
 
 function memberView(m: MemberCtx): Obj {
@@ -156,10 +162,12 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
   }
 
   // ---- enrol (no bearer) -----------------------------------------------------------------------------------
-  async function enrol(req: Request): Promise<{ o: Out; extra: Obj }> {
-    const ipHash = await sha256Hex(`member-ip:${clientIp(req)}`)
+  // `audit` is false when the gate refused: the gate's own 'attempt' row is the only trace of a counted try, and a
+  // refused one writes nothing at all.
+  async function enrol(req: Request): Promise<{ o: Out; extra: Obj; audit?: boolean }> {
+    const ipHash = await hmacHex(deps.ipSecret, clientIp(req))
     const extra: Obj = { ip: ipHash }
-    if (!(await deps.db.enrolGate(ipHash))) return { o: err('rate_limited'), extra }
+    if (!(await deps.db.enrolGate(ipHash))) return { o: err('rate_limited'), extra, audit: false }
     const text = await readCapped(req, BODY_CAP)
     const b = text === null ? null : parseBody(text)
     if (!b) return { o: err('invalid'), extra }
@@ -262,7 +270,9 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
         let verdict: string | null = null
         const previous = c.previous as Obj | null | undefined
         if (!previous) {
-          // One reasoned call; a refused or failed call stores null and still returns the actual reply.
+          // Reserve before the model call (30 per hour), then one reasoned call; a refused or failed call stores
+          // null and still returns the actual reply.
+          if (!(await deps.db.reserve(id, 'learn-guess'))) return err('rate_limited')
           verdict = await askModel(deps, learnPrompt(c, guess), 200, parseVerdict)
         }
         const r = await deps.db.guess(id, caseRef, guess, verdict)
@@ -278,9 +288,12 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
 
       case 'ask': {
         const kind = oneOf(b, 'context_kind', CONTEXT_KINDS)
-        const ref = optStr(b, 'context_ref', 80)
+        const rawRef = optStr(b, 'context_ref', 80)
+        const ref = rawRef !== null && UUID_RE.test(rawRef) ? rawRef.toLowerCase() : rawRef
         const question = str(b, 'question', 1, 2000)
         if (b.audio_b64 !== undefined && b.audio_b64 !== null && typeof b.audio_b64 !== 'string') throw new Invalid('audio_b64')
+        // 10 questions per member per hour, reserved before the question is stored and the owner is rung.
+        if (!(await deps.db.reserve(id, 'ask'))) return err('rate_limited')
         // Any client-sent snapshot (context_snapshot or otherwise) is ignored: the server builds it from the ref.
         const r = await deps.db.ask(id, kind, ref, question)
         const refused = fromDb(r)
@@ -316,7 +329,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
           }
           return { role: o.role, text: o.text }
         })
-        if (!(await deps.db.helpAllowed(id))) return err('rate_limited')
+        if (!(await deps.db.reserve(id, 'help'))) return err('rate_limited') // reserved before the model call
         const ctx = await deps.db.helpContext(id, kind, ref)
         if (!ctx) return err('unauthorized')
         const refused = fromDb(ctx)
@@ -340,13 +353,16 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     if (route === 'enrol') {
       let o: Out
       let extra: Obj = {}
+      let write = true
       try {
-        ;({ o, extra } = await enrol(req))
+        const r = await enrol(req)
+        ;({ o, extra } = r)
+        write = r.audit !== false
       } catch (e) {
         deps.log('route_error', { route, name: e instanceof Error ? e.name : 'unknown' })
         o = err('internal')
       }
-      await audit(null, route, o, { ...extra, ms: deps.now().getTime() - started })
+      if (write) await audit(null, route, o, { ...extra, ms: deps.now().getTime() - started })
       return respond(o)
     }
 
@@ -375,7 +391,9 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
       deps.log('route_error', { route, name: e instanceof Error ? e.name : 'unknown' })
       o = err('internal')
     }
-    await audit(m, route, o, { ms: deps.now().getTime() - started })
+    // Only a resolved member gets an audit row: a missing or bad token writes nothing, so nobody without a session
+    // can grow the append-only table.
+    if (m) await audit(m, route, o, { ms: deps.now().getTime() - started })
     return respond(o)
   }
 }

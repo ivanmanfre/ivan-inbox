@@ -33,7 +33,28 @@ select id, family, severity, pushed_at, created_at
 -- expect pushed_at not null
 ```
 
-## 2. Apply order
+## 2. Enrol IP header: check on the first real enrolment
+
+The enrol rate gate keys on the client IP. The gateway takes `cf-connecting-ip`, then `x-real-ip`, then the LAST
+`x-forwarded-for` hop, and stores only `HMAC-SHA256(secret derived from the service key, ip)`. **Which of these
+headers Supabase Edge actually sets, and whether the last x-forwarded-for hop is the real client, is unverified.**
+On the first real enrolment, make two attempts from the same phone on the same network and compare their gate rows:
+
+```sql
+select at, detail->>'ip' as ip_hash
+  from member_audit
+ where route = 'enrol' and outcome = 'attempt'
+ order by at desc limit 2;
+-- the two hashes must be equal. If they differ, the chosen header changes per request (a proxy hop): fix clientIp.
+-- Then try once from a different network (mobile data): that hash must differ.
+```
+
+## 3. Rate limits (per member per hour, reserved before the work)
+
+`member_rate_reserve` inserts a `reserved` row under an advisory lock before the gateway calls the model or rings
+the owner: help 30, learn-guess 30 (only when the model is called), ask 10. Over the limit the route answers 429.
+
+## 4. Apply order
 
 1. Apply `db/20261212_member_mode.sql` in one transaction (it has no BEGIN/COMMIT of its own).
 2. Deploy `supabase/functions/inbox-member` (config.toml sets `verify_jwt = false`: the gateway checks its own bearer).

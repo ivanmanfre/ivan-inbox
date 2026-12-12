@@ -131,7 +131,8 @@ create table public.member_learn_guesses (
 );
 
 -- Append only: service_role gets SELECT + INSERT, never UPDATE / DELETE. No foreign key, so an audit row outlives
--- anything it mentions. Never holds a token, a code or an IP in clear (IPs are sha256 hex).
+-- anything it mentions. Never holds a token, a code or an IP in clear (an IP is an HMAC-SHA256 hex keyed by a
+-- server-side secret the gateway derives from its service key, so the hash cannot be reversed by trying IPs).
 create table public.member_audit (
   id bigint generated always as identity primary key,
   member_id uuid,
@@ -162,6 +163,7 @@ grant select, insert, update, delete on table public.member_accounts, public.mem
   public.member_learn_guesses to service_role;
 revoke all on table public.member_audit from service_role;
 grant select, insert on table public.member_audit to service_role;
+revoke all on sequence public.member_audit_id_seq from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Internal helpers (no grant to anyone)
@@ -367,7 +369,7 @@ begin
   return substr(v_code, 1, 4) || '-' || substr(v_code, 5, 4);
 end $$;
 
--- Rate gate for enrol: 5 counted attempts per 10 minutes per IP hash, 20 per hour overall. Atomic (advisory lock):
+-- Rate gate for enrol: 5 counted attempts per 10 minutes per IP hash (HMAC hex, see member_audit), 20 per hour overall. Atomic (advisory lock):
 -- an allowed attempt inserts its counter row before returning, so a burst cannot all pass the same count.
 create function public.member_enrol_gate(p_ip_hash text) returns boolean
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -442,13 +444,25 @@ language sql security definer set search_path = public, pg_temp as $$
   values (p_member, p_session, p_route, p_outcome, coalesce(p_detail, '{}'::jsonb))
 $$;
 
--- Helper calls: 30 per member per hour (calls that reached the model, answered or not).
-create function public.member_help_allowed(p_member uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
-  select (select count(*) from member_audit
-           where member_id = p_member and route = 'help' and outcome in ('ok', 'helper_unavailable')
-             and at > now() - interval '1 hour') < 30
-$$;
+-- Rate reservation for the calls that reach the model or ring the owner, per member per hour: help 30,
+-- learn-guess 30, ask 10. Atomic like the enrol gate: under an advisory lock it counts the 'reserved' rows and
+-- inserts its own BEFORE the gateway does the work, so parallel calls cannot all pass the same count.
+create function public.member_rate_reserve(p_member uuid, p_kind text) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_limit int := case p_kind when 'help' then 30 when 'learn-guess' then 30 when 'ask' then 10 end;
+begin
+  if v_limit is null or p_member is null
+     or not exists (select 1 from member_accounts where id = p_member and revoked_at is null) then
+    return false;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('member_rate:' || p_member::text || ':' || p_kind));
+  if (select count(*) from member_audit where member_id = p_member and route = p_kind and outcome = 'reserved'
+        and at > now() - interval '1 hour') >= v_limit then
+    return false;
+  end if;
+  insert into member_audit (member_id, route, outcome) values (p_member, p_kind, 'reserved');
+  return true;
+end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Gateway functions: scoped readers (service_role only)
@@ -775,8 +789,10 @@ begin
   if char_length(btrim(coalesce(p_question, ''))) not between 1 and 2000 then return jsonb_build_object('error', 'invalid'); end if;
   v := member_context_snapshot(a.id, p_kind, p_ref);
   if v ? 'error' then return v; end if;
+  -- uuid refs are stored lowercase, so they match p.id::text / m.id::text in member_thread (as member_note does)
   insert into member_questions (member_id, context_kind, context_ref, context_snapshot, question)
-  values (a.id, p_kind, p_ref, v, btrim(p_question))
+  values (a.id, p_kind, case when p_kind in ('thread', 'draft', 'seat_post', 'content_draft') then lower(p_ref) else p_ref end,
+          v, btrim(p_question))
   returning * into q;
   return jsonb_build_object('question', jsonb_build_object('id', q.id, 'context_kind', q.context_kind,
     'context_ref', q.context_ref, 'question', q.question, 'status', q.status, 'created_at', q.created_at));
@@ -966,7 +982,8 @@ begin
 end $$;
 
 -- learn <-> prepare only. 'send' and can_send are SQL-only. Any change clears can_send and bumps access_rev, so the
--- member's open sessions stop working and she enrols again under the new stage.
+-- member's open sessions stop working. She cannot re-enrol on her own: the owner must mint a new code in SQL
+-- (select member_create_enrol_code('<member id>'), service_role only) and hand it to her.
 create function public.member_owner_set_stage(p_member uuid, p_stage text) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare a member_accounts;
@@ -1009,11 +1026,16 @@ end $$;
 -- ---------------------------------------------------------------------------------------------------------------
 
 do $grants$
+-- Explicit name lists only: a public.member_* function this migration did not create is never touched.
 declare
   f regprocedure;
+  v_internal constant text[] := array[
+    'member_seat_campaign', 'member_seat_post_key', 'member_draft_hash', 'member_seat_snapshot', 'member_seat_held',
+    'member_seat_approve', 'member_try_uuid', 'member_hex64', 'member_projection', 'member_visible_messages',
+    'member_learn_rows', 'member_ivan_review_drafts', 'member_context_snapshot'];
   v_service constant text[] := array[
     'member_create_enrol_code', 'member_enrol_gate', 'member_enrol', 'member_session', 'member_signout',
-    'member_audit_write', 'member_help_allowed',
+    'member_audit_write', 'member_rate_reserve',
     'member_threads', 'member_thread', 'member_learn_cases', 'member_learn_case', 'member_seat_posts',
     'member_content_drafts', 'member_today', 'member_questions', 'member_help_context',
     'member_suggest', 'member_send_authorize', 'member_send_commit', 'member_ask', 'member_note', 'member_guess',
@@ -1023,7 +1045,7 @@ declare
     'member_owner_dismiss_suggestion', 'member_owner_set_stage', 'member_owner_revoke', 'member_owner_notes_seen'];
 begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'public' and p.proname like 'member\_%' loop
+            where n.nspname = 'public' and p.proname = any (v_internal || v_service || v_owner) loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
   end loop;
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace

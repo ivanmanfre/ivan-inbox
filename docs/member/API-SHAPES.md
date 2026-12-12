@@ -22,7 +22,7 @@ through unchanged). Every example below was produced by running the real handler
 | `method_not_allowed` | 405 | anything but POST |
 | `draft_changed` | 409 | the draft or the conversation moved; reload the thread |
 | `invalid` | 422 | a field is missing, too long or the wrong type, or the body is not a JSON object |
-| `rate_limited` | 429 | enrol attempts or helper calls over the limit |
+| `rate_limited` | 429 | enrol attempts, helper or learn-guess model calls, or questions over the limit |
 | `internal` | 500 | server fault |
 | `helper_unavailable` | 503 | the model did not answer (send: nothing was sent) |
 
@@ -58,7 +58,7 @@ Example (HTTP 200):
 // response
 {
   "token": "BSpPdJm-4wgtUnecweYLMFV6n8TpDjNYfaLH7BE2W4A",
-  "expires_at": "2027-01-11T13:01:54.229Z",
+  "expires_at": "2027-01-11T13:27:21.999Z",
   "member": {
     "display_name": "Sofia Ejemplo",
     "stage": "prepare",
@@ -232,7 +232,7 @@ Example (HTTP 200):
       "name": "Kofi Prueba",
       "company": "Ejemplo Growth Partners",
       "headline": "Managing Director, Ejemplo Growth Partners",
-      "last_at": "2026-12-12T07:01:54.229Z",
+      "last_at": "2026-12-12T07:27:21.999Z",
       "last_direction": "inbound",
       "waiting": true,
       "suggestion_status": null
@@ -242,7 +242,7 @@ Example (HTTP 200):
       "name": "Daniel Ejemplar",
       "company": "Pixel Ficticio",
       "headline": "Co-founder, Pixel Ficticio",
-      "last_at": "2026-12-11T17:01:54.229Z",
+      "last_at": "2026-12-11T17:27:21.999Z",
       "last_direction": "inbound",
       "waiting": true,
       "suggestion_status": null
@@ -252,7 +252,7 @@ Example (HTTP 200):
       "name": "Marta Inventada",
       "company": "Estudio Ficticio",
       "headline": "Founder, Estudio Ficticio (brand design for SaaS)",
-      "last_at": "2026-12-11T10:01:54.229Z",
+      "last_at": "2026-12-11T10:27:21.999Z",
       "last_direction": "inbound",
       "waiting": true,
       "suggestion_status": "submitted"
@@ -306,14 +306,14 @@ Example (HTTP 200):
       "id": "00000000-0000-4000-8000-000000003584",
       "direction": "outbound",
       "text": "Hi Marta, thanks for connecting. How are you finding new clients for the studio these days?",
-      "at": "2026-12-06T13:01:54.229Z",
+      "at": "2026-12-06T13:27:21.999Z",
       "kind": "message"
     },
     {
       "id": "00000000-0000-4000-8000-000000003585",
       "direction": "inbound",
       "text": "Mostly referrals to be honest. LinkedIn is on my list but I never get to it.",
-      "at": "2026-12-11T10:01:54.229Z",
+      "at": "2026-12-11T10:27:21.999Z",
       "kind": "message"
     }
   ],
@@ -330,7 +330,7 @@ Example (HTTP 200):
     "suggested_text": "Referrals are the best kind haha. Do u get enough of them or would u like another way in?",
     "note": "Más corto y con una pregunta abierta.",
     "final_text": null,
-    "created_at": "2026-12-12T12:01:54.229Z",
+    "created_at": "2026-12-12T12:27:21.999Z",
     "decided_at": null
   },
   "questions": []
@@ -375,7 +375,7 @@ Example (HTTP 200):
     "status": "submitted",
     "suggested_text": "Good question. It depends on what you need. What would you fix first?",
     "note": "Sin precio, pregunta abierta.",
-    "created_at": "2026-12-12T13:01:54.229Z"
+    "created_at": "2026-12-12T13:27:21.999Z"
   }
 }
 ```
@@ -458,7 +458,7 @@ Example (HTTP 200):
       "id": "00000000-0000-4000-8000-000000003844",
       "text": "A short checklist for your LinkedIn profile before you start posting.",
       "status": "scheduled",
-      "scheduled_at": "2026-12-15T13:01:54.229Z",
+      "scheduled_at": "2026-12-15T13:27:21.999Z",
       "posted_at": null,
       "my_note": null
     },
@@ -466,7 +466,7 @@ Example (HTTP 200):
       "id": "00000000-0000-4000-8000-000000003843",
       "text": "Why we answer every comment within a day, and what it changed for our conversations.",
       "status": "scheduled",
-      "scheduled_at": "2026-12-13T13:01:54.229Z",
+      "scheduled_at": "2026-12-13T13:27:21.999Z",
       "posted_at": null,
       "my_note": null
     },
@@ -474,16 +474,16 @@ Example (HTTP 200):
       "id": "00000000-0000-4000-8000-000000003841",
       "text": "Most agency owners I talk to say the same thing. Referrals slow down right when you hire. Here is what we changed.",
       "status": "posted",
-      "scheduled_at": "2026-12-09T13:01:54.229Z",
-      "posted_at": "2026-12-09T13:01:54.229Z",
+      "scheduled_at": "2026-12-09T13:27:21.999Z",
+      "posted_at": "2026-12-09T13:27:21.999Z",
       "my_note": null
     },
     {
       "id": "00000000-0000-4000-8000-000000003842",
       "text": "Three things I check before writing a single LinkedIn post for an agency owner.",
       "status": "posted",
-      "scheduled_at": "2026-12-06T13:01:54.229Z",
-      "posted_at": "2026-12-06T13:01:54.229Z",
+      "scheduled_at": "2026-12-06T13:27:21.999Z",
+      "posted_at": "2026-12-06T13:27:21.999Z",
       "my_note": null
     }
   ],
@@ -493,7 +493,7 @@ Example (HTTP 200):
       "title": "Why referrals stall",
       "text": "Referrals feel free until they stop. Most agencies notice only when the pipeline is already empty.",
       "format": "text",
-      "planned_for": "2026-12-14T13:01:54.229Z",
+      "planned_for": "2026-12-14T13:27:21.999Z",
       "my_note": null
     },
     {
@@ -501,7 +501,7 @@ Example (HTTP 200):
       "title": "The three-message rule",
       "text": "One idea per message. Three messages at most. Then wait for them.",
       "format": "text",
-      "planned_for": "2026-12-16T13:01:54.229Z",
+      "planned_for": "2026-12-16T13:27:21.999Z",
       "my_note": null
     },
     {
@@ -551,7 +551,7 @@ Example (HTTP 200):
     "target_ref": "00000000-0000-4000-8000-000000003843",
     "verdict": "typo",
     "note": "Falta una coma en la segunda línea.",
-    "created_at": "2026-12-12T13:01:54.229Z"
+    "created_at": "2026-12-12T13:27:21.999Z"
   }
 }
 ```
@@ -588,13 +588,13 @@ Example (HTTP 200):
       "prospect_first_name": "Elena",
       "company": "Muestra Creative",
       "inbound_text": "Yes! Small team of six now. Why do you ask?",
-      "at": "2026-12-04T13:01:54.229Z",
+      "at": "2026-12-04T13:27:21.999Z",
       "context": [
         {
           "id": "00000000-0000-4000-8000-000000003590",
           "direction": "outbound",
           "text": "Hi Elena, thanks for connecting. Are you still running the agency from Lisbon?",
-          "at": "2026-12-03T13:01:54.229Z",
+          "at": "2026-12-03T13:27:21.999Z",
           "kind": "message"
         }
       ],
@@ -605,13 +605,13 @@ Example (HTTP 200):
       "prospect_first_name": "Tom",
       "company": "Ficticio Studio",
       "inbound_text": "Busy but good. We just hired two designers.",
-      "at": "2026-12-01T13:01:54.229Z",
+      "at": "2026-12-01T13:27:21.999Z",
       "context": [
         {
           "id": "00000000-0000-4000-8000-000000003592",
           "direction": "outbound",
           "text": "Hi Tom, thanks for connecting. How is the new studio going?",
-          "at": "2026-11-30T13:01:54.229Z",
+          "at": "2026-11-30T13:27:21.999Z",
           "kind": "message"
         }
       ],
@@ -622,13 +622,13 @@ Example (HTTP 200):
       "prospect_first_name": "Ines",
       "company": "Ejemplo Content Co",
       "inbound_text": "Mostly B2B SaaS. We do content and paid social.",
-      "at": "2026-11-28T13:01:54.229Z",
+      "at": "2026-11-28T13:27:21.999Z",
       "context": [
         {
           "id": "00000000-0000-4000-8000-000000003595",
           "direction": "outbound",
           "text": "Hi Ines, thanks for connecting. What kind of agencies do you work with?",
-          "at": "2026-11-27T13:01:54.229Z",
+          "at": "2026-11-27T13:27:21.999Z",
           "kind": "message"
         }
       ],
@@ -640,7 +640,7 @@ Example (HTTP 200):
 
 ## `learn-guess`
 
-Auth: bearer. Errors: 401, 404 not_found, 422 invalid.
+Auth: bearer. Errors: 401, 404 not_found, 422 invalid, 429 rate_limited (30 model calls per hour, reserved before the call; a failed call gives verdict null, never 503).
 
 Request:
 
@@ -701,7 +701,7 @@ Example (HTTP 200):
 
 ## `ask`
 
-Auth: bearer. Errors: 401, 404 not_found, 422 invalid.
+Auth: bearer. Errors: 401, 404 not_found, 422 invalid, 429 rate_limited (10 questions per hour, counted before the owner is rung). A uuid context_ref is stored lowercase.
 
 Request:
 
@@ -736,7 +736,7 @@ Example (HTTP 200):
     "context_ref": "00000000-0000-4000-8000-000000003347",
     "question": "¿Le ofrezco el audit o primero le pregunto más?",
     "status": "open",
-    "created_at": "2026-12-12T13:01:54.229Z"
+    "created_at": "2026-12-12T13:27:21.999Z"
   }
 }
 ```
@@ -777,7 +777,7 @@ Example (HTTP 200):
       "answer": null,
       "answered_at": null,
       "read_at": null,
-      "created_at": "2026-12-12T13:01:54.229Z"
+      "created_at": "2026-12-12T13:27:21.999Z"
     },
     {
       "id": "00000000-0000-4000-8000-000000003393",
@@ -788,7 +788,7 @@ Example (HTTP 200):
       "answer": null,
       "answered_at": null,
       "read_at": null,
-      "created_at": "2026-12-12T12:01:54.229Z"
+      "created_at": "2026-12-12T12:27:21.999Z"
     },
     {
       "id": "00000000-0000-4000-8000-000000003394",
@@ -797,9 +797,9 @@ Example (HTTP 200):
       "question": "¿Por qué este borrador no menciona el precio?",
       "status": "answered",
       "answer": "Porque el precio lo hablamos en la llamada. Si alguien pregunta por precio, pasámelo con Preguntar.",
-      "answered_at": "2026-12-12T12:31:54.229Z",
+      "answered_at": "2026-12-12T12:57:21.999Z",
       "read_at": null,
-      "created_at": "2026-12-12T08:01:54.229Z"
+      "created_at": "2026-12-12T08:27:21.999Z"
     },
     {
       "id": "00000000-0000-4000-8000-000000003395",
@@ -808,9 +808,9 @@ Example (HTTP 200):
       "question": "¿Qué hago si alguien responde solo con un emoji?",
       "status": "answered",
       "answer": "Un emoji es una respuesta. Prepará un borrador corto y amable, siempre.",
-      "answered_at": "2026-12-10T13:01:54.229Z",
-      "read_at": "2026-12-10T13:01:54.229Z",
-      "created_at": "2026-12-09T13:01:54.229Z"
+      "answered_at": "2026-12-10T13:27:21.999Z",
+      "read_at": "2026-12-10T13:27:21.999Z",
+      "created_at": "2026-12-09T13:27:21.999Z"
     }
   ],
   "saved_answers": [
@@ -818,7 +818,7 @@ Example (HTTP 200):
       "id": "00000000-0000-4000-8000-000000003395",
       "question": "¿Qué hago si alguien responde solo con un emoji?",
       "answer": "Un emoji es una respuesta. Prepará un borrador corto y amable, siempre.",
-      "answered_at": "2026-12-10T13:01:54.229Z"
+      "answered_at": "2026-12-10T13:27:21.999Z"
     }
   ]
 }
@@ -855,7 +855,7 @@ Example (HTTP 200):
 
 ## `help`
 
-Auth: bearer. Errors: 401, 404 not_found, 422 invalid, 429 rate_limited (30 per hour), 503 helper_unavailable.
+Auth: bearer. Errors: 401, 404 not_found, 422 invalid, 429 rate_limited (30 per hour, reserved before the model call), 503 helper_unavailable.
 
 Request:
 

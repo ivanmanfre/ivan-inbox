@@ -3,6 +3,7 @@
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
 export type Obj = { [k: string]: Json }
+export type RateKind = 'help' | 'learn-guess' | 'ask'
 
 /** The member row as member_session / member_enrol project it. Never carries a token or a code. */
 export interface MemberCtx {
@@ -44,7 +45,8 @@ export interface MemberData {
   enrol(codeHash: string, tokenHash: string, device: string | null): Promise<EnrolResult | null>
   signout(sessionId: string): Promise<Obj>
   audit(row: AuditRow): Promise<void>
-  helpAllowed(memberId: string): Promise<boolean>
+  /** Atomic per-member hourly reservation (member_rate_reserve): help 30, learn-guess 30, ask 10. */
+  reserve(memberId: string, kind: RateKind): Promise<boolean>
 
   today(memberId: string): Promise<Obj | null>
   threads(memberId: string, filter: 'all' | 'waiting', cursor: string | null): Promise<Obj | null>
@@ -80,6 +82,8 @@ export interface Deps {
   random: (n: number) => Uint8Array
   playbook: string
   model: string
+  /** HMAC key for the enrol IP hash, derived from the service key (never stored, never logged). */
+  ipSecret: string
   /** Structured log line. Never receives a token, a code, a question or thread text. */
   log: (event: string, fields: Record<string, string | number | boolean | null>) => void
 }

@@ -4,8 +4,8 @@
 //
 // Test names matter to gate.sh: every negative case is named "NEG route=<route> case=<case>".
 
-import { createHandler, ROUTES, UNAUTHORIZED_BODY, type Route } from './handler.ts'
-import { mintToken, sha256Hex } from './crypto.ts'
+import { clientIp, createHandler, ROUTES, UNAUTHORIZED_BODY, type Route } from './handler.ts'
+import { hmacHex, mintToken, sha256Hex } from './crypto.ts'
 import { parseHelp, stripFences } from './prompts.ts'
 import { BETA_MARKERS, FakeData, HASH, ID, u } from './fake_data.ts'
 import type { Deps, Obj } from './types.ts'
@@ -60,6 +60,7 @@ async function world(opt: { stageA?: 'learn' | 'prepare' | 'send'; canSendA?: bo
     random: rnd,
     playbook: '# Playbook de prueba\nSé breve y amable.',
     model: 'test-model',
+    ipSecret: 'test-ip-secret',
     log: (event, fields) => { logs.push(JSON.stringify({ event, ...fields })) },
   }
   return { fake, deps, handle: createHandler(deps), proxyBodies, proxyQueue, notes, logs, tok }
@@ -474,6 +475,90 @@ Deno.test('HELP prompt asks for plain text with a Borrador label, and the reply 
   eq([r.status, r.json.reply], [200, 'Hazle una pregunta.\n\nBorrador:\nWhat are you working on?'], 'fences stripped')
   const prompt = String(((w.proxyBodies[0].messages as Obj[])[0]).content)
   assert(prompt.includes('no code fences') && prompt.includes('Borrador:'), 'prompt asks for plain text and the label')
+})
+
+// ===========================================================================================================
+// round 4 review fixes (F1-F4, F7)
+// ===========================================================================================================
+
+Deno.test('F1 AUDIT no row without a resolved member, none for a rate-limited enrol', async () => {
+  const w = await world()
+  const routes = ['me', 'today', 'threads', 'thread', 'help', 'ask', 'send', 'signout']
+  for (let i = 0; i < 25; i++) {
+    for (const route of routes) {
+      for (const token of [null, 'garbage', 'x'.repeat(43), w.tok.revoked, w.tok.expired, w.tok.stale]) {
+        await assert401(await call(w, route, VALID[route as Route], { token }), `${route} ${String(token).slice(0, 8)}`)
+      }
+    }
+  }
+  eq(w.fake.audits.length, 0, '1200 unauthenticated requests wrote no audit row')
+  for (let i = 0; i < 5; i++) await call(w, 'enrol', { code: 'ZZZZ-ZZZZ' }, { token: null })
+  const before = w.fake.audits.length
+  const gateRows = w.fake.gate.length
+  for (let i = 0; i < 50; i++) eq((await call(w, 'enrol', { code: 'ZZZZ-ZZZZ' }, { token: null })).status, 429, `limited ${i}`)
+  eq(w.fake.audits.length - before, 0, 'rate-limited enrol writes no audit row')
+  eq(w.fake.gate.length - gateRows, 0, 'and no gate row')
+})
+
+Deno.test('F2 IP: cf-connecting-ip, then x-real-ip, then the LAST x-forwarded-for hop; HMAC with the server secret', async () => {
+  const req = (h: Record<string, string>) => new Request('https://example.invalid/functions/v1/inbox-member/enrol', { method: 'POST', headers: h })
+  eq(clientIp(req({ 'cf-connecting-ip': '192.0.2.1', 'x-real-ip': '192.0.2.2', 'x-forwarded-for': '192.0.2.3' })), '192.0.2.1', 'cf first')
+  eq(clientIp(req({ 'x-real-ip': '192.0.2.2', 'x-forwarded-for': '192.0.2.3' })), '192.0.2.2', 'x-real-ip next')
+  eq(clientIp(req({ 'x-forwarded-for': '6.6.6.6, 10.0.0.1 ,192.0.2.9' })), '192.0.2.9', 'last xff hop, not the client-set first')
+  eq(clientIp(req({})), 'unknown', 'none')
+  const w = await world()
+  await call(w, 'enrol', { code: 'ZZZZ-ZZZZ' }, { token: null, headers: { 'x-forwarded-for': '1.2.3.4, 192.0.2.50' } })
+  const sent = w.fake.calls.find((c) => c.fn === 'enrolGate')!.args[0]
+  eq(sent, await hmacHex('test-ip-secret', '192.0.2.50'), 'gate gets HMAC(secret, last hop)')
+  assert(sent !== await sha256Hex('192.0.2.50') && sent !== await sha256Hex('member-ip:192.0.2.50'), 'never a bare sha256 of the IP')
+  assert(sent !== await hmacHex('another-secret', '192.0.2.50'), 'depends on the secret')
+  // a spoofed first hop cannot dodge the per-IP limit
+  const s = await world()
+  for (let i = 0; i < 5; i++) await call(s, 'enrol', { code: 'ZZZZ-ZZZZ' }, { token: null, headers: { 'x-forwarded-for': `10.9.9.${i}, 192.0.2.77` } })
+  eq((await call(s, 'enrol', { code: 'ZZZZ-ZZZZ' }, { token: null, headers: { 'x-forwarded-for': '10.9.9.99, 192.0.2.77' } })).status, 429, 'rotating the first hop does not reset the limit')
+})
+
+Deno.test('F3 HELP 60 parallel calls: at most 30 reach the proxy', async () => {
+  const w = await world()
+  const rs = await Promise.all(Array.from({ length: 60 }, () => call(w, 'help', VALID.help)))
+  assert(w.proxyBodies.length <= 30, `proxy calls ${w.proxyBodies.length}`)
+  eq(rs.filter((r) => r.status === 200).length, 30, '30 answered')
+  eq(rs.filter((r) => r.status === 429).length, 30, '30 rate_limited')
+})
+
+Deno.test('F3 LEARN-GUESS reserves before the model call', async () => {
+  const w = await world()
+  for (let i = 0; i < 30; i++) w.fake.reservations.push({ member_id: ID.memberA, kind: 'learn-guess', at: w.fake.t })
+  const r = await call(w, 'learn-guess', VALID['learn-guess'])
+  eq([r.status, r.json.error], [429, 'rate_limited'], 'limited')
+  eq(w.proxyBodies.length, 0, 'no model call')
+  eq(w.fake.guesses.length, 0, 'nothing stored')
+  const p = await world()
+  for (let i = 0; i < 3; i++) p.proxyQueue.push(textReply('{"verdict":"close","why":"x"}'))
+  const rs = await Promise.all(Array.from({ length: 3 }, () => call(p, 'learn-guess', VALID['learn-guess'])))
+  assert(rs.every((x) => x.status === 200), 'under the limit')
+  eq(p.fake.reservations.filter((x) => x.kind === 'learn-guess').length, p.proxyBodies.length, 'one reservation per model call')
+})
+
+Deno.test('F4 ASK at most 10 per member per hour, counted before the owner is rung', async () => {
+  const w = await world()
+  const rs = await Promise.all(Array.from({ length: 15 }, (_, i) => call(w, 'ask', { ...VALID.ask, question: `Pregunta ${i}` })))
+  eq(rs.filter((r) => r.status === 200).length, 10, '10 accepted')
+  eq(rs.filter((r) => r.status === 429 && r.json.error === 'rate_limited').length, 5, '5 rate_limited')
+  eq(w.notes.length, 10, 'owner rung 10 times')
+  eq(w.fake.calls.filter((c) => c.fn === 'ask').length, 10, 'only 10 questions stored')
+  eq((await call(w, 'ask', VALID.ask, { token: w.tok.b })).status, 404, 'other member has her own budget (B asks about an A thread: 404, not 429)')
+  w.fake.t += 3_600_001
+  eq((await call(w, 'ask', VALID.ask)).status, 200, 'window frees after an hour')
+})
+
+Deno.test('F7 ASK stores an uppercase uuid ref lowercase, and the question shows on the thread', async () => {
+  const w = await world()
+  const r = await call(w, 'ask', { context_kind: 'thread', context_ref: ID.prospectA.toUpperCase(), question: '¿Y ahora?' })
+  eq(r.status, 200, 'ask')
+  eq(w.fake.calls.find((c) => c.fn === 'ask')!.args[2], ID.prospectA, 'data layer gets the lowercase id')
+  const t = await call(w, 'thread', { prospect_id: ID.prospectA })
+  assert((t.json.questions as Obj[]).some((q) => q.question === '¿Y ahora?'), 'question listed on the thread')
 })
 
 // ===========================================================================================================

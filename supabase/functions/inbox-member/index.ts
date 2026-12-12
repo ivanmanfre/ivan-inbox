@@ -23,6 +23,8 @@ function build(): (req: Request) => Promise<Response> {
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),
     playbook,
     model: Deno.env.get('INBOX_MEMBER_MODEL') || 'claude-sonnet-5-5',
+    // serviceClient() above already refused to build without the service key.
+    ipSecret: `inbox-member-ip-v1|${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}`,
     log: liveLog,
   })
 }

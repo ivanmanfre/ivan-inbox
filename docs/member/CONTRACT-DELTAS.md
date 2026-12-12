@@ -6,8 +6,8 @@ Differences between `01-contract.md` sections 1-3 and what this branch builds, w
 
 1. **Extra gateway functions (service_role only)** the contract does not list, needed because the gateway's data
    layer may only call fixed `member_*` functions:
-   `member_enrol_gate` (atomic enrol rate limit), `member_signout`, `member_audit_write`, `member_help_allowed`
-   (help rate limit), `member_learn_case` (one case with its actual reply, for `learn-guess`),
+   `member_enrol_gate` (atomic enrol rate limit), `member_signout`, `member_audit_write`, `member_rate_reserve`
+   (help / learn-guess / ask rate limit, round 4; replaced `member_help_allowed`), `member_learn_case` (one case with its actual reply, for `learn-guess`),
    `member_help_context` (scoped context + saved answers for `help`), `member_questions` (route `questions`),
    `member_send_commit` (re-runs `member_send_authorize` under a per-member advisory lock, approves through the seat
    approve RPC, writes the counted send row).
@@ -49,9 +49,8 @@ Differences between `01-contract.md` sections 1-3 and what this branch builds, w
 16. `ask` with `audio_b64`: accepted and size-capped (4 MB) but **not transcribed**; `question` text is required.
     There is no member transcription path in v1 (inbox-stt is owner-only); the native app can use on-device
     dictation to fill `question`.
-17. The enrol IP is stored only as `sha256("member-ip:" + first x-forwarded-for hop)`.
-18. Helper rate limit counts calls that reached the model (outcomes `ok` / `helper_unavailable`) from gateway audit
-    rows; it is not atomic, so a burst of parallel calls could pass 30 by the burst size.
+17. The enrol IP is stored only as a keyed hash (superseded in round 4, see 33).
+18. Helper rate limit: superseded in round 4 by an atomic reservation (see 34).
 19. Model: `INBOX_MEMBER_MODEL`, default `claude-sonnet-5-5`, through `RAILWAY_CLAUDE_URL` /
     `RAILWAY_CLAUDE_API_KEY`, header `x-proxy-caller: inbox-member`.
 20. **Notification family registered (fix round)**: `member_question: 'needs_you'` in `BASE_KIND` and
@@ -102,7 +101,30 @@ Differences between `01-contract.md` sections 1-3 and what this branch builds, w
 31. The helper prompt asks for plain text (no markdown or fences) with the English draft after a `Borrador:` line.
     `parseHelp` drops every line that is only a code fence (`stripFences`).
 
+## Round 4 (2026-12-12, review of d0dde449)
+
+32. Audit rows are written only for a resolved member, or for an enrol attempt the gate let through (the gate's own
+    `attempt` row already counts it). A 401 or a rate-limited enrol writes nothing, so tokenless traffic cannot grow
+    `member_audit`.
+33. Enrol IP: `cf-connecting-ip`, then `x-real-ip`, then the LAST `x-forwarded-for` hop. Stored as
+    HMAC-SHA256 keyed by `"inbox-member-ip-v1|" + SUPABASE_SERVICE_ROLE_KEY` (no new secret), never a bare sha256.
+34. `member_rate_reserve(member, kind)` takes a per-member-and-kind advisory lock, counts the last hour's
+    `reserved` rows and inserts one before the work: `help` 30, `learn-guess` 30 (only when a model call will
+    run), `ask` 10 (before the owner is rung). Over the limit: 429 `rate_limited`. Unknown kind, null or revoked
+    member: false.
+35. The grant loop in the migration and the drop loop in the rollback iterate explicit name arrays (45 functions);
+    an unrelated `public.member_*` function keeps its privileges and survives the rollback (proved with a probe
+    function inside the rolled-back transaction, plus a mutation run that revokes the probe and is caught).
+36. `member_audit_id_seq`: all privileges revoked from PUBLIC, anon and authenticated.
+37. `member_ask` stores a uuid `context_ref` (thread, draft, seat_post, content_draft) lowercase; the handler
+    lowercases it too, so an uppercase thread uuid shows on `member_thread`.
+38. A stage change bumps `access_rev`, so her open sessions stop working. She cannot re-enrol on her own: the owner
+    mints a new code in SQL (`member_create_enrol_code` is service_role only) and hands it to her.
+
 ## Not proven (and why)
+
+- The enrol IP header order on Supabase Edge is unverified (see ENROL-NOTES.md section 2): check two attempts from
+  one phone on the first real enrolment.
 
 - The function never ran in the Supabase edge runtime (no deploy by rule). `index.ts`/`live.ts` are type-checked
   only (`deno check` passes); `supabase-js` rpc behaviour with these functions is assumed from the SQL proof.

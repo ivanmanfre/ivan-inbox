@@ -37,8 +37,11 @@ authenticates every route but `enrol`).
 - Internal helpers: executable by nobody but their owner.
 - The gateway's data layer calls only fixed `member_*` functions through `rpc`. No route takes a table, RPC,
   member, campaign, seat or client id. POST only, JSON, body cap 64 KB (`ask`: 4 MB). No CORS headers;
-  OPTIONS answers 403 (native clients only). Every request to a known route writes one `member_audit` row
-  (session id only; never a token or a code; the enrol IP is stored as a sha256 hash).
+  OPTIONS answers 403 (native clients only). A request writes one `member_audit` row only when the token
+  resolved to a member, or for an enrol attempt the rate gate let through; a 401 and a rate-limited enrol write
+  nothing (session id only; never a token or a code; the enrol IP is stored as an HMAC-SHA256 keyed by a secret
+  derived from the service key). `help` and `learn-guess` (30 per hour) and `ask` (10 per hour) reserve their
+  slot in SQL under an advisory lock before the model call or the owner notification.
 
 ## Routes
 
@@ -107,7 +110,7 @@ per IP and 20 per hour overall, and answers the same 401 for wrong, used and exp
 ## Tests
 
 ```bash
-# Gateway: 103 Deno tests, no network, no permissions. Prints "G2 PASS routes=17 negative=68 dev_server_isolated=yes".
+# Gateway: 109 Deno tests, no network, no permissions. Prints "G2 PASS routes=17 negative=68 dev_server_isolated=yes".
 supabase/functions/inbox-member/gate.sh
 
 # Or directly:

@@ -5,7 +5,7 @@
 // All names and texts are invented. The SQL's own scoping is proved by db/tests/member_mode.sql.
 
 import { sha256Hex } from './crypto.ts'
-import type { AuditRow, EnrolResult, Json, MemberCtx, MemberData, Obj } from './types.ts'
+import type { AuditRow, EnrolResult, Json, MemberCtx, MemberData, Obj, RateKind } from './types.ts'
 
 export const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
@@ -69,6 +69,7 @@ export class FakeData implements MemberData {
   progressRows: { member_id: string; module_key: string; done_at?: number }[] = []
   audits: (AuditRow & { at: number })[] = []
   gate: { ip: string; at: number }[] = []
+  reservations: { member_id: string; kind: RateKind; at: number }[] = []
   commits: { member_id: string; message_id: string; text: string; at: number }[] = []
   calls: { fn: string; args: unknown[] }[] = []
   private seq = 1000
@@ -224,9 +225,14 @@ export class FakeData implements MemberData {
     return { ok: true }
   }
   async audit(row: AuditRow): Promise<void> { this.audits.push({ ...row, at: this.t }) }
-  async helpAllowed(id: string): Promise<boolean> {
-    this.log('helpAllowed', id)
-    return this.audits.filter((a) => a.member_id === id && a.route === 'help' && ['ok', 'helper_unavailable'].includes(a.outcome) && a.at > this.t - 3_600_000).length < 30
+  /** member_rate_reserve: count and insert in one synchronous step (the SQL does it under an advisory lock). */
+  async reserve(id: string, kind: RateKind): Promise<boolean> {
+    this.log('reserve', id, kind)
+    const limit = { help: 30, 'learn-guess': 30, ask: 10 }[kind]
+    if (!limit || !this.active(id)) return false
+    if (this.reservations.filter((r) => r.member_id === id && r.kind === kind && r.at > this.t - 3_600_000).length >= limit) return false
+    this.reservations.push({ member_id: id, kind, at: this.t })
+    return true
   }
 
   async today(id: string): Promise<Obj | null> {

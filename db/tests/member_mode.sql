@@ -74,17 +74,22 @@ do $$
 declare r record;
   v_service constant text[] := array[
     'member_create_enrol_code', 'member_enrol_gate', 'member_enrol', 'member_session', 'member_signout',
-    'member_audit_write', 'member_help_allowed', 'member_threads', 'member_thread', 'member_learn_cases',
+    'member_audit_write', 'member_rate_reserve', 'member_threads', 'member_thread', 'member_learn_cases',
     'member_learn_case', 'member_seat_posts', 'member_content_drafts', 'member_today', 'member_questions',
     'member_help_context', 'member_suggest', 'member_send_authorize', 'member_send_commit', 'member_ask',
     'member_note', 'member_guess', 'member_progress', 'member_question_read'];
   v_owner constant text[] := array[
     'member_assert_owner', 'member_owner_overview', 'member_owner_answer', 'member_owner_approve_suggestion',
     'member_owner_dismiss_suggestion', 'member_owner_set_stage', 'member_owner_revoke', 'member_owner_notes_seen'];
+  v_internal constant text[] := array[
+    'member_seat_campaign', 'member_seat_post_key', 'member_draft_hash', 'member_seat_snapshot', 'member_seat_held',
+    'member_seat_approve', 'member_try_uuid', 'member_hex64', 'member_projection', 'member_visible_messages',
+    'member_learn_rows', 'member_ivan_review_drafts', 'member_context_snapshot'];
   v_anon boolean; v_auth boolean; v_svc boolean; v_public boolean;
 begin
   for r in select p.oid, p.proname, p.prosecdef, p.proconfig, p.proacl from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'public' and p.proname like 'member\_%' loop
+            where n.nspname = 'public' and p.proname like 'member\_%' and p.proname <> 'member_zz_unrelated_probe' loop
+    perform pg_temp.assert_true(r.proname = any (v_service || v_owner || v_internal), r.proname || ': in the migration''s explicit name lists');
     perform pg_temp.assert_true(r.prosecdef, r.proname || ': security definer');
     perform pg_temp.assert_true(r.proconfig @> array['search_path=public, pg_temp'], r.proname || ': search_path = public, pg_temp');
     perform pg_temp.assert_true(r.proacl is not null, r.proname || ': default PUBLIC execute removed');
@@ -102,7 +107,21 @@ begin
     end if;
   end loop;
   perform pg_temp.assert_true((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname = any (v_service || v_owner)) = cardinality(v_service) + cardinality(v_owner), 'every listed function exists once');
+    where n.nspname = 'public' and p.proname = any (v_service || v_owner || v_internal))
+    = cardinality(v_service) + cardinality(v_owner) + cardinality(v_internal), 'every listed function exists once');
+  -- F5: the grant loop uses explicit names. The proof creates an unrelated public.member_zz_unrelated_probe() BEFORE
+  -- the migration and records its ACL in member_t_probe_acl; it must come out untouched.
+  if to_regprocedure('public.member_zz_unrelated_probe()') is not null then
+    perform pg_temp.assert_true((select p.proacl is not distinct from t.acl from pg_proc p, member_t_probe_acl t
+      where p.oid = 'public.member_zz_unrelated_probe()'::regprocedure), 'an unrelated member_* function keeps its privileges');
+  else
+    raise notice 'F5 probe absent (run through the proof wrapper to check it)';
+  end if;
+  -- F6: the audit identity sequence is closed to anon and authenticated
+  perform pg_temp.assert_true(not has_sequence_privilege('anon', 'public.member_audit_id_seq', 'USAGE,SELECT,UPDATE')
+    and not has_sequence_privilege('authenticated', 'public.member_audit_id_seq', 'USAGE,SELECT,UPDATE'), 'audit sequence closed to anon and authenticated');
+  perform pg_temp.assert_true(not exists (select 1 from pg_class c, aclexplode(c.relacl) x
+    where c.oid = 'public.member_audit_id_seq'::regclass and x.grantee = 0), 'audit sequence: PUBLIC has no privilege');
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -218,7 +237,7 @@ do $$ begin perform pg_temp.assert_true(current_setting('session_replication_rol
 -- 5. Scoped readers return nothing across campaigns
 -- ---------------------------------------------------------------------------------------------------------------
 do $$
-declare x member_t_ids; v jsonb; v_cursor text; v_seen_a boolean := false; v_pages int := 0; v_all text := '';
+declare x member_t_ids; v jsonb; v_cursor text; v_seen_a boolean := false; v_pages int := 0; v_all text := ''; i int;
 begin
   select * into x from member_t_ids;
 
@@ -299,6 +318,23 @@ begin
   perform pg_temp.assert_true(v ? 'question', 'member_ask: A thread');
   perform pg_temp.assert_true((select q.context_snapshot->>'first_name' = 'Alba' and position('Mostly ad hoc' in q.context_snapshot::text) > 0
     from member_questions q where q.member_id = x.m1), 'member_ask: snapshot built server side');
+
+  -- F7: an uppercase uuid ref is stored lowercase and the question shows on the thread
+  v := member_ask(x.m1, 'thread', upper(x.pa::text), '¿Y si no contesta?');
+  perform pg_temp.assert_true(v->'question'->>'context_ref' = x.pa::text, 'member_ask: uppercase ref stored lowercase');
+  perform pg_temp.assert_true(exists (select 1 from jsonb_array_elements(member_thread(x.m1, x.pa)->'questions') q
+    where q->>'question' = '¿Y si no contesta?'), 'member_thread lists the question asked with an uppercase ref');
+
+  -- F3/F4: reservations are counted and inserted atomically before the work: help 30, learn-guess 30, ask 10
+  for i in 1..10 loop perform pg_temp.assert_true(member_rate_reserve(x.m1, 'ask'), 'ask reservation ' || i); end loop;
+  perform pg_temp.assert_true(not member_rate_reserve(x.m1, 'ask'), '11th ask in the hour refused');
+  for i in 1..30 loop perform pg_temp.assert_true(member_rate_reserve(x.m1, 'help'), 'help reservation ' || i); end loop;
+  perform pg_temp.assert_true(not member_rate_reserve(x.m1, 'help'), '31st help in the hour refused');
+  for i in 1..30 loop perform pg_temp.assert_true(member_rate_reserve(x.m1, 'learn-guess'), 'learn-guess reservation ' || i); end loop;
+  perform pg_temp.assert_true(not member_rate_reserve(x.m1, 'learn-guess'), '31st learn-guess in the hour refused');
+  perform pg_temp.assert_true((select count(*) = 70 from member_audit where member_id = x.m1 and outcome = 'reserved'), 'one row per granted reservation');
+  perform pg_temp.assert_true(not member_rate_reserve(x.m1, 'send') and not member_rate_reserve(x.m1, null)
+    and not member_rate_reserve(null, 'help') and not member_rate_reserve(x.m2, 'help'), 'unknown kind, null or revoked member refused');
 
   -- a revoked member reads nothing
   perform pg_temp.assert_true(member_threads(x.m2, 'all', null) is null and member_thread(x.m2, x.pa) is null and member_today(x.m2) is null
