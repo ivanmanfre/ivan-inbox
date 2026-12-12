@@ -19,7 +19,7 @@ vi.mock('./useDmsData', () => {
   return {
     useDmsData: () => ({
       threads: data.threads, loading: data.cached, error: null, loadedAt: data.cached ? null : '2026-09-27T09:00:00Z', fromCache: data.cached, cachedAt: data.cached ? '2026-09-26T09:00:00Z' : null,
-      refreshList: () => {}, refreshAll: () => {}, patch: () => {}, solved: { setLocal: () => {} },
+      refreshList: () => {}, refreshChanged: () => {}, refreshAll: () => {}, patch: () => {}, solved: { setLocal: () => {} },
       cameBack: side(), dropCameBack: () => {}, reloadCame: () => {}, scanDays: new Map(), interestRanks: new Map(), reportOpens: side(),
       warm: side(), viewSeen: side(), dropWarm: () => {}, reloadWarm: () => {}, dated: side(), reloadDated: () => {}, upcoming: side(), strangers: side(),
       agent: { cards: [], note: null, failed: false, loaded: true }, reloadAgent: () => {},
