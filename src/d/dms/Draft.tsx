@@ -4,7 +4,7 @@ import { emailDetails, instantlyReplySubject } from '../../lib/emailPresentation
 // rider, and the warnings today's card carries (held, email check failed, you already replied).
 // The tape IS the editor: typing saves (useAutosave); Send sends what is in it.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { draftSendVia, type DraftSendVia, emailSenderLabel, type InboxMessage, eventTime, holdReason, isFollowUp, isSwishdmReply, messageChannel, operatorWords, type Thread, rowEmailSender } from '../../lib/inbox'
+import { draftSendVia, type DraftSendVia, emailSenderLabel, type InboxMessage, eventTime, holdReason, isFollowUp, isSwishdmReply, messageChannel, operatorWords, type Thread, rowEmailSender, secondTouchTitle, secondTouchPageUrl } from '../../lib/inbox'
 import { DIcon } from '../ui/icons'
 import { warsawHm } from '../ui/time'
 import { Explain } from './Explain'
@@ -157,7 +157,7 @@ export function Draft({ t, edits, setEdits, save, onBlur, onRetrySave, now, onRe
   const title = t.draftSnoozedUntil ? `Later: back ${dayMonth(t.draftSnoozedUntil)}`
     : words === 'own' ? `Your message${heldAt}` : words === 'approved' ? `AI draft you approved${heldAt}`
     : t.draftStale ? 'AI draft · you already replied'
-      : isSwishdmReply(draft) ? 'SwishDM reply for Jonathan\u2019s seat' : isFollowUp(draft) ? 'AI follow-up' : 'AI draft'
+      : isSwishdmReply(draft) ? 'SwishDM reply for Jonathan\u2019s seat' : secondTouchTitle(draft) ?? (isFollowUp(draft) ? 'AI follow-up' : 'AI draft')
   const email = messageChannel(draft) === 'email'
   const inmail = messageChannel(draft) === 'inmail'
   // The Open Profile sender supplies this fixed subject outside the stored body.
@@ -173,6 +173,7 @@ export function Draft({ t, edits, setEdits, save, onBlur, onRetrySave, now, onRe
     <option value="both">DM + email</option>
   </select>{deliveryBusy && <span role="status">Saving…</span>}</label>
   const hold = holdReason(draft)
+  const pageUrl = secondTouchPageUrl(draft)
   const attached = draft.draft_evidence?.dm_attachment ?? null
   const editablePdfHold = !draft.draft_evidence?.dm_attachment_transport_id &&
     ['lint_pdf_file_unavailable', 'lint_pdf_route_changed', 'post_approval_race:scheduled_pdf_requires_review'].includes(draft.send_blocked_reason ?? '')
@@ -214,7 +215,7 @@ export function Draft({ t, edits, setEdits, save, onBlur, onRetrySave, now, onRe
         </div>
         {caveats && <div className="dx-strips">
           {t.draftStale && <div className="dm-ban dm-ban-warn"><b><DIcon name="alert" />You already replied after their last message.</b><p>This draft is probably not needed.</p></div>}
-          {hold && <div className="dm-ban dm-ban-warn"><b><DIcon name="alert" />{hold}</b></div>}
+          {hold && <div className="dm-ban dm-ban-warn"><b><DIcon name="alert" />{hold}</b>{pageUrl && <p><a href={pageUrl} target="_blank" rel="noopener noreferrer">Open the page</a></p>}</div>}
           {draft.email_stamp_unavailable && <div className="dm-ban dm-ban-warn"><b><DIcon name="alert" />Could not check whether this draft also sends an email.</b><p>Refresh before you approve.</p></div>}
           {strips}
         </div>}

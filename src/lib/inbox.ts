@@ -487,6 +487,24 @@ export function heldReasonText(reason: string | null | undefined): string {
   return code ? `${label(code)}${tail ? `: ${tail}` : ''}` : r
 }
 
+// Second-touch drafts (scan reopened, second page offer, page link): the writer states the hold line.
+export const SECOND_TOUCH_MODELS = ['ivan_scan_reopen_followup_v1', 'ivan_second_resource_followup_v1', 'ivan_second_resource_link_v1']
+const secondTouchLine = (m: InboxMessage): string | null => {
+  if (!SECOND_TOUCH_MODELS.includes(m.ai_model ?? '')) return null
+  const line = m.draft_evidence?.second_touch?.hold_line
+  return typeof line === 'string' && line.trim() ? line.trim().slice(0, 160) : null
+}
+const SECOND_TOUCH_TITLE: Record<string, string> = { scan_reopen: 'Scan reopened · AI follow-up', second_resource: 'New page offer · AI follow-up', second_resource_link: 'Page link · AI reply' }
+export const secondTouchTitle = (m: InboxMessage): string | null => {
+  const kind = m.draft_evidence?.second_touch?.kind
+  return SECOND_TOUCH_MODELS.includes(m.ai_model ?? '') && typeof kind === 'string' ? SECOND_TOUCH_TITLE[kind] ?? null : null
+}
+// Only a scan page on our own host is ever shown as a link.
+export const secondTouchPageUrl = (m: InboxMessage): string | null => {
+  const u = m.draft_evidence?.second_touch?.asset_url
+  return SECOND_TOUCH_MODELS.includes(m.ai_model ?? '') && typeof u === 'string' && /^https:\/\/inboundonsteroids\.com\/scan\/[A-Za-z0-9._~\-\/]+$/.test(u) && !u.includes('..') ? u : null
+}
+
 // Why a recoverable hold came back to the inbox. The sender used to say this
 // only in a WhatsApp alert; the draft itself looked like any other draft.
 export function holdReason(m: InboxMessage): string | null {
@@ -513,6 +531,7 @@ export function holdReason(m: InboxMessage): string | null {
         return 'Returned to review. The sender flagged the proposed time. Check it before approving again.'
     }
   }
+  if (!r) return secondTouchLine(m)
   if (!isRecoverableHold(r)) return null
   if (r === 'lint_pdf_file_unavailable') return 'The attached PDF could not be read. Replace it before approving again.'
   if (r === 'lint_pdf_route_changed') return 'The LinkedIn conversation changed. Check the thread before approving the PDF again.'
@@ -1737,6 +1756,8 @@ export type DraftEvidence = {
   // Stall Bump (2026-09-24): the prospect opened the scan on this many distinct days and has not
   // replied since. 2+ floats the thread to the top of the list while the draft waits (groupThreads).
   scan_open_days?: number | null
+  // Second-touch drafts (scan reopened, second page offer, page link): the writer's own hold line.
+  second_touch?: { v?: number; kind?: string; hold_line?: string; asset_url?: string } | null
   facts?: { slug: string; version: number | null; updated_at?: string | null } | string[] | null
   retry_after?: string | null
   generated_text?: string | null
