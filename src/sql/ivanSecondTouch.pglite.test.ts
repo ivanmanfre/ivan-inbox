@@ -756,10 +756,10 @@ describe('migration lifecycle', () => {
     expect((await d.query(`select value from integration_config where key = 'ivan_keep_me'`)).rows).toHaveLength(1)
     expect((await d.query(`select count(*)::int n from integration_config where key in ('ivan_scan_reopen_draft','ivan_second_resource','ivan_second_touch_config')`)).rows[0]).toEqual({ n: 0 })
     expect((await d.query<{ n: number }>(`select (select count(*) from integration_config)::int + (select count(*) from outreach_messages)::int + (select count(*) from scan_opens)::int n`)).rows[0].n).toBe(before)
-    expect((await d.query(`select count(*)::int n from pg_proc where proname in ('open_class_cutover','came_back_cards','scan_open_finalize')`)).rows[0].n).toBeGreaterThanOrEqual(3)
+    expect((await d.query<{ n: number }>(`select count(*)::int n from pg_proc where proname in ('open_class_cutover','came_back_cards','scan_open_finalize')`)).rows[0].n).toBeGreaterThanOrEqual(3)
     await d.exec(DOWN) // a second rollback is harmless
     await d.exec(UP)
-    expect((await d.query(`select count(*)::int n from pg_proc where proname like 'ivan_second_%'`)).rows[0].n).toBe(6)
+    expect((await d.query<{ n: number }>(`select count(*)::int n from pg_proc where proname like 'ivan_second_%'`)).rows[0].n).toBe(6)
     await d.close()
   }, 60_000)
 })
