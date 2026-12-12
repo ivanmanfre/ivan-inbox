@@ -47,6 +47,8 @@ All `POST https://<project>.supabase.co/functions/v1/inbox-member/<route>` with 
 revoked and stale tokens), 403 `forbidden_stage` / `send_locked` / `not_simple` / `daily_cap` / `owner_only`,
 404 `not_found`, 409 `draft_changed`, 422 `invalid`, 429 `rate_limited`, 503 `helper_unavailable`.
 
+Exact request and response JSON for every route, with examples: [API-SHAPES.md](API-SHAPES.md).
+
 | Route | Stage | Request | Response |
 |---|---|---|---|
 | `enrol` | none | `code`, `device_label` | `token`, `expires_at`, `member {display_name, stage, locale, seat_label}` |
@@ -77,6 +79,19 @@ revoked and stale tokens), 403 `forbidden_stage` / `send_locked` / `not_simple` 
 
 Any stage change bumps `access_rev`, which ends the member's sessions (she enrols again) and clears `can_send`.
 
+## Owner side
+
+The owner app calls the `member_owner_*` functions directly (signed in as an operator; `owner_only` otherwise).
+`member_owner_overview()` returns `members[]` (with per-member `counters`), open `questions[]` (with `context_label`
+and the server-built `context_snapshot`), submitted `suggestions[]` (with the live `draft_text`, `base_hash`,
+`has_scan`, `prospect_name`) and unseen `notes[]`. Revoked members and their rows are left out.
+
+`member_owner_approve_suggestion(p_suggestion, p_text, p_expected_scan)` approves when the suggestion is still
+`submitted`, the same message is still a held draft, and the conversation snapshot taken when she suggested still
+equals the live one. It does not compare the draft text, because the owner's Edit path saves the edited text into the
+held draft before approving. A new visible message in the thread refuses it with `draft_changed`. The member-side
+`suggest` and `send` still require the exact text+snapshot `base_hash`.
+
 ## Enrolment (owner, SQL)
 
 ```sql
@@ -92,7 +107,7 @@ per IP and 20 per hour overall, and answers the same 401 for wrong, used and exp
 ## Tests
 
 ```bash
-# Gateway: 99 Deno tests, no network, no permissions. Prints "G2 PASS routes=17 negative=68".
+# Gateway: 99 Deno tests, no network, no permissions. Prints "G2 PASS routes=17 negative=68 dev_server_isolated=yes".
 supabase/functions/inbox-member/gate.sh
 
 # Or directly:
@@ -104,6 +119,10 @@ cd supabase/functions/inbox-member && DENO_NO_PACKAGE_JSON=1 deno check --node-m
 # SQL: run inside ONE transaction that is never committed, e.g.
 #   begin; \i db/20261212_member_mode.sql  \i db/tests/member_mode.sql  rollback;
 # Any failed assertion raises "assertion failed: ...".
+
+# Local dev server for simulator screenshots (fake data, fake model, never deployed; DEMO-CODE enrols):
+#   cd supabase/functions/inbox-member && MEMBER_DEV=1 MEMBER_DEV_STAGE=prepare MEMBER_DEV_CAN_SEND=0 \
+#     deno run --allow-net --allow-env dev_server.ts      # http://127.0.0.1:8787/functions/v1/inbox-member/<route>
 
 # G1 (live, read-only denied calls): a fresh member-format token gets 401/403 and zero rows on legacy surfaces.
 supabase/functions/inbox-member/g1-token-useless.sh
