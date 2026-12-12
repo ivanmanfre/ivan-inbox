@@ -12,10 +12,13 @@ import { dedupeMessages, fetchDraftContextGaps, fetchDraftEmailStamps, fetchEmai
  * open app does; a second assembly would drift and the saved copy would lie.
  */
 const FIRST_ROWS_REUSE_MS = 10_000
+/** The early side probes also feed the final assemble while they are this young (they started with the rows read). */
+export const EARLY_PROBES_REUSE_MS = 60_000
 
 export async function loadInbox(knownRows: number, onNewest?: (threads: Thread[], priority?: boolean) => void): Promise<{ viewRows: InboxMessage[]; rows: InboxMessage[]; threads: Thread[] }> {
   let settled = false
   let priorityPainted = false
+  const earlyAt = Date.now()
   const early = onNewest ? sideProbes() : null
   // Complete histories for every Needs-you and Coming-up candidate go first.
   // Classification remains the existing client rule; the full archive follows.
@@ -30,8 +33,12 @@ export async function loadInbox(knownRows: number, onNewest?: (threads: Thread[]
   }
   const viewRows = await fetchMessages(knownRows, !priorityPainted && early && onNewest ? rows =>
     assembleInbox(rows, early).then(r => { if (!settled) onNewest(r.threads, false) }, () => {}) : undefined)
-  const full = await assembleInbox(viewRows)
+  // 2026-12-12 (F4-c): every row is in, so a newest-page paint still assembling is no longer wanted (the
+  // complete list follows), and the final assemble reuses the early probes instead of reading the same
+  // four again. They started with this read, so they are no older than its rows; past 60 s (a very slow
+  // read) the final assemble reads its own, as before.
   settled = true
+  const full = await assembleInbox(viewRows, early && Date.now() - earlyAt < EARLY_PROBES_REUSE_MS ? early : null)
   return { viewRows, ...full }
 }
 
