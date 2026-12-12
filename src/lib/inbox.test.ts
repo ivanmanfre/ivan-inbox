@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { withDeferredCheckbacks } from './deferredCheckbacks'
-import { offersReplyMyself, isReplyRetryPending, internalHoldSummary, isOwnerConfirmation, isInternalConfirmation, isDraft, isFollowUp, snoozeActive, snoozeTarget, SNOOZE_PRESETS, SNOOZE_HOUR, eventTime, groupThreads, filterThreads, dedupeMessages, searchThreads, threadChatId, needsAnswer, inboxBreakdown, inboxWaitingCount, isLeadMagnet, threadBucket, filterByStatus, browseOrder, messageChannel, isMixedChannel, channelFamilies, canRestore, isDiscarded, applyDraftGuard, DISCARD_GUARD, RESTORE_GUARD, DISMISS_HOLD_GUARD, DISCARD_REASON, RACE_HOLD_PREFIX, ladderSteps, sendFailed, isHeldSend, heldSend, heldReasonText, canScheduleHeld, isUnreachableRecipient, isUnreachableSend, unreachableLabel, timelineTime, operatorSentAt, operatorWords, missingManualGuardMeansPreMigration, isEngineRetired, isHiddenRetired, retiredLabel, holdReason, isSenderMirrorEmail, draftLegs, isOwedInbound, threadOrder, DELETED_REASON, type InboxMessage, type Status, type DraftGuard } from './inbox'
+import { offersReplyMyself, isReplyRetryPending, internalHoldSummary, isOwnerConfirmation, isInternalConfirmation, isDraft, isFollowUp, snoozeActive, snoozeTarget, SNOOZE_PRESETS, SNOOZE_HOUR, eventTime, groupThreads, filterThreads, dedupeMessages, searchThreads, threadChatId, needsAnswer, inboxBreakdown, inboxWaitingCount, isLeadMagnet, threadBucket, filterByStatus, browseOrder, messageChannel, isMixedChannel, channelFamilies, canRestore, isDiscarded, applyDraftGuard, DISCARD_GUARD, RESTORE_GUARD, DISMISS_HOLD_GUARD, DISCARD_REASON, RACE_HOLD_PREFIX, ladderSteps, sendFailed, isHeldSend, heldSend, heldReasonText, canScheduleHeld, isUnreachableRecipient, isUnreachableSend, unreachableLabel, timelineTime, operatorSentAt, operatorWords, missingManualGuardMeansPreMigration, isEngineRetired, isHiddenRetired, retiredLabel, holdReason, secondTouchTitle, secondTouchPageUrl, isSenderMirrorEmail, draftLegs, isOwedInbound, threadOrder, DELETED_REASON, type InboxMessage, type Status, type DraftGuard } from './inbox'
 
 // inbox.ts:191 gates needsAnswer on a 14-day wall-clock staleness window
 // (STALE_DAYS), measured against Date.now() by default -- and most callers
@@ -1480,5 +1480,51 @@ describe('normalizeBubbleBreaks', () => {
   it('leaves dashes inside sentences and a lone hyphen line alone', async () => {
     const { normalizeBubbleBreaks } = await import('./inbox')
     expect(normalizeBubbleBreaks('Price — about $3k\n-\nok')).toBe('Price — about $3k\n-\nok')
+  })
+})
+
+describe('second-touch draft hold line', () => {
+  const line = 'Reopened the scan 5 days after delivery. Held, nothing sent.'
+  const row = (ai_model: string | null, extra: Partial<InboxMessage> = {}): InboxMessage => ({
+    ...base, id: 'st', ai_model, draft_evidence: { second_touch: { v: 1, kind: 'scan_reopen', hold_line: line } }, ...extra,
+  })
+  it('returns the line for each of the three models', () => {
+    for (const m of ['ivan_scan_reopen_followup_v1', 'ivan_second_resource_followup_v1', 'ivan_second_resource_link_v1']) expect(holdReason(row(m))).toBe(line)
+  })
+  it('trims and caps the line at 160 characters', () => {
+    const long = row('ivan_scan_reopen_followup_v1', { draft_evidence: { second_touch: { hold_line: `  ${'x'.repeat(200)}  ` } } })
+    expect(holdReason(long)).toBe('x'.repeat(160))
+  })
+  it('is null without a usable line', () => {
+    expect(holdReason(row('ivan_scan_reopen_followup_v1', { draft_evidence: { second_touch: { kind: 'scan_reopen' } } }))).toBeNull()
+    expect(holdReason(row('ivan_scan_reopen_followup_v1', { draft_evidence: { second_touch: { hold_line: '   ' } } }))).toBeNull()
+    expect(holdReason(row('ivan_scan_reopen_followup_v1', { draft_evidence: { second_touch: { hold_line: 5 as unknown as string } } }))).toBeNull()
+    expect(holdReason(row('ivan_scan_reopen_followup_v1', { draft_evidence: null }))).toBeNull()
+  })
+  it('is null for the same evidence on another model', () => {
+    expect(holdReason(row('stall_bump_v1'))).toBeNull()
+    expect(holdReason(row('ivan_second_resource_v1'))).toBeNull()
+    expect(holdReason(row(null))).toBeNull()
+  })
+  it('is null once the row is sent or approved', () => {
+    expect(holdReason(row('ivan_scan_reopen_followup_v1', { sent_at: '2026-07-22T10:00:00Z' }))).toBeNull()
+    expect(holdReason(row('ivan_scan_reopen_followup_v1', { approved_at: '2026-07-22T10:00:00Z' }))).toBeNull()
+  })
+  it('an existing lint hold still wins over the line', () => {
+    expect(holdReason(row('ivan_scan_reopen_followup_v1', { send_blocked_at: '2026-07-22T10:00:00Z', send_blocked_reason: 'lint_unbacked_commitment' }))).toMatch(/promises an email/)
+  })
+  it('maps kind to a title, and only an allowed scan url to a link', () => {
+    expect(secondTouchTitle(row('ivan_scan_reopen_followup_v1'))).toBe('Scan reopened · AI follow-up')
+    expect(secondTouchTitle(row('ivan_second_resource_followup_v1', { draft_evidence: { second_touch: { kind: 'second_resource' } } }))).toBe('New page offer · AI follow-up')
+    expect(secondTouchTitle(row('ivan_second_resource_link_v1', { draft_evidence: { second_touch: { kind: 'second_resource_link' } } }))).toBe('Page link · AI reply')
+    expect(secondTouchTitle(row('stall_bump_v1'))).toBeNull()
+    expect(secondTouchTitle(row('ivan_scan_reopen_followup_v1', { draft_evidence: { second_touch: { kind: 'other' } } }))).toBeNull()
+    const url = (u: string) => secondTouchPageUrl(row('ivan_second_resource_link_v1', { draft_evidence: { second_touch: { asset_url: u } } }))
+    expect(url('https://inboundonsteroids.com/scan/acme-co')).toBe('https://inboundonsteroids.com/scan/acme-co')
+    for (const bad of ['http://inboundonsteroids.com/scan/acme', 'https://inboundonsteroids.com.evil.test/scan/a', 'https://inboundonsteroids.com/other/a', 'https://inboundonsteroids.com/scan/', 'javascript:alert(1)', 'https://inboundonsteroids.com/scan/../x']) expect(url(bad)).toBeNull()
+  })
+  it('isFollowUp is true for the two _followup names', () => {
+    expect(isFollowUp(row('ivan_scan_reopen_followup_v1'))).toBe(true)
+    expect(isFollowUp(row('ivan_second_resource_followup_v1'))).toBe(true)
   })
 })
