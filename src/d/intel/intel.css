@@ -76,3 +76,58 @@ button.it-title{background:none;border:0;padding:0;margin:0;text-align:left;curs
 .it-phone .it-scroll{padding:8px 12px 96px}
 .it-phone .it-grid{grid-template-columns:1fr;gap:20px}
 .it-phone .it-keys .it-mute{margin-left:0}
+
+/* ---- The Desk and Library shell (index.tsx). Prefix its-. Appended 2026-12-12; no rule above is changed.
+   Tokens only, so the injected dark class swaps it with no extra rule. Nothing of ours is fixed to the top:
+   the frame keeps its 52pt band and the bell slot. ---- */
+.its-page{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.its-tabs{flex:none;display:flex;align-items:center;gap:6px;min-width:0;padding:8px 16px;border-bottom:1px solid var(--line)}
+.its-tabs button{height:32px;padding:0 12px;border:1px solid transparent;border-radius:var(--r1);background:none;color:var(--t2);font:500 13px var(--f);cursor:pointer}
+.its-tabs button:hover{color:var(--t1)}
+.its-tabs button.its-on{background:var(--p3);color:var(--t1);border-color:var(--line2)}
+.its-old{margin-left:auto;display:inline-flex;align-items:center;height:32px;padding:0 4px;color:var(--t3);font:500 12.5px var(--f);text-decoration:none;white-space:nowrap}
+.its-old:hover{color:var(--t1);text-decoration:underline;text-underline-offset:3px}
+
+/* Mac: the list alone (980px at most), or the list and a 460px pane while a card is open. */
+.its-main{flex:1;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.its-main.its-has-pane{grid-template-columns:minmax(0,1fr) 460px}
+.its-list{min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding:0 16px 32px}
+.its-main:not(.its-has-pane) .its-list>*{max-width:980px;margin-left:auto;margin-right:auto}
+.its-pane{min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;border-left:1px solid var(--line);background:var(--p1)}
+@media (max-width:1100px){.its-main.its-has-pane{grid-template-columns:minmax(0,1fr) min(460px,46%)}}
+
+/* The house Failed look with this page's own words. */
+.its-list>.d-failed{margin:12px auto}
+.its-list>.d-failed.its-stale{margin:10px auto 0}
+.its-link{color:var(--t1);text-decoration:underline;text-underline-offset:3px}
+
+/* The old lists: one link back, above their tabs (Classic.tsx). */
+.its-back{display:flex;align-items:center;min-height:32px;margin-bottom:8px;color:var(--t2);font:500 13px var(--f);text-decoration:none}
+.its-back:hover{color:var(--t1);text-decoration:underline;text-underline-offset:3px}
+
+.its-phone .its-tabs{padding:4px 12px}
+.its-phone .its-tabs button,.its-phone .its-old{height:44px;min-width:44px}
+.its-phone .its-list{padding:0 12px 96px}
+.its-phone .its-link{display:inline-flex;align-items:center;min-height:44px}
+.it-phone .its-back{min-height:44px}
+.its-phone .its-list>.d-failed .d-btn{min-height:44px;min-width:44px}
+
+/* ---- 2026-12-12 fixes, all scoped to the Intel place. ---- */
+/* Phone: the house bottom sheet keeps its light glass when the native dark class swaps the text tokens, so
+   light text landed on a near-white sheet. The Intel sheet takes a token surface that swaps with the theme. */
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-sheet.d-sheet-bottom.its-sheet{background:var(--ds-surface-1,var(--p1));-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--t1)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-sheet.d-sheet-bottom.its-sheet .d-grab{background:var(--line2)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-sheet.d-sheet-bottom.its-sheet .d-sheet-h>.d-ib:last-child{color:var(--t1)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-sheet.d-sheet-bottom.its-sheet .d-sheet-h>.d-ib:last-child::before{background:var(--line)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-sheet.d-sheet-bottom.its-sheet .d-sheet-t b{color:var(--t1)}
+
+/* The house key turns dark on hover while its text stays dark. Intel keys keep a readable hover in both themes. */
+.its-page .d-btn:hover,.its-sheet .d-btn:hover,.itp .d-btn:hover,.d-btn[data-verb="intel-copy"]:hover{background:var(--p2);border-color:var(--strong);color:var(--t1)}
+
+/* Mac: a note is long reading, so the pane widens while the reader is open. */
+.its-main.its-has-pane:has(.itp-note){grid-template-columns:minmax(0,1fr) min(720px,60%)}
+
+/* The line under the title wraps in place of being cut. The band grows only when the line needs it. */
+:root[data-skin-on~='shell'] .d-desktop .its-page .d-ans{height:auto;min-height:var(--ds-header-h);padding-top:8px;padding-bottom:8px}
+:root[data-skin-on~='shell'] .d-desktop .its-page .d-ans .d-at{flex-wrap:wrap;overflow:visible}
+:root[data-skin-on~='shell'] .d-desktop .its-page .d-ans .d-at p{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
