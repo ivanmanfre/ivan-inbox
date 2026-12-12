@@ -6,10 +6,10 @@
 --
 -- Fixtures are invented (names, companies, texts, urls) and created INSIDE the transaction: one prospect set in the
 -- seat's real campaign (read from anna_lane_state, never printed) and one in an invented second campaign.
--- session_replication_role = replica keeps the existing triggers on outreach tables from firing for these
--- fixture rows (no notification, no queued work); the member functions themselves use no trigger.
-
-set local session_replication_role = replica;
+-- session_replication_role = replica is on ONLY while fixture rows are inserted or removed (so their INSERT triggers
+-- queue no notification or work). It is switched back to origin before any member or owner function runs, so every
+-- UPDATE trigger on outreach_messages fires for the approve and send paths, exactly as it would live.
+-- No explicit table lock, and no trigger is disabled.
 
 create or replace function pg_temp.assert_true(p_ok boolean, p_message text)
 returns void language plpgsql as $$ begin if p_ok is distinct from true then raise exception 'assertion failed: %', p_message; end if; end $$;
@@ -33,6 +33,11 @@ end $$;
 create or replace function pg_temp.as_service() returns void language sql as $$
   select set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '', true);
 $$;
+-- Sorted key set of a jsonb object.
+create or replace function pg_temp.keys(p jsonb) returns text[] language sql as $$
+  select coalesce(array_agg(k order by k), '{}') from jsonb_object_keys(p) k
+$$;
+
 create or replace function pg_temp.as_user(p_sub uuid) returns void language sql as $$
   select set_config('request.jwt.claim.role', 'authenticated', true), set_config('request.jwt.claim.sub', p_sub::text, true), set_config('request.jwt.claims', '', true);
 $$;
@@ -152,6 +157,8 @@ select (select s.campaign_id from anna_lane_state s where s.id) as camp_a,
 
 do $$ begin perform pg_temp.assert_true((select camp_a is not null from member_t_ids), 'the seat has a campaign'); end $$;
 
+set local session_replication_role = replica;
+
 insert into outreach_campaigns (id, name, client_id) select camp_b, 'Member mode test campaign B', 'member_test' from member_t_ids;
 
 insert into outreach_prospects (id, campaign_id, linkedin_url, name, company, headline)
@@ -202,6 +209,10 @@ insert into member_accounts (id, display_name, seat_key) select m1, 'Lucia Prueb
 insert into member_accounts (id, display_name, seat_key, revoked_at) select m2, 'Tomas Ejemplo', 'anna', now() from member_t_ids;
 insert into member_questions (id, member_id, context_kind, question)
 select '7e570000-0000-4000-8000-0000000009b2', m2, 'general', 'Beta secret question' from member_t_ids;
+
+-- Fixtures are in: every trigger runs from here on.
+set local session_replication_role = origin;
+do $$ begin perform pg_temp.assert_true(current_setting('session_replication_role') = 'origin', 'triggers enabled for the functions under test'); end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 5. Scoped readers return nothing across campaigns
@@ -295,10 +306,12 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------
--- 6. Stage gating, send authorization, owner approve with a changed base_hash
+-- 6. Stage gating, owner overview shape, owner approve (snapshot check, Edit path), send authorization and commit
 -- ---------------------------------------------------------------------------------------------------------------
 do $$
-declare x member_t_ids; h1 text; h2 text; v jsonb; s uuid;
+declare x member_t_ids; h1 text; h2 text; v jsonb; e jsonb; s uuid;
+  v_inbound constant uuid := '7e570000-0000-4000-8000-0000000000f1';
+  v_edited constant text := 'Makes sense. What would good look like for you this quarter, roughly?';
 begin
   select * into x from member_t_ids;
   select md5(message_text || '|' || coalesce(draft_evidence->>'anna_snapshot', '')) into h1 from outreach_messages where id = x.d1;
@@ -312,8 +325,41 @@ begin
   v := member_suggest(x.m1, x.d1, h1, 'Makes sense. What would good look like for you this quarter?', 'more specific');
   perform pg_temp.assert_true(v->'suggestion'->>'status' = 'submitted', 'suggest in prepare');
   s := (v->'suggestion'->>'id')::uuid;
+  perform pg_temp.assert_true((select base_snapshot = anna_conversation_snapshot(x.pa) and base_hash = h1 from member_suggestions where id = s),
+    'suggest stores the text+snapshot base_hash and the live conversation snapshot');
+  perform pg_temp.assert_true(member_note(x.m1, 'seat_post', x.sp_a::text, 'typo', 'Falta una coma.') ? 'note', 'member note on own seat post');
 
-  -- send authorization refuses below stage send, while can_send is false, out of scope, changed, scanned
+  -- owner overview: exactly the keys and types MemberOwnerModels.swift decodes
+  v := member_owner_overview();
+  perform pg_temp.assert_true(pg_temp.keys(v) = array['members', 'notes', 'questions', 'suggestions'], 'overview top-level keys');
+  select m into e from jsonb_array_elements(v->'members') m where m->>'id' = x.m1::text;
+  perform pg_temp.assert_true(e is not null and pg_temp.keys(e) = array['can_send', 'counters', 'display_name', 'id', 'last_seen_at', 'seat_key', 'stage'],
+    'overview members[] keys');
+  perform pg_temp.assert_true(e->>'display_name' = 'Lucia Prueba' and e->>'seat_key' = 'anna' and e->>'stage' = 'prepare'
+    and jsonb_typeof(e->'can_send') = 'boolean' and jsonb_typeof(e->'last_seen_at') in ('null', 'string'), 'overview member values and types');
+  perform pg_temp.assert_true(pg_temp.keys(e->'counters') = array['guesses_close', 'guesses_different', 'guesses_same',
+    'suggestions_approved', 'suggestions_changed', 'suggestions_dismissed'], 'overview members[].counters keys');
+  perform pg_temp.assert_true(not exists (select 1 from jsonb_each(e->'counters') c where jsonb_typeof(c.value) <> 'number'), 'counters are numbers');
+  perform pg_temp.assert_true(not exists (select 1 from jsonb_array_elements(v->'members') m where m->>'id' = x.m2::text), 'revoked member not listed');
+  select q into e from jsonb_array_elements(v->'questions') q where q->>'member_id' = x.m1::text;
+  perform pg_temp.assert_true(e is not null and pg_temp.keys(e) = array['context_kind', 'context_label', 'context_ref', 'context_snapshot',
+    'created_at', 'id', 'member_id', 'member_name', 'question'], 'overview questions[] keys');
+  perform pg_temp.assert_true(e->>'member_name' = 'Lucia Prueba' and e->>'context_kind' = 'thread' and e->>'context_label' = 'Alba Ficticia'
+    and jsonb_typeof(e->'context_snapshot') = 'object' and e->'context_snapshot'->>'prospect_name' = 'Alba Ficticia'
+    and jsonb_typeof(e->'context_snapshot'->'messages') = 'array', 'overview question label and snapshot');
+  select q into e from jsonb_array_elements(v->'suggestions') q where q->>'id' = s::text;
+  perform pg_temp.assert_true(e is not null and pg_temp.keys(e) = array['base_hash', 'created_at', 'draft_text', 'has_scan', 'id', 'member_id',
+    'member_name', 'message_id', 'note', 'prospect_id', 'prospect_name', 'suggested_text'], 'overview suggestions[] keys');
+  perform pg_temp.assert_true(e->>'message_id' = x.d1::text and e->>'prospect_name' = 'Alba Ficticia' and e->>'member_name' = 'Lucia Prueba'
+    and e->>'draft_text' = 'Makes sense. What would good look like for you?' and e->>'base_hash' = h1
+    and jsonb_typeof(e->'has_scan') = 'boolean' and not (e->>'has_scan')::boolean and e->>'note' = 'more specific', 'overview suggestion values');
+  select q into e from jsonb_array_elements(v->'notes') q where q->>'target_ref' = x.sp_a::text;
+  perform pg_temp.assert_true(e is not null and pg_temp.keys(e) = array['created_at', 'id', 'member_name', 'note', 'target_kind', 'target_ref', 'verdict'],
+    'overview notes[] keys');
+  perform pg_temp.assert_true(e->>'target_kind' = 'seat_post' and e->>'verdict' = 'typo' and e->>'member_name' = 'Lucia Prueba', 'overview note values');
+  perform pg_temp.assert_true(position('Beta secret' in v::text) = 0, 'overview carries nothing of campaign B');
+
+  -- send authorization refuses below stage send, while can_send is false, out of scope, changed
   perform pg_temp.assert_true(member_send_authorize(x.m1, x.d2, h2) = '{"error": "forbidden_stage"}'::jsonb, 'authorize refused in prepare');
   update member_accounts set stage = 'send', can_send = false where id = x.m1;
   perform pg_temp.assert_true(member_send_authorize(x.m1, x.d2, h2) = '{"error": "send_locked"}'::jsonb, 'authorize refused while can_send is false');
@@ -325,21 +371,44 @@ begin
   v := member_send_authorize(x.m1, x.d2, h2);
   perform pg_temp.assert_true((v->>'ok')::boolean and position('Sounds interesting' in (v->'messages')::text) > 0, 'authorize ok returns the server-side conversation');
 
-  -- owner approve: refused on a changed draft, then approved through the seat's approve RPC
-  update outreach_messages set message_text = 'Someone edited this draft.' where id = x.d1;
+  -- owner approve refuses when the conversation moved on (a new visible inbound since the suggestion)
+  execute 'set local session_replication_role = replica';
+  insert into outreach_messages (id, prospect_id, direction, message_text, message_type, channel, sent_at, created_at)
+  values (v_inbound, x.pa, 'inbound', 'Actually, one more question first.', 'reply', 'linkedin', now(), now());
+  execute 'set local session_replication_role = origin';
+  perform pg_temp.assert_true(anna_conversation_snapshot(x.pa) <> (select base_snapshot from member_suggestions where id = s), 'snapshot moved');
   perform pg_temp.expect_error(format('select member_owner_approve_suggestion(%L, %L)', s, 'Makes sense. What would good look like for you this quarter?'), 'draft_changed');
   perform pg_temp.assert_true((select status = 'submitted' from member_suggestions where id = s), 'suggestion still submitted after a refused approve');
-  update outreach_messages set message_text = 'Makes sense. What would good look like for you?' where id = x.d1;
-  v := member_owner_approve_suggestion(s, 'Makes sense. What would good look like for you this quarter?');
-  perform pg_temp.assert_true(v->>'status' = 'approved', 'approved untouched');
-  perform pg_temp.assert_true((select approved_at is not null and message_text = 'Makes sense. What would good look like for you this quarter?' from outreach_messages where id = x.d1),
-    'seat approve RPC approved the draft with the member text');
+  perform pg_temp.assert_true((select approved_at is null from outreach_messages where id = x.d1), 'refused approve approved nothing');
+  execute 'set local session_replication_role = replica';
+  delete from outreach_messages where id = v_inbound;
+  execute 'set local session_replication_role = origin';
+
+  -- owner Edit path: the edited text is saved into the held draft first (text hash now stale), then approved
+  update outreach_messages set message_text = v_edited where id = x.d1;
+  perform pg_temp.assert_true((select md5(message_text || '|' || coalesce(draft_evidence->>'anna_snapshot', '')) <> h1 from outreach_messages where id = x.d1),
+    'the text-based base_hash is stale after the owner edit');
+  perform pg_temp.assert_true(member_seat_held('anna', x.d1), 'the edited draft is still held');
+  v := member_owner_approve_suggestion(s, v_edited);
+  perform pg_temp.assert_true(v->>'status' = 'changed' and v->>'final_text' = v_edited, 'approve after an owner edit records changed');
+  perform pg_temp.assert_true((select approved_at is not null and message_text = v_edited and message_type = 'manual_reply' from outreach_messages where id = x.d1),
+    'seat approve RPC approved the draft with the owner text (UPDATE triggers ran)');
   perform pg_temp.expect_error(format('select member_owner_approve_suggestion(%L, %L)', s, 'again'), 'suggestion_closed');
+  -- receipt that the existing UPDATE triggers fired: the revision trigger wrote a row for the edit and for the approve
+  perform pg_temp.assert_true((select count(*) >= 2 from outreach_message_revisions where message_id = x.d1 and op = 'UPDATE'),
+    'existing UPDATE triggers ran on the edit and the approve');
+  v := member_owner_overview();
+  perform pg_temp.assert_true(not exists (select 1 from jsonb_array_elements(v->'suggestions') q where q->>'id' = s::text), 'decided suggestion leaves the overview');
+  perform pg_temp.assert_true((select (m->'counters'->>'suggestions_changed')::int = 1 and (m->'counters'->>'suggestions_approved')::int = 0
+    from jsonb_array_elements(v->'members') m where m->>'id' = x.m1::text), 'per-member counters count the changed suggestion');
+  perform pg_temp.assert_true(member_thread(x.m1, x.pa)->'suggestion'->>'status' = 'changed', 'member_thread shows the decided suggestion');
 
   -- member send commit goes through the same seat approve RPC and counts toward the daily cap
   v := member_send_commit(x.m1, null, x.d2, h2, 'Happy to. What are you working on right now?', 'simple');
   perform pg_temp.assert_true(v = '{"ok": true, "sent_queued": true}'::jsonb, 'commit queues the send');
   perform pg_temp.assert_true((select approved_at is not null from outreach_messages where id = x.d2), 'commit approved the draft');
+  perform pg_temp.assert_true((select count(*) >= 1 from outreach_message_revisions where message_id = x.d2 and op = 'UPDATE'),
+    'existing UPDATE triggers ran on the member send commit');
   perform pg_temp.assert_true((select count(*) = 1 from member_audit where member_id = x.m1 and route = 'send' and outcome = 'sent_queued'), 'counted send row');
   perform pg_temp.assert_true(member_send_authorize(x.m1, x.d1, h1) = '{"error": "daily_cap"}'::jsonb, 'daily cap reached');
 end $$;
@@ -405,8 +474,9 @@ declare x member_t_ids; v jsonb; q uuid;
 begin
   select * into x from member_t_ids;
   v := member_owner_overview();
-  perform pg_temp.assert_true(v ?& array['members', 'open_questions', 'suggestions', 'notes', 'counters'], 'overview shape');
-  perform pg_temp.assert_true((v->'counters'->'suggestions'->>'approved')::int = 1, 'overview counts the approved suggestion');
+  perform pg_temp.assert_true(pg_temp.keys(v) = array['members', 'notes', 'questions', 'suggestions'], 'overview top-level keys after revoke');
+  perform pg_temp.assert_true(not exists (select 1 from jsonb_array_elements(v->'members') m where m->>'id' in (x.m1::text, x.m2::text)),
+    'revoked members leave members[]');
   select id into q from member_questions where member_id = x.m1 limit 1;
   perform pg_temp.assert_true(member_owner_answer(q, 'Pregúntale cómo lo hace hoy.', true)->>'status' = 'answered', 'owner answers');
   perform pg_temp.expect_error(format('select member_owner_answer(%L, %L, false)', gen_random_uuid(), 'x'), 'not_found');

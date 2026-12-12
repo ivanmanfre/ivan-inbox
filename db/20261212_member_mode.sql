@@ -87,6 +87,9 @@ create table public.member_suggestions (
   message_id uuid not null,
   prospect_id uuid not null,
   base_hash text not null check (base_hash ~ '^[0-9a-f]{32}$'),
+  -- The seat's live conversation snapshot when the member suggested. The owner approve compares this, not the draft
+  -- text: the owner may edit the held draft before approving, but a new visible message must stop the approve.
+  base_snapshot text not null check (base_snapshot ~ '^[0-9a-f]{32}$'),
   suggested_text text not null check (char_length(btrim(suggested_text)) between 1 and 8000),
   note text check (note is null or char_length(note) <= 2000),
   status text not null default 'submitted' check (status in ('submitted', 'approved', 'changed', 'dismissed', 'superseded')),
@@ -180,6 +183,12 @@ $$;
 create function public.member_draft_hash(p_text text, p_evidence jsonb) returns text
 language sql immutable security definer set search_path = public, pg_temp as $$
   select md5(coalesce(p_text, '') || '|' || coalesce(p_evidence->>'anna_snapshot', ''))
+$$;
+
+-- Seat adapter: the seat's live conversation snapshot of a prospect (visible messages only; a held draft is not in it).
+create function public.member_seat_snapshot(p_seat text, p_prospect uuid) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case p_seat when 'anna' then anna_conversation_snapshot(p_prospect) end
 $$;
 
 -- Seat adapter: is this message a held draft the seat's approve RPC would accept? Same predicate as the live
@@ -313,15 +322,15 @@ begin
   if p_kind = 'thread' then
     select * into p from outreach_prospects where id = v_id and campaign_id = v_campaign;
     if not found then return jsonb_build_object('error', 'not_found'); end if;
-    return jsonb_build_object('kind', 'thread', 'first_name', split_part(btrim(p.name), ' ', 1), 'company', p.company,
-      'headline', p.headline, 'messages', member_visible_messages(p.id, null, 8));
+    return jsonb_build_object('kind', 'thread', 'prospect_name', p.name, 'first_name', split_part(btrim(p.name), ' ', 1),
+      'company', p.company, 'headline', p.headline, 'messages', member_visible_messages(p.id, null, 8));
   elsif p_kind = 'draft' then
     select m.* into msg from outreach_messages m join outreach_prospects pp on pp.id = m.prospect_id
      where m.id = v_id and pp.campaign_id = v_campaign and m.direction = 'outbound';
     if not found then return jsonb_build_object('error', 'not_found'); end if;
     select * into p from outreach_prospects where id = msg.prospect_id;
-    return jsonb_build_object('kind', 'draft', 'first_name', split_part(btrim(p.name), ' ', 1), 'company', p.company,
-      'draft_text', msg.message_text, 'messages', member_visible_messages(p.id, null, 6));
+    return jsonb_build_object('kind', 'draft', 'prospect_name', p.name, 'first_name', split_part(btrim(p.name), ' ', 1),
+      'company', p.company, 'draft_text', msg.message_text, 'messages', member_visible_messages(p.id, null, 6));
   elsif p_kind = 'seat_post' then
     select * into sp from ivan_seat_posts where id = v_id and seat_key = member_seat_post_key(a.seat_key) and pulled_at is null;
     if not found then return jsonb_build_object('error', 'not_found'); end if;
@@ -504,11 +513,12 @@ begin
   if d.id is not null then
     v_draft := jsonb_build_object('message_id', d.id, 'text', d.message_text,
       'base_hash', member_draft_hash(d.message_text, d.draft_evidence), 'has_scan', d.draft_evidence->'scan' is not null);
-    select jsonb_build_object('id', s.id, 'status', s.status, 'suggested_text', s.suggested_text, 'note', s.note,
-             'final_text', s.final_text, 'created_at', s.created_at, 'decided_at', s.decided_at)
-      into v_sugg from member_suggestions s where s.member_id = a.id and s.message_id = d.id
-     order by s.created_at desc limit 1;
   end if;
+  -- The member's latest suggestion on this conversation, open or decided (so she sees "approved" / "changed").
+  select jsonb_build_object('id', s.id, 'message_id', s.message_id, 'status', s.status, 'suggested_text', s.suggested_text,
+           'note', s.note, 'final_text', s.final_text, 'created_at', s.created_at, 'decided_at', s.decided_at)
+    into v_sugg from member_suggestions s where s.member_id = a.id and s.prospect_id = p.id
+   order by s.created_at desc limit 1;
   select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'question', q.question, 'status', q.status, 'answer', q.answer,
            'answered_at', q.answered_at, 'created_at', q.created_at) order by q.created_at), '[]'::jsonb)
     into v_q from member_questions q
@@ -698,8 +708,9 @@ begin
   end if;
   update member_suggestions set status = 'superseded', decided_at = now()
    where message_id = m.id and status = 'submitted';
-  insert into member_suggestions (member_id, message_id, prospect_id, base_hash, suggested_text, note)
-  values (a.id, m.id, m.prospect_id, p_base_hash, btrim(p_text), nullif(btrim(coalesce(p_note, '')), ''))
+  insert into member_suggestions (member_id, message_id, prospect_id, base_hash, base_snapshot, suggested_text, note)
+  values (a.id, m.id, m.prospect_id, p_base_hash, member_seat_snapshot(a.seat_key, m.prospect_id), btrim(p_text),
+          nullif(btrim(coalesce(p_note, '')), ''))
   returning * into s;
   return jsonb_build_object('suggestion', jsonb_build_object('id', s.id, 'message_id', s.message_id, 'status', s.status,
     'suggested_text', s.suggested_text, 'note', s.note, 'created_at', s.created_at));
@@ -843,46 +854,56 @@ begin
   end if;
 end $$;
 
+-- The shape the owner app decodes (MemberOwnerModels.swift): members[] with per-member counters, open questions[],
+-- submitted suggestions[] with the live draft text, unseen notes[]; revoked members and their rows are left out.
+-- Strings are never null except last_seen_at.
 create function public.member_owner_overview() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   perform member_assert_owner();
   return jsonb_build_object(
-    'members', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'display_name', a.display_name, 'seat_key', a.seat_key,
-                  'stage', a.stage, 'can_send', a.can_send, 'access_rev', a.access_rev, 'created_at', a.created_at,
-                  'last_seen_at', (select max(s.last_seen_at) from member_sessions s where s.member_id = a.id and s.revoked_at is null))
+    'members', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'display_name', a.display_name,
+                  'seat_key', a.seat_key, 'stage', a.stage, 'can_send', a.can_send,
+                  'last_seen_at', (select max(s.last_seen_at) from member_sessions s where s.member_id = a.id and s.revoked_at is null),
+                  'counters', jsonb_build_object(
+                    'guesses_same', (select count(*) from member_learn_guesses g where g.member_id = a.id and g.verdict = 'same'),
+                    'guesses_close', (select count(*) from member_learn_guesses g where g.member_id = a.id and g.verdict = 'close'),
+                    'guesses_different', (select count(*) from member_learn_guesses g where g.member_id = a.id and g.verdict = 'different'),
+                    'suggestions_approved', (select count(*) from member_suggestions x where x.member_id = a.id and x.status = 'approved'),
+                    'suggestions_changed', (select count(*) from member_suggestions x where x.member_id = a.id and x.status = 'changed'),
+                    'suggestions_dismissed', (select count(*) from member_suggestions x where x.member_id = a.id and x.status = 'dismissed')))
                   order by a.created_at), '[]'::jsonb)
                   from member_accounts a where a.revoked_at is null),
-    'open_questions', (select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'member_id', q.member_id,
-                  'display_name', a.display_name, 'context_kind', q.context_kind, 'context_ref', q.context_ref,
-                  'context_snapshot', q.context_snapshot, 'question', q.question, 'created_at', q.created_at)
+    'questions', (select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'member_id', q.member_id,
+                  'member_name', a.display_name, 'question', q.question, 'context_kind', q.context_kind,
+                  'context_ref', coalesce(q.context_ref, ''),
+                  'context_label', case q.context_kind
+                      when 'thread' then coalesce(nullif(q.context_snapshot->>'prospect_name', ''), 'Conversation')
+                      when 'draft' then 'Draft to ' || coalesce(nullif(q.context_snapshot->>'prospect_name', ''), 'a contact')
+                      when 'seat_post' then 'Scheduled post'
+                      when 'content_draft' then coalesce(nullif(q.context_snapshot->>'title', ''), 'Content draft')
+                      when 'lesson' then 'Lesson ' || coalesce(q.context_ref, '')
+                      else 'General' end,
+                  'context_snapshot', q.context_snapshot, 'created_at', q.created_at)
                   order by q.created_at), '[]'::jsonb)
-                  from member_questions q join member_accounts a on a.id = q.member_id where q.status = 'open'),
+                  from member_questions q join member_accounts a on a.id = q.member_id
+                 where q.status = 'open' and a.revoked_at is null),
     'suggestions', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'member_id', s.member_id,
-                  'display_name', a.display_name, 'message_id', s.message_id, 'prospect_id', s.prospect_id,
-                  'prospect_name', p.name, 'suggested_text', s.suggested_text, 'note', s.note, 'base_hash', s.base_hash,
-                  'current_draft_text', m.message_text,
-                  'draft_changed', m.id is null or member_draft_hash(m.message_text, m.draft_evidence) <> s.base_hash,
-                  'created_at', s.created_at) order by s.created_at), '[]'::jsonb)
+                  'member_name', a.display_name, 'message_id', s.message_id, 'prospect_id', s.prospect_id,
+                  'prospect_name', coalesce(p.name, ''), 'suggested_text', s.suggested_text, 'note', coalesce(s.note, ''),
+                  'draft_text', coalesce(m.message_text, ''), 'base_hash', s.base_hash,
+                  'has_scan', coalesce(m.draft_evidence->'scan' is not null, false), 'created_at', s.created_at)
+                  order by s.created_at), '[]'::jsonb)
                   from member_suggestions s
                   join member_accounts a on a.id = s.member_id
                   left join outreach_messages m on m.id = s.message_id
                   left join outreach_prospects p on p.id = s.prospect_id
-                 where s.status = 'submitted'),
-    'notes', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'member_id', n.member_id, 'display_name', a.display_name,
-                  'target_kind', n.target_kind, 'target_ref', n.target_ref, 'verdict', n.verdict, 'note', n.note,
+                 where s.status = 'submitted' and a.revoked_at is null),
+    'notes', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'member_name', a.display_name,
+                  'target_kind', n.target_kind, 'target_ref', n.target_ref, 'verdict', n.verdict, 'note', coalesce(n.note, ''),
                   'created_at', n.created_at) order by n.created_at), '[]'::jsonb)
-                  from member_content_notes n join member_accounts a on a.id = n.member_id where n.seen_at is null),
-    'counters', jsonb_build_object(
-      'guesses', jsonb_build_object(
-        'same', (select count(*) from member_learn_guesses where verdict = 'same'),
-        'close', (select count(*) from member_learn_guesses where verdict = 'close'),
-        'different', (select count(*) from member_learn_guesses where verdict = 'different'),
-        'unjudged', (select count(*) from member_learn_guesses where verdict is null)),
-      'suggestions', jsonb_build_object(
-        'approved', (select count(*) from member_suggestions where status = 'approved'),
-        'changed', (select count(*) from member_suggestions where status = 'changed'),
-        'dismissed', (select count(*) from member_suggestions where status = 'dismissed'))));
+                  from member_content_notes n join member_accounts a on a.id = n.member_id
+                 where n.seen_at is null and a.revoked_at is null));
 end $$;
 
 create function public.member_owner_answer(p_question uuid, p_answer text, p_save boolean) returns jsonb
@@ -899,8 +920,11 @@ begin
   return jsonb_build_object('id', q.id, 'status', q.status, 'answer', q.answer, 'saved', q.saved, 'answered_at', q.answered_at);
 end $$;
 
--- Locks the suggestion and the draft, requires 'submitted' and base_hash equal to the live held draft, approves
--- through the seat's approve RPC with p_text, then records approved (text unchanged) or changed.
+-- Locks the suggestion and the draft. Requires: the suggestion still 'submitted'; the same message still a held
+-- draft of the seat; and the seat's live conversation snapshot equal to the one the suggestion was written against
+-- (base_snapshot). The draft TEXT is not compared: the owner's Edit path saves the edited text into the held draft
+-- before approving. Approves through the seat's approve RPC with p_text, then records approved (= the member's
+-- text) or changed.
 create function public.member_owner_approve_suggestion(p_suggestion uuid, p_text text, p_expected_scan jsonb default null)
 returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -913,8 +937,8 @@ begin
   if char_length(v_text) not between 1 and 8000 then raise exception 'invalid'; end if;
   select * into a from member_accounts where id = s.member_id;
   select * into m from outreach_messages where id = s.message_id for update;
-  if m.id is null or member_draft_hash(m.message_text, m.draft_evidence) is distinct from s.base_hash
-     or not member_seat_held(a.seat_key, m.id) then
+  if m.id is null or m.prospect_id is distinct from s.prospect_id or not member_seat_held(a.seat_key, m.id)
+     or member_seat_snapshot(a.seat_key, m.prospect_id) is distinct from s.base_snapshot then
     raise exception 'draft_changed';
   end if;
   perform member_seat_approve(a.seat_key, m.id, v_text, p_expected_scan);
