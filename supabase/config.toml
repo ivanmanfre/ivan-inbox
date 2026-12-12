@@ -50,3 +50,9 @@ verify_jwt = false
 # The daily scan check uses the inbox server credential.
 [functions.inbox-scan-watch]
 verify_jwt = false
+
+# Member gateway: the bearer is an opaque member token (sha256-hashed in member_sessions), never a Supabase JWT,
+# so the platform JWT check must not run. The handler authenticates every route but enrol itself. No CORS:
+# native clients only (OPTIONS answers 403).
+[functions.inbox-member]
+verify_jwt = false
