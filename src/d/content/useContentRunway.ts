@@ -1,6 +1,6 @@
 /* ==========================================================================
    src/d/content/useContentRunway.ts — Single-RPC live Cross-Lane Content
-   Runway & unified counts hook (db/313 content_runway_live_v1) with
+   Runway & unified counts hook (db/313, db/20261212c content_runway_live_v1) with
    localStorage SWR and 60s visibility-aware refresh.
    ========================================================================== */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -20,6 +20,9 @@ export type LaneRunway = {
   undated_posts: number
   undated_lm_promos: number
   lm_waiting: number
+  /** Posts of another seat on this client (SwishDM: Zeke) dated next week. Never part of next_week. */
+  other_seat_next_week?: number
+  other_seat_label?: string | null
 }
 
 export type ContentRunwaySnapshot = {

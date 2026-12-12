@@ -41,6 +41,16 @@ describe('coverage: set posts next Mon-Fri per seat, target 3', () => {
     expect(c.seats.arch).toMatchObject({ set: 0, short: 3 })
     expect(c.thisWeek.posted).toBe(1)
   })
+  it('another seat’s post is on the wall but not in the lane’s week (2026-12-12: SwishDM read 5 with a second seat’s 2 in it)', () => {
+    const own = ['2026-10-12', '2026-10-14', '2026-10-16'].map(day => pi({ lane: 'swishdm', day }))
+    const other = ['2026-10-13', '2026-10-15'].map(day => pi({ lane: 'swishdm', day, id: `other-${day}` }))
+    const posted = pi({ lane: 'swishdm', day: '2026-10-08', id: 'other-posted', stage: 'published', postedAt: '2026-10-08T08:00:00Z' } as Partial<PlanItem> & { day: string; lane: Lane })
+    const all = items([...own, ...other, posted])
+    expect(coverageOf(all, NOW, { swishdm: 3 }).seats.swishdm.set).toBe(5)
+    const c = coverageOf(all, NOW, { swishdm: 3 }, it => it.id.startsWith('other-'))
+    expect(c.seats.swishdm).toMatchObject({ set: 3, target: 3, short: 0 })
+    expect(c.thisWeekBy.swishdm.posted).toBe(0)
+  })
   it('a Rise post at 7:00 PT stays on its Warsaw day key', () => {
     // 16:00 Warsaw Mon 12 = 07:00 PT; the item's day key is already Warsaw.
     const c = coverageOf(items([pi({ lane: 'risedtc', day: '2026-10-12', at: '2026-10-12T14:00:00Z' })]), NOW)

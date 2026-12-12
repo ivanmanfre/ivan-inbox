@@ -48,7 +48,7 @@ export function RunwayStrip({
         return {
           lane,
           label: lane === 'risedtc' ? 'Rise' : lane === 'swishdm' ? 'SwishDM' : 'Ivan',
-          target_week: s?.target ?? 5,
+          target_week: s?.target ?? 3,
           review_waiting: 0,
           on_board_review: 0,
           this_week: 0,
@@ -105,6 +105,11 @@ export function RunwayStrip({
                   {r.review_waiting > 0 && <em>{r.review_waiting} review</em>}
                   {r.lm_waiting > 0 && <em>{r.lm_waiting} LM</em>}
                   {r.on_board_review > 0 && <em>{r.on_board_review} on board</em>}
+                  {(r.other_seat_next_week ?? 0) > 0 && (
+                    <em title={`${r.other_seat_next_week} more next week go out on ${r.other_seat_label ?? 'another seat'}'s profile. Not counted in ${r.label}'s ${target} a week.`}>
+                      +{r.other_seat_next_week} {r.other_seat_label ?? 'other seat'}
+                    </em>
+                  )}
                 </span>
               </div>
             </motion.button>
