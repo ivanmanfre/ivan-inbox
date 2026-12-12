@@ -10,7 +10,7 @@
 insert into public.integration_config (key, value) values
   ('ivan_scan_reopen_draft', 'off'),
   ('ivan_second_resource', 'off'),
-  ('ivan_second_touch_config', '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":3,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"link_mode":"on_yes"}')
+  ('ivan_second_touch_config', '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":3,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes"}')
 on conflict (key) do nothing;
 
 -- B. one claim per prospect per ledger while not released
@@ -67,7 +67,7 @@ grant execute on function public.ivan_second_resource_public(text) to anon, auth
 create or replace function public.ivan_second_touch_cfg()
 returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
-  d constant jsonb := '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":3,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"link_mode":"on_yes"}';
+  d constant jsonb := '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":3,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes"}';
   v jsonb; k text; out jsonb := d;
 begin
   begin
@@ -169,8 +169,7 @@ begin
       join li on li.pid = pop.pid
       left join bursts b on b.pid = pop.pid
       left join opens op on op.pid = pop.pid and k.kind = 'scan_reopen'
-     where (p_kind is null or p_kind = k.kind)
-       and ((k.kind = 'scan_reopen' and op.oid is not null)
+     where ((k.kind = 'scan_reopen' and op.oid is not null)
          or (k.kind = 'second_resource'
              and extract(epoch from p_as_of - pop.sent) / 86400 between (c ->> 'resource_min_days')::numeric and (c ->> 'resource_max_days')::numeric))),
   fl as (
@@ -187,8 +186,10 @@ begin
       (coalesce(r.blacklisted, false) or r.skip_state is not null or r.skip_reason is not null
        or coalesce(r.needs_manual_reply, false) or coalesce(r.next_touch_after > p_as_of, false)
        or coalesce(r.stage, '') not in ('replied', 'connected', 'dm_sent', 'positive_reply')) as f_held,
-      not exists (select 1 from public.outreach_messages m where m.prospect_id = r.pid and m.direction = 'inbound'
-                    and not coalesce(m.is_reaction, false) and m.created_at < r.sent) as f_scripted,
+      -- the live DM Sequence selects on reply_count = 0, so a stale zero counts as scripted even with an inbound row
+      (coalesce(r.reply_count, 0) = 0
+       or not exists (select 1 from public.outreach_messages m where m.prospect_id = r.pid and m.direction = 'inbound'
+                        and not coalesce(m.is_reaction, false) and m.created_at < r.sent)) as f_scripted,
       exists (select 1 from public.outreach_messages m where m.prospect_id = r.pid and m.direction = 'outbound'
                 and coalesce(m.message_type, '') <> 'connection_note' and m.created_at <= p_as_of
                 and (m.sent_at is null or m.sent_at > p_as_of)
@@ -239,6 +240,7 @@ begin
                             'ladder_bursts', coalesce(b.nb, 1), 'ladder_gap_days', case when b.lad_app then b.gap end,
                             'quiet_days', b.quiet, 'ladder_window_days', b.win)
     from blk b
+   where p_kind is null or p_kind = b.kind  -- both kinds are always computed: reopen_first needs the reopen row
    order by b.trig, b.pid, b.kind;
 end $$;
 revoke all on function public.ivan_second_touch_candidates(timestamptz, text, uuid[], text) from public, anon, authenticated;
@@ -315,7 +317,7 @@ returns table(message_id uuid, action text)
 language plpgsql security definer set search_path = public, pg_temp as $$
 #variable_conflict use_column
 declare
-  r record; v_cid uuid;
+  r record; v_cid uuid; c jsonb := public.ivan_second_touch_cfg();
   own constant text[] := array['ivan_scan_reopen_followup_v1', 'ivan_second_resource_followup_v1', 'ivan_second_resource_link_v1'];
 begin
   if coalesce((select value from public.integration_config where key = 'ivan_scan_reopen_draft'), 'off') = 'off'
@@ -332,7 +334,7 @@ begin
           or exists (select 1 from public.outreach_prospects p where p.id = m.prospect_id and p.call_booked_at is not null)
           then 'superseded_by_newer_inbound:second_touch'
         when exists (select 1 from public.outreach_messages o where o.prospect_id = m.prospect_id and o.direction = 'outbound'
-                       and o.id <> m.id and o.ai_model is distinct from m.ai_model and o.ai_model <> all (own)
+                       and o.id <> m.id and coalesce(o.ai_model, '') is distinct from coalesce(m.ai_model, '') and coalesce(o.ai_model, '') <> all (own)
                        and (o.created_at > m.created_at or o.sent_at > m.created_at) and o.created_at <= p_as_of)
           then 'superseded_by_live_followup:second_touch'
         when m.ai_model = 'ivan_scan_reopen_followup_v1'
@@ -341,6 +343,11 @@ begin
                               where so.id = (m.draft_evidence -> 'second_touch' ->> 'open_id')::bigint
                                 and so.open_class = 'human' and so.eligible)
           then 'trigger_open_reclassified:second_touch'
+        -- a card must never sit long enough to hold the live ladder back (it stands down while any unsent draft exists)
+        when m.created_at < p_as_of - make_interval(secs => (case when m.ai_model = 'ivan_scan_reopen_followup_v1'
+                                                                  then (c ->> 'card_ttl_days_reopen')::numeric
+                                                                  else (c ->> 'card_ttl_days_resource')::numeric end) * 86400)
+          then 'second_touch_expired'
       end as why
       from public.outreach_messages m
      where m.ai_model = any (own) and m.direction = 'outbound' and m.sent_at is null and m.approved_at is null
@@ -360,6 +367,7 @@ begin
       message_id := r.mid;
       action := case r.why when 'superseded_by_newer_inbound:second_touch' then 'retired_newer_inbound'
                            when 'superseded_by_live_followup:second_touch' then 'retired_live_followup'
+                           when 'second_touch_expired' then 'retired_expired'
                            else 'retired_trigger_reclassified' end;
       return next;
     end if;
