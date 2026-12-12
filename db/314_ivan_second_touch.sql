@@ -10,7 +10,7 @@
 insert into public.integration_config (key, value) values
   ('ivan_scan_reopen_draft', 'off'),
   ('ivan_second_resource', 'off'),
-  ('ivan_second_touch_config', '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":3,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes"}')
+  ('ivan_second_touch_config', '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":3,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":7}')
 on conflict (key) do nothing;
 
 -- B. one claim per prospect per ledger while not released
@@ -67,7 +67,7 @@ grant execute on function public.ivan_second_resource_public(text) to anon, auth
 create or replace function public.ivan_second_touch_cfg()
 returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
-  d constant jsonb := '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":3,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes"}';
+  d constant jsonb := '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":3,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":7}';
   v jsonb; k text; out jsonb := d;
 begin
   begin
@@ -122,7 +122,7 @@ begin
       from link_all la where la.slug is not null order by la.pid, la.sent, la.mid),
   pop as (
     select fl.pid, fl.slug, fl.sent, p.call_booked_at, p.blacklisted, p.skip_state, p.skip_reason, p.needs_manual_reply,
-           p.next_touch_after, p.stage, p.icp_score, p.reply_count
+           p.next_touch_after, p.stage, p.icp_score, p.reply_count, p.enrichment_data -> 'followup_review' as fr
       from first_link fl
       join public.outreach_prospects p on p.id = fl.pid
       join public.outreach_campaigns ca on ca.id = p.campaign_id and ca.client_id is null),
@@ -164,7 +164,7 @@ begin
                 else pop.sent + make_interval(secs => (c ->> 'resource_min_days')::numeric * 86400) end as trig,
            extract(epoch from p_as_of - pop.sent) / 86400 as days,
            k.quiet, k.win, pop.call_booked_at, pop.blacklisted, pop.skip_state, pop.skip_reason, pop.needs_manual_reply,
-           pop.next_touch_after, pop.stage, pop.icp_score, pop.reply_count, li.last_in, li.last_out, b.n as nb
+           pop.next_touch_after, pop.stage, pop.icp_score, pop.reply_count, pop.fr, li.last_in, li.last_out, b.n as nb
       from pop cross join kinds k
       join li on li.pid = pop.pid
       left join bursts b on b.pid = pop.pid
@@ -203,8 +203,38 @@ begin
                 and coalesce(m.message_type, '') <> 'connection_note' and not coalesce(m.is_reaction, false)
                 and m.sent_at <= p_as_of and m.sent_at > p_as_of - make_interval(secs => r.quiet * 86400)) as f_recent,
       (r.pid = any(v_cb_ids)) as f_cb,
-      (coalesce(r.reply_count, 0) >= 1 and coalesce(r.icp_score, 0) >= 7
+      -- the live follow-up lane only works people at or above its ICP floor; this lane does not go below it
+      (coalesce(r.icp_score, 0) < (c ->> 'icp_floor')::numeric) as f_icp,
+      -- Ivan threw away a follow-up on this thread in the last discard_pause_days and nothing has moved since.
+      -- The live lanes stop their nudges for good on that; this lane waits the same 7 days the live lane uses for a
+      -- discarded reply, then may offer the new page (it is new value, the nudge was a repeat).
+      exists (select 1 from public.outreach_messages d where d.prospect_id = r.pid and d.direction = 'outbound'
+                and d.sent_at is null and d.send_blocked_reason = 'discarded_in_inbox'
+                and coalesce(d.discard_mode, '') not in ('answered_by_send', 'reply_myself')
+                and coalesce(d.message_type, '') <> 'connection_note'
+                and d.created_at <= p_as_of and coalesce(d.send_blocked_at, d.created_at) <= p_as_of
+                and coalesce(d.send_blocked_at, d.created_at) > p_as_of - make_interval(secs => (c ->> 'discard_pause_days')::numeric * 86400)
+                and d.created_at > coalesce(r.last_in, '-infinity')
+                and d.created_at > coalesce(r.last_out, '-infinity')) as f_disc,
+      -- the same discard at any age: the live lanes hold their ladder on it until the thread moves, so no rung is coming
+      exists (select 1 from public.outreach_messages d where d.prospect_id = r.pid and d.direction = 'outbound'
+                and d.sent_at is null and d.send_blocked_reason = 'discarded_in_inbox'
+                and coalesce(d.discard_mode, '') not in ('answered_by_send', 'reply_myself')
+                and coalesce(d.message_type, '') <> 'connection_note'
+                and d.created_at <= p_as_of and coalesce(d.send_blocked_at, d.created_at) <= p_as_of
+                and d.created_at > coalesce(r.last_in, '-infinity')
+                and d.created_at > coalesce(r.last_out, '-infinity')) as f_disc_open,
+      -- the big-ticket lane sends its own piece and its own follow-up
+      exists (select 1 from public.outreach_messages b where b.prospect_id = r.pid and b.direction = 'outbound'
+                and b.ai_model like 'big\_ticket%' and b.created_at <= p_as_of) as f_lane,
+      (coalesce(r.reply_count, 0) >= 1
         and r.last_out is not null and r.last_out > coalesce(r.last_in, '-infinity')) as lad_app,
+      -- the live lane's own reasoned judge closed this thread after our last message: no rung is coming.
+      -- The verdict keeps no history, so a replay of a time before the verdict date does not see it and holds.
+      (coalesce(r.fr -> 'verdict' ->> 'follow_up', '') = 'false'
+        and case when (r.fr ->> 'at') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}'
+                 then (r.fr ->> 'at')::timestamptz <= p_as_of and (r.fr ->> 'at')::timestamptz > r.last_out
+                 else false end) as f_closed,
       case coalesce(r.nb, 1) - 1 when 0 then 2 when 1 then 5 when 2 then 7 when 3 then 14 when 4 then 21 when 5 then 30 else 90 end as gap,
       not exists (select 1 from public.scans s where lower(s.company_slug) = r.slug and s.status = 'complete'
                     and nullif(s.report_json -> 'content_system' -> 'audience' ->> 'buyer_definition', '') is not null) as f_nobuyer
@@ -219,13 +249,16 @@ begin
         when f.f_replied then 'replied_after_scan'
         when f.f_booked then 'booked'
         when f.f_held then 'prospect_held'
+        when f.f_icp then 'below_icp_floor'
         when f.f_scripted then 'scripted_ladder_owner'
         when f.f_pending then 'pending_draft'
         when f.f_sched then 'scheduled_or_redraft'
+        when f.f_disc then 'discard_pause'
+        when f.f_lane then 'other_lane_owner'
         when f.f_recent then 'recent_touch'
         when p_as_of > now() - interval '5 minutes' and v_cb_fail then 'cameback_owner_unknown'
         when f.f_cb then 'cameback_owner'
-        when f.lad_app and f.due_at >= p_as_of - f.win * interval '1 day' and f.due_at <= p_as_of + f.win * interval '1 day' then 'ladder_due'
+        when f.lad_app and not f.f_closed and not f.f_disc_open and f.due_at <= p_as_of + f.win * interval '1 day' then 'ladder_due'  -- an overdue rung holds too: the lane fires at its next run
         when f.kind = 'second_resource' and f.f_nobuyer then 'no_buyer_definition'
       end as why
       from fl2 f)
@@ -238,6 +271,7 @@ begin
               then 'reopen_first' else b.why end,
          jsonb_build_object('ladder_applicable', b.lad_app, 'ladder_due_at', case when b.lad_app then b.due_at end,
                             'ladder_bursts', coalesce(b.nb, 1), 'ladder_gap_days', case when b.lad_app then b.gap end,
+                            'ladder_closed_by_live_judge', b.f_closed, 'ladder_frozen_by_discard', b.f_disc_open,
                             'quiet_days', b.quiet, 'ladder_window_days', b.win)
     from blk b
    where p_kind is null or p_kind = b.kind  -- both kinds are always computed: reopen_first needs the reopen row
@@ -255,9 +289,12 @@ returns table(id uuid, prospect_id uuid, kind text, ledger text, scan_slug text,
 language plpgsql security definer set search_path = public, pg_temp as $$
 #variable_conflict use_column
 declare
-  c jsonb; v_sw text; v_need text; v_cap int; v_used int; v_n int;
+  c jsonb; v_sw text; v_need text; v_cap int; v_used int; v_n int; v_as_of timestamptz;
 begin
-  if p_kind not in ('scan_reopen', 'second_resource') or p_ledger not in ('live', 'dry_run') then return; end if;
+  if p_kind is null or p_ledger is null
+     or p_kind not in ('scan_reopen', 'second_resource') or p_ledger not in ('live', 'dry_run') then return; end if;
+  -- a live claim always judges the thread as it is now; a stale caller clock must not hide a new draft or reply
+  v_as_of := case when p_ledger = 'live' then now() else coalesce(p_as_of, now()) end;
   v_need := case p_ledger when 'live' then 'held' else 'dry_run' end;
   select ic.value into v_sw from public.integration_config ic
    where ic.key = case p_kind when 'scan_reopen' then 'ivan_scan_reopen_draft' else 'ivan_second_resource' end;
@@ -272,7 +309,7 @@ begin
   if v_n <= 0 then return; end if;
   return query
   with pick as (
-    select cd.* from public.ivan_second_touch_candidates(p_as_of, p_kind, '{}', p_ledger) cd
+    select cd.* from public.ivan_second_touch_candidates(v_as_of, p_kind, '{}', p_ledger) cd
      where cd.eligible order by cd.trigger_at, cd.prospect_id limit v_n),
   ins as (
     insert into public.ivan_second_touch_claims as t
@@ -280,7 +317,7 @@ begin
     select pk.prospect_id, p_ledger, pk.kind, pk.scan_slug, pk.scan_sent_at, pk.trigger_open_id, pk.trigger_at,
            coalesce((select max(o.attempts) from public.ivan_second_touch_claims o
                       where o.prospect_id = pk.prospect_id and o.ledger = p_ledger), 0) + 1,
-           jsonb_build_object('days_since_scan', pk.days_since_scan, 'detail', pk.detail, 'as_of', p_as_of)
+           jsonb_build_object('days_since_scan', pk.days_since_scan, 'detail', pk.detail, 'as_of', v_as_of)
       from pick pk
     on conflict (prospect_id, ledger) where released_at is null do nothing
     returning t.*)
@@ -342,12 +379,12 @@ begin
              and not exists (select 1 from public.scan_opens so
                               where so.id = (m.draft_evidence -> 'second_touch' ->> 'open_id')::bigint
                                 and so.open_class = 'human' and so.eligible)
-          then 'trigger_open_reclassified:second_touch'
+          then 'superseded_by_reclassified_open:second_touch'
         -- a card must never sit long enough to hold the live ladder back (it stands down while any unsent draft exists)
         when m.created_at < p_as_of - make_interval(secs => (case when m.ai_model = 'ivan_scan_reopen_followup_v1'
                                                                   then (c ->> 'card_ttl_days_reopen')::numeric
                                                                   else (c ->> 'card_ttl_days_resource')::numeric end) * 86400)
-          then 'second_touch_expired'
+          then 'stale_draft_expired:second_touch'
       end as why
       from public.outreach_messages m
      where m.ai_model = any (own) and m.direction = 'outbound' and m.sent_at is null and m.approved_at is null
@@ -363,11 +400,15 @@ begin
       if v_cid is not null then
         update public.ivan_second_touch_claims cl set status = 'retired', status_reason = r.why, updated_at = now()
          where cl.id = v_cid;
+        -- the page goes with its offer card; a page whose link reply is waiting or sent stays
+        if r.model = 'ivan_second_resource_followup_v1' then
+          update public.ivan_second_resources sr set status = 'retired' where sr.claim_id = v_cid and sr.status = 'published';
+        end if;
       end if;
       message_id := r.mid;
       action := case r.why when 'superseded_by_newer_inbound:second_touch' then 'retired_newer_inbound'
                            when 'superseded_by_live_followup:second_touch' then 'retired_live_followup'
-                           when 'second_touch_expired' then 'retired_expired'
+                           when 'stale_draft_expired:second_touch' then 'retired_expired'
                            else 'retired_trigger_reclassified' end;
       return next;
     end if;
@@ -375,17 +416,58 @@ begin
 
   -- (2) a plain inbox discard of our card must not freeze the live ladder; a discard with a mode is left alone
   for r in
-    select m.id as mid from public.outreach_messages m
+    select m.id as mid, m.ai_model as model, m.draft_evidence as ev from public.outreach_messages m
      where m.ai_model = any (own) and m.sent_at is null and m.approved_at is null
        and m.send_blocked_reason = 'discarded_in_inbox' and m.discard_mode is null
   loop
-    update public.outreach_messages u set send_blocked_reason = 'second_touch_declined'
+    update public.outreach_messages u set send_blocked_reason = 'superseded_by_decline:second_touch'
      where u.id = r.mid and u.ai_model = any (own) and u.sent_at is null and u.approved_at is null
        and u.send_blocked_reason = 'discarded_in_inbox' and u.discard_mode is null;
     if found then
+      if r.model = 'ivan_second_resource_followup_v1'
+         and (r.ev -> 'second_touch' ->> 'claim_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+        update public.ivan_second_resources sr set status = 'retired'
+         where sr.claim_id = (r.ev -> 'second_touch' ->> 'claim_id')::uuid and sr.status = 'published';
+      end if;
       message_id := r.mid; action := 'declined'; return next;
     end if;
   end loop;
 end $$;
 revoke all on function public.ivan_second_touch_retire_stale(timestamptz) from public, anon, authenticated;
 grant execute on function public.ivan_second_touch_retire_stale(timestamptz) to service_role;
+
+-- H. recheck. Called by the worker right before it inserts a card: writing a draft takes minutes and the thread can move.
+-- Returns null when nothing moved since the claim, else the reason. Reads only. Any error in the caller means no insert.
+create or replace function public.ivan_second_touch_recheck(p_claim_id uuid)
+returns text language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  cl public.ivan_second_touch_claims; p public.outreach_prospects; v_sw text;
+  own constant text[] := array['ivan_scan_reopen_followup_v1', 'ivan_second_resource_followup_v1', 'ivan_second_resource_link_v1'];
+begin
+  select * into cl from public.ivan_second_touch_claims where id = p_claim_id;
+  if not found then return 'claim_missing'; end if;
+  if cl.released_at is not null or cl.status not in ('claimed', 'asset_ready') then return 'claim_not_open'; end if;
+  select ic.value into v_sw from public.integration_config ic
+   where ic.key = case cl.kind when 'scan_reopen' then 'ivan_scan_reopen_draft' else 'ivan_second_resource' end;
+  if v_sw is distinct from (case cl.ledger when 'live' then 'held' else 'dry_run' end) then return 'switch_off'; end if;
+  select * into p from public.outreach_prospects where id = cl.prospect_id;
+  if not found then return 'prospect_missing'; end if;
+  if coalesce(p.blacklisted, false) or p.skip_state is not null or p.skip_reason is not null
+     or coalesce(p.needs_manual_reply, false) or p.call_booked_at is not null
+     or coalesce(p.next_touch_after > now(), false) then return 'prospect_held'; end if;
+  if exists (select 1 from public.outreach_messages m where m.prospect_id = cl.prospect_id and m.direction = 'inbound'
+               and m.created_at > cl.scan_sent_at) then return 'replied_after_scan'; end if;
+  if exists (select 1 from public.outreach_messages m where m.prospect_id = cl.prospect_id and m.direction = 'outbound'
+               and coalesce(m.ai_model, '') <> all (own) and coalesce(m.message_type, '') <> 'connection_note'
+               and (m.created_at > cl.claimed_at or m.sent_at > cl.claimed_at
+                    or (m.sent_at is null and m.send_blocked_at is null))) then return 'other_lane_wrote'; end if;
+  begin
+    if exists (select 1 from public.came_back_cards() b where b.tenant = 'ivan' and b.prospect_id = cl.prospect_id) then
+      return 'cameback_owner';
+    end if;
+  exception when others then return 'cameback_owner_unknown';
+  end;
+  return null;
+end $$;
+revoke all on function public.ivan_second_touch_recheck(uuid) from public, anon, authenticated;
+grant execute on function public.ivan_second_touch_recheck(uuid) to service_role;

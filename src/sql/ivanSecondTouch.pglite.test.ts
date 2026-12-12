@@ -24,7 +24,7 @@ alter table public.outreach_messages add column if not exists send_blocked_reaso
 alter table public.outreach_prospects add column if not exists reply_count int default 0, add column if not exists needs_manual_reply boolean default false,
   add column if not exists next_touch_after timestamptz, add column if not exists skip_reason text, add column if not exists skip_state text;
 `
-const DEFAULT_CFG = '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":2,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":3,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes"}'
+const DEFAULT_CFG = '{"reopen_min_days":3,"reopen_lookback_hours":24,"reopen_quiet_days":2,"reopen_ladder_window_days":3,"resource_min_days":14,"resource_max_days":45,"resource_quiet_days":5,"resource_ladder_window_days":4,"daily_cap_reopen":3,"daily_cap_resource":5,"max_attempts":3,"batch_limit":5,"card_ttl_days_reopen":2,"card_ttl_days_resource":3,"link_mode":"on_yes","icp_floor":7,"discard_pause_days":7}'
 const C = { ivan: '00000000-0000-0000-0000-00000000c001', risedtc: '00000000-0000-0000-0000-00000000c002', clientA: '00000000-0000-0000-0000-00000000c003', clientB: '00000000-0000-0000-0000-00000000c004' }
 const M_REOPEN = 'ivan_scan_reopen_followup_v1'
 const M_RES = 'ivan_second_resource_followup_v1'
@@ -70,18 +70,21 @@ async function msg(pid: string, o: MO = {}) {
       o.reason ?? null, o.blockedAgo === undefined ? null : ago(o.blockedAgo), o.approved ? ago(0.5) : null, o.discard ?? null, o.evidence ? JSON.stringify(o.evidence) : null])
   return r.rows[0].id
 }
-type PO = { camp?: keyof typeof C; scanAgo?: number; icp?: number; reply?: number; pre?: boolean | 'reaction'; buyer?: boolean; slug?: string; text?: string; stage?: string }
+type PO = { closed?: boolean; camp?: keyof typeof C; scanAgo?: number; icp?: number; reply?: number; pre?: boolean | 'reaction'; buyer?: boolean; slug?: string; text?: string; stage?: string }
 async function mk(o: PO = {}) {
   const id = uuid(++n)
   const slug = o.slug ?? `acme-${n}`
   const scanAgo = o.scanAgo ?? 20
   await db.query(`insert into outreach_prospects(id, campaign_id, name, company, icp_score, reply_count, stage) values ($1, $2, 'Pat Prospect', 'Acme Ltd', $3, $4, $5)`,
-    [id, C[o.camp ?? 'ivan'], o.icp ?? 5, o.reply ?? (o.pre === false ? 0 : 1), o.stage ?? 'dm_sent'])
+    [id, C[o.camp ?? 'ivan'], o.icp ?? 8, o.reply ?? (o.pre === false ? 0 : 1), o.stage ?? 'dm_sent'])
   if (o.pre !== false) await msg(id, { dir: 'in', ago: scanAgo + 10, reaction: o.pre === 'reaction', text: 'hi there' })
   await msg(id, { ago: scanAgo, text: o.text ?? `Made this for you: https://inboundonsteroids.com/scan/${slug}` })
   if (o.buyer !== false) await db.query(`insert into scans(company_slug, status, report_json) values ($1, 'complete', '{"content_system":{"audience":{"buyer_definition":"Buyers of widgets"}}}')`, [slug.toLowerCase()])
+  // By default the live judge has closed the thread just after our link, so the scripted ladder owes no rung.
+  if (o.closed !== false) await close(id, scanAgo - 0.01)
   return { id, slug: slug.toLowerCase() }
 }
+const close = (pid: string, atAgo: number, followUp = false) => db.query(`update outreach_prospects set enrichment_data = jsonb_build_object('followup_review', jsonb_build_object('verdict', jsonb_build_object('follow_up', $2::boolean), 'at', $3::text)) where id = $1`, [pid, followUp, ago(atAgo)])
 async function open(slug: string, o: { ago?: number; cls?: string; eligible?: boolean; owner?: boolean; near?: boolean | null; asn?: number | null; org?: string | null } = {}) {
   const r = await db.query<{ id: number }>(`insert into scan_opens(company_slug, opened_at, is_owner, device_type, open_class, eligible, near_send, net_asn, net_org, class_reason, classified_at)
     values ($1, $2, $3, 'mobile', $4, $5, $6, $7, $8, 'test', now()) returning id`,
@@ -187,7 +190,7 @@ describe('blocked_by, one reason at a time', () => {
     const a = await mk(), b = await mk(), c = await mk()
     await msg(a.id, { draft: true, ago: 1, model: 'stall_bump_v1' })
     await msg(b.id, { draft: true, ago: 1, type: 'connection_note' })
-    await msg(c.id, { draft: true, ago: 8, reason: 'discarded_in_inbox', blockedAgo: 7 })
+    await msg(c.id, { draft: true, ago: 9, reason: 'discarded_in_inbox', blockedAgo: 8 })
     expect(await why(a)).toBe('pending_draft')
     expect(await why(b)).toBeNull()
     expect(await why(c)).toBeNull()
@@ -206,7 +209,7 @@ describe('blocked_by, one reason at a time', () => {
     await msg(a.id, { ago: 3 })
     await msg(b.id, { ago: 3, reaction: true })
     await msg(c.id, { ago: 3, type: 'connection_note' })
-    await msg(d.id, { ago: 6 })
+    await msg(d.id, { ago: 6 }); await close(d.id, 5.9)
     expect(await why(a)).toBe('recent_touch')
     expect(await why(b)).toBeNull()
     expect(await why(c)).toBeNull()
@@ -214,7 +217,7 @@ describe('blocked_by, one reason at a time', () => {
   })
   it('9 recent_touch window is per kind (reopen 2 days, resource 5 days)', async () => {
     const p = await mk({ scanAgo: 10 }); await open(p.slug)
-    await msg(p.id, { ago: 3 })
+    await msg(p.id, { ago: 3 }); await close(p.id, 2.9)
     expect(await why(p, 'scan_reopen')).toBeNull()
     await msg(p.id, { ago: 1 })
     expect(await why(p, 'scan_reopen')).toBe('recent_touch')
@@ -259,12 +262,14 @@ describe('precedence', () => {
     expect(await why(p)).toBe('booked')
   })
   it('walks the whole order: remove each cause and the next one shows', async () => {
-    const p = await mk({ pre: false, icp: 8, reply: 1, buyer: false })
+    const p = await mk({ pre: false, icp: 5, reply: 1, buyer: false, closed: false })
     await mk({ slug: p.slug, camp: 'risedtc' }) // 1 ambiguous
     await db.query(`delete from scans where company_slug = $1`, [p.slug]) // the twin's scan row must not give the slug a buyer definition
     const cl = (await db.query<{ id: string }>(`insert into ivan_second_touch_claims(prospect_id, ledger, kind, scan_slug, scan_sent_at, trigger_at) values ($1, 'live', 'second_resource', 's', now(), now()) returning id`, [p.id])).rows[0].id
     const reply = await msg(p.id, { dir: 'in', ago: 15 }) // 3
-    await db.query(`update outreach_prospects set call_booked_at = $2, blacklisted = true where id = $1`, [p.id, ago(1)]) // 4, 5
+    await db.query(`update outreach_prospects set call_booked_at = $2, blacklisted = true where id = $1`, [p.id, ago(1)]) // 4, 5 (and icp 5: below_icp_floor)
+    const disc = await msg(p.id, { draft: true, ago: 1, reason: 'discarded_in_inbox', blockedAgo: 1 }) // discard_pause
+    const lane = await msg(p.id, { draft: true, ago: 40, model: 'big_ticket_piece_v1', reason: 'x', blockedAgo: 39 }) // other_lane_owner
     const sched = await msg(p.id, { draft: true, ago: 1, reason: 'scheduled_in_inbox', blockedAgo: 1 }) // 8
     const draft = await msg(p.id, { draft: true, ago: 1 }) // 7
     await msg(p.id, { ago: 3 }) // 9, and a ladder rung (2 bursts, gap 5 days, due in 2 days)
@@ -275,9 +280,12 @@ describe('precedence', () => {
       ['replied_after_scan', () => db.query(`delete from outreach_messages where id = $1`, [reply])],
       ['booked', () => db.query(`update outreach_prospects set call_booked_at = null where id = $1`, [p.id])],
       ['prospect_held', () => db.query(`update outreach_prospects set blacklisted = false where id = $1`, [p.id])],
+      ['below_icp_floor', () => db.query(`update outreach_prospects set icp_score = 8 where id = $1`, [p.id])],
       ['scripted_ladder_owner', () => msg(p.id, { dir: 'in', ago: 30 })],
       ['pending_draft', () => db.query(`delete from outreach_messages where id = $1`, [draft])],
       ['scheduled_or_redraft', () => db.query(`delete from outreach_messages where id = $1`, [sched])],
+      ['discard_pause', () => db.query(`delete from outreach_messages where id = $1`, [disc])],
+      ['other_lane_owner', () => db.query(`delete from outreach_messages where id = $1`, [lane])],
       ['recent_touch', () => db.query(`update outreach_messages set sent_at = created_at - interval '3 days', created_at = created_at - interval '3 days' where prospect_id = $1 and direction = 'outbound' and created_at > now() - interval '4 days'`, [p.id])],
       ['cameback_owner', () => db.query(`delete from cb_stub`)],
     ]
@@ -287,7 +295,7 @@ describe('precedence', () => {
     }
     // after the recent touch moved back to 6 days ago: bursts since the last inbound = 2, gap 5, due -1 day: inside the 3 day window
     expect(await why(p)).toBe('ladder_due')
-    await db.query(`update outreach_prospects set icp_score = 5 where id = $1`, [p.id])
+    await close(p.id, 1) // the live judge closes the thread after our last message: no rung is coming
     expect(await why(p)).toBe('no_buyer_definition')
   })
 })
@@ -309,7 +317,7 @@ describe('as of correctness', () => {
     const p = await mk()
     await msg(p.id, { draft: true, ago: 1, reason: 'discarded_in_inbox', blockedAgo: -1 })
     expect(await why(p)).toBe('pending_draft')
-    expect(await why(p, 'second_resource', { asOfAgo: -2 })).toBeNull()
+    expect(await why(p, 'second_resource', { asOfAgo: -2 })).toBe('discard_pause') // once stamped, a fresh discard pauses the lane
   })
   it('an inbound or a booking after p_as_of is invisible', async () => {
     const p = await mk()
@@ -395,34 +403,86 @@ describe('11 ladder_due', () => {
   async function rung(bursts: number, deltaH: number) {
     const gap = GAPS[Math.min(bursts, 7) - 1]
     const lastAgo = gap - deltaH / 24
-    const p = await mk({ scanAgo: bursts === 1 ? lastAgo : 200, icp: 8, reply: 1 })
+    const p = await mk({ scanAgo: bursts === 1 ? lastAgo : 200, icp: 8, reply: 1, closed: false })
     for (let k = 0; k < bursts - 1; k++) await msg(p.id, { ago: lastAgo + k })
     await open(p.slug)
     return p
   }
   for (let b = 1; b <= 7; b++) {
-    it(`rung ${b} (gap ${GAPS[b - 1]} days): blocked inside the window, free outside, free when overdue`, async () => {
+    it(`rung ${b} (gap ${GAPS[b - 1]} days): holds when due inside the 3 day window or overdue at any age, frees when due further ahead`, async () => {
       const inside = await rung(b, -47)
       expect(await one(inside, 'scan_reopen'), 'due 47h ago').toMatchObject({ blocked_by: 'ladder_due' })
       expect((await one(inside, 'scan_reopen'))!.detail).toMatchObject({ ladder_bursts: b, ladder_gap_days: GAPS[b - 1] })
-      const overdue = await rung(b, -49)
-      expect(await one(overdue, 'scan_reopen'), 'overdue by 49h').toMatchObject({ eligible: true, blocked_by: null })
+      expect(await one(await rung(b, -49), 'scan_reopen'), 'overdue by 49h').toMatchObject({ blocked_by: 'ladder_due' })
       if (b > 1) {
-        const ahead = await rung(b, 47)
-        expect(await one(ahead, 'scan_reopen'), 'due in 47h').toMatchObject({ blocked_by: 'ladder_due' })
-        const far = await rung(b, 49)
-        expect(await one(far, 'scan_reopen'), 'due in 49h').toMatchObject({ eligible: true })
-        const now = await rung(b, 0)
-        expect(await one(now, 'scan_reopen'), 'due now').toMatchObject({ blocked_by: 'ladder_due' })
+        expect(await one(await rung(b, 47), 'scan_reopen'), 'due in 47h').toMatchObject({ blocked_by: 'ladder_due' })
+        expect(await one(await rung(b, 71), 'scan_reopen'), 'due in 71h').toMatchObject({ blocked_by: 'ladder_due' })
+        expect(await one(await rung(b, 0), 'scan_reopen'), 'due now').toMatchObject({ blocked_by: 'ladder_due' })
       }
+      if (b > 2) expect(await one(await rung(b, 73), 'scan_reopen'), 'due in 73h').toMatchObject({ eligible: true, blocked_by: null })
     })
   }
-  it('the ladder does not apply with icp under 7, or when they spoke last', async () => {
-    const b = await mk({ scanAgo: 10, icp: 6, reply: 1 }), c = await mk({ scanAgo: 10, icp: 8, reply: 1 })
-    for (const p of [b, c]) { await msg(p.id, { ago: 5 }); await open(p.slug) }
-    await msg(c.id, { dir: 'in', ago: 4 }) // replied after the scan: replied_after_scan, not ladder
-    expect(await one(b, 'scan_reopen')).toMatchObject({ eligible: true })
+  it('an overdue rung holds at any age', async () => {
+    expect(await one(await rung(3, -2000), 'scan_reopen')).toMatchObject({ blocked_by: 'ladder_due' })
+  })
+  it('the live judge closing the thread after our last message frees the ladder; an older, open, future or malformed verdict does not', async () => {
+    const mkc = async () => { const p = await mk({ scanAgo: 10, closed: false }); await open(p.slug); return p }
+    const a = await mkc(); await close(a.id, 9.5)
+    expect(await one(a, 'scan_reopen')).toMatchObject({ eligible: true, detail: { ladder_closed_by_live_judge: true } })
+    const b = await mkc(); await close(b.id, 10.5) // before our last message
+    const c = await mkc(); await close(c.id, 9.5, true) // follow_up true
+    const d = await mkc(); await close(d.id, -1) // stamped after p_as_of
+    const e = await mkc(); await db.query(`update outreach_prospects set enrichment_data = '{"followup_review":{"verdict":{"follow_up":false},"at":"soon"}}' where id = $1`, [e.id])
+    for (const p of [b, c, d, e]) expect(await why(p, 'scan_reopen')).toBe('ladder_due')
+  })
+  it('the ladder is held for any icp (the floor is its own hold); below the floor reports below_icp_floor', async () => {
+    const lo = await mk({ scanAgo: 10, icp: 6, closed: false }), hi = await mk({ scanAgo: 10, icp: 7, closed: false })
+    for (const p of [lo, hi]) await open(p.slug)
+    expect(await why(lo, 'scan_reopen')).toBe('below_icp_floor')
+    expect(await why(hi, 'scan_reopen')).toBe('ladder_due')
+    await setCfg({ icp_floor: 9 })
+    expect(await why(hi, 'scan_reopen')).toBe('below_icp_floor')
+  })
+  it('a thread that moved on (replied after the scan) is replied_after_scan, not ladder', async () => {
+    const c = await mk({ scanAgo: 10, closed: false }); await msg(c.id, { ago: 5 }); await open(c.slug)
+    await msg(c.id, { dir: 'in', ago: 4 })
     expect(await why(c, 'scan_reopen')).toBe('replied_after_scan')
+  })
+  describe('discard_pause and the frozen ladder', () => {
+    const disc = (pid: string, o: MO = {}) => msg(pid, { draft: true, ago: 2, reason: 'discarded_in_inbox', blockedAgo: 2, ...o })
+    it('a discard in the last 7 days pauses the lane; older than that it does not hold but still freezes the ladder', async () => {
+      const a = await mk(); await disc(a.id)
+      expect(await why(a)).toBe('discard_pause')
+      const b = await mk({ closed: false }); await disc(b.id, { ago: 9, blockedAgo: 8 })
+      expect(await one(b, 'second_resource')).toMatchObject({ eligible: true, detail: { ladder_frozen_by_discard: true } })
+      const c = await mk(); await disc(c.id, { ago: 8, blockedAgo: 6.9 })
+      expect(await why(c)).toBe('discard_pause')
+    })
+    it('answered_by_send, reply_myself, connection notes and discards older than our last send or their last reply do not count', async () => {
+      const a = await mk({ closed: false }); await disc(a.id, { discard: 'answered_by_send' })
+      const b = await mk({ closed: false }); await disc(b.id, { discard: 'reply_myself' })
+      const c = await mk(); await disc(c.id, { type: 'connection_note' })
+      const d = await mk(); await disc(d.id, { ago: 4, blockedAgo: 4 }); await msg(d.id, { ago: 3 }); await close(d.id, 2.9)
+      const e = await mk(); await disc(e.id, { ago: 4, blockedAgo: 4 }); await msg(e.id, { dir: 'in', ago: 3 })
+      expect(await why(a)).toBe('ladder_due'); expect(await why(b)).toBe('ladder_due')
+      expect(await why(c)).toBeNull()
+      expect(await why(d)).toBe('recent_touch')
+      expect(await why(e)).toBe('replied_after_scan')
+    })
+    it('a discard stamped after p_as_of is invisible', async () => {
+      const a = await mk(); await disc(a.id, { ago: 2, blockedAgo: -1 })
+      expect(await why(a)).toBe('pending_draft') // blocked only in the future, so it was an open draft
+      expect(await why(a, 'second_resource', { asOfAgo: -2 })).toBe('discard_pause')
+    })
+  })
+  it('other_lane_owner: a big_ticket row created by p_as_of holds; one created later or a lookalike name does not', async () => {
+    const a = await mk(), b = await mk(), c = await mk()
+    await msg(a.id, { draft: true, ago: 40, model: 'big_ticket_piece_v1', reason: 'x', blockedAgo: 39 })
+    await msg(b.id, { draft: true, ago: -1, model: 'big_ticket_piece_v1', reason: 'x', blockedAgo: -1 })
+    await msg(c.id, { draft: true, ago: 40, model: 'bigticket_v1', reason: 'x', blockedAgo: 39 })
+    expect(await why(a)).toBe('other_lane_owner')
+    expect(await why(b)).toBeNull()
+    expect(await why(c)).toBeNull()
   })
   it('a stale reply_count of 0 with an inbound before the scan stays scripted_ladder_owner', async () => {
     const p = await mk({ scanAgo: 10, reply: 0 }); await open(p.slug)
@@ -490,6 +550,26 @@ describe('claim', () => {
     for (let i = 0; i < 6; i++) await mk()
     await setSw('held', 'held'); await setCfg({ daily_cap_resource: 50, batch_limit: 2 })
     expect(await claim('second_resource', 10)).toHaveLength(2)
+  })
+  it('a NULL kind or ledger inserts nothing, with a switch held, and with the cap used', async () => {
+    for (let i = 0; i < 4; i++) await reopenReady()
+    await mk()
+    await setSw('off', 'held')
+    expect((await db.query(`select * from ivan_second_touch_claim(NULL, 5, 'live', now())`)).rows).toEqual([])
+    expect((await db.query(`select * from ivan_second_touch_claim('second_resource', 5, NULL, now())`)).rows).toEqual([])
+    expect((await db.query(`select 1 from ivan_second_touch_claims`)).rows).toHaveLength(0)
+    await setSw('held', 'held')
+    expect(await claim('scan_reopen', 5)).toHaveLength(3) // cap used
+    expect((await db.query(`select * from ivan_second_touch_claim(NULL, 5, 'live', now())`)).rows).toEqual([])
+    expect((await db.query(`select count(*)::int n from ivan_second_touch_claims`)).rows[0]).toEqual({ n: 3 })
+  })
+  it('a live claim judges the thread now whatever p_as_of says; dry_run honours p_as_of', async () => {
+    const a = await mk(); await msg(a.id, { draft: true, ago: 5 / 1440 })
+    await setSw('dry_run', 'held')
+    const old = ago(10 / 1440)
+    expect((await db.query(`select * from ivan_second_touch_claim('second_resource', 5, 'live', $1::timestamptz)`, [old])).rows).toEqual([])
+    await setSw('dry_run', 'dry_run')
+    expect((await db.query(`select * from ivan_second_touch_claim('second_resource', 5, 'dry_run', $1::timestamptz)`, [old])).rows).toHaveLength(1)
   })
   it('a released claim can be retried, attempts count up, and it stops at max_attempts', async () => {
     const p = await mk(); await setSw('held', 'held'); await setCfg({ daily_cap_resource: 50 })
@@ -605,7 +685,7 @@ describe('retire_stale', () => {
     const d = await mk({ scanAgo: 10 }); const od = await open(d.slug, { cls: 'human' }); const md = await own(d.id, M_RES, { open: od })
     await db.query(`update scan_opens set open_class = 'suspect', eligible = false where id in ($1, $2)`, [oa, od])
     expect(await run()).toEqual([{ message_id: ma.id, action: 'retired_trigger_reclassified' }])
-    expect((await row(ma.id)).send_blocked_reason).toBe('trigger_open_reclassified:second_touch')
+    expect((await row(ma.id)).send_blocked_reason).toBe('superseded_by_reclassified_open:second_touch')
     for (const m of [mb, mc, md]) expect((await row(m.id)).send_blocked_reason).toBeNull()
   })
   it('a plain inbox discard becomes second_touch_declined; a discard with a mode is left alone', async () => {
@@ -614,7 +694,7 @@ describe('retire_stale', () => {
     const b = await mk(); const mb = await own(b.id, M_RES, { extra: { reason: 'discarded_in_inbox', blockedAgo: 0.5, discard: 'stop' } })
     const before = await snap(mb.id)
     expect(await run()).toEqual([{ message_id: ma.id, action: 'declined' }])
-    expect((await row(ma.id)).send_blocked_reason).toBe('second_touch_declined')
+    expect((await row(ma.id)).send_blocked_reason).toBe('superseded_by_decline:second_touch')
     expect(await snap(mb.id)).toEqual(before)
   })
   it('boundary: only our unsent, unapproved rows ever change', async () => {
@@ -648,7 +728,7 @@ describe('retire_stale', () => {
     const e = await mk(); const me = await own(e.id, M_LINK, { createdAgo: 3.1 })
     const out = (await run()).sort((x, y) => x.message_id.localeCompare(y.message_id))
     expect(out).toEqual([ma.id, md.id, me.id].sort().map((id) => ({ message_id: id, action: 'retired_expired' })))
-    for (const m of [ma, md, me]) expect((await row(m.id)).send_blocked_reason).toBe('second_touch_expired')
+    for (const m of [ma, md, me]) expect((await row(m.id)).send_blocked_reason).toBe('stale_draft_expired:second_touch')
     for (const m of [mb, mc]) expect((await row(m.id)).send_blocked_reason).toBeNull()
     expect((await db.query(`select status, released_at from ivan_second_touch_claims where id = $1`, [ma.claimId])).rows[0]).toEqual({ status: 'retired', released_at: null })
     expect(await why(a, 'second_resource')).toBe('already_claimed') // the prospect is not claimed again
@@ -662,7 +742,7 @@ describe('retire_stale', () => {
     await run()
     expect((await row(ma.id)).send_blocked_reason).toBe('superseded_by_newer_inbound:second_touch')
     expect((await row(mb.id)).send_blocked_reason).toBe('superseded_by_live_followup:second_touch')
-    expect((await row(mc.id)).send_blocked_reason).toBe('trigger_open_reclassified:second_touch')
+    expect((await row(mc.id)).send_blocked_reason).toBe('superseded_by_reclassified_open:second_touch')
   })
   it('an expired card that is approved, sent or already blocked is not touched', async () => {
     await setSw('held', 'held')
@@ -678,6 +758,97 @@ describe('retire_stale', () => {
     const p = await mk(); const m = await own(p.id, M_RES); const before = await snap(m.id)
     expect(await run()).toEqual([])
     expect(await snap(m.id)).toEqual(before)
+  })
+})
+
+describe('retire_stale retires the page with its offer card', () => {
+  const page = (claimId: string, slug: string) => db.query(`insert into ivan_second_resources(slug, prospect_id, claim_id, asset, status) values ($1, $2, $3, '{}', 'published')`, [slug, uuid(1), claimId])
+  const pageStatus = async (slug: string) => (await db.query<{ status: string }>(`select status from ivan_second_resources where slug = $1`, [slug])).rows[0].status
+  async function card(model: string, o: { createdAgo?: number; extra?: MO } = {}) {
+    const p = await mk()
+    const claimId = (await db.query<{ id: string }>(`insert into ivan_second_touch_claims(prospect_id, ledger, kind, scan_slug, scan_sent_at, trigger_at, status) values ($1, 'live', 'second_resource', 's', now(), now(), 'held') returning id`, [p.id])).rows[0].id
+    const id = await msg(p.id, { draft: true, ago: o.createdAgo ?? 1, model, evidence: { second_touch: { claim_id: claimId } }, ...o.extra })
+    return { p, id, claimId }
+  }
+  const run = () => db.query(`select * from ivan_second_touch_retire_stale()`)
+  it('an offer card retired by a newer inbound retires its published page', async () => {
+    await setSw('off', 'held')
+    const c = await card(M_RES); await page(c.claimId, 'pg-1'); await msg(c.p.id, { dir: 'in', ago: 0.5 })
+    await run()
+    expect(await pageStatus('pg-1')).toBe('retired')
+  })
+  it('an offer card expired or declined retires its page', async () => {
+    await setSw('off', 'held')
+    const a = await card(M_RES, { createdAgo: 5 }); await page(a.claimId, 'pg-2')
+    const b = await card(M_RES, { extra: { reason: 'discarded_in_inbox', blockedAgo: 0.5 } }); await page(b.claimId, 'pg-3')
+    await run()
+    expect(await pageStatus('pg-2')).toBe('retired')
+    expect(await pageStatus('pg-3')).toBe('retired')
+  })
+  it('a link reply card retired leaves the page published; so does a reopen card', async () => {
+    await setSw('held', 'held')
+    const a = await card(M_LINK, { createdAgo: 5 }); await page(a.claimId, 'pg-4')
+    const b = await card(M_REOPEN, { createdAgo: 5 }); await page(b.claimId, 'pg-5')
+    expect((await run()).rows).toHaveLength(2)
+    expect(await pageStatus('pg-4')).toBe('published')
+    expect(await pageStatus('pg-5')).toBe('published')
+  })
+})
+
+describe('recheck', () => {
+  const recheck = async (id: string) => (await db.query<{ r: string | null }>(`select ivan_second_touch_recheck($1) r`, [id])).rows[0].r
+  async function open1() {
+    const p = await mk(); await setSw('held', 'held')
+    const c = (await claim('second_resource', 5))[0]
+    return { p, id: c.id }
+  }
+  it('is null when nothing moved', async () => { const { id } = await open1(); expect(await recheck(id)).toBeNull() })
+  it('claim_missing and claim_not_open', async () => {
+    expect(await recheck(uuid(777))).toBe('claim_missing')
+    const { id } = await open1()
+    await db.query(`select * from ivan_second_touch_mark($1, 'no_asset')`, [id])
+    expect(await recheck(id)).toBe('claim_not_open')
+    const b = await open1()
+    await db.query(`select * from ivan_second_touch_mark($1, 'held')`, [b.id])
+    expect(await recheck(b.id)).toBe('claim_not_open')
+  })
+  it('switch_off', async () => {
+    const { id } = await open1(); await setSw('held', 'off')
+    expect(await recheck(id)).toBe('switch_off')
+    await setSw('held', null)
+    expect(await recheck(id)).toBe('switch_off')
+  })
+  it('prospect_held and prospect_missing', async () => {
+    await setCfg({ daily_cap_resource: 50 })
+    for (const s of ['blacklisted = true', `skip_state = 'manual_skip'`, `skip_reason = 'x'`, 'needs_manual_reply = true', 'call_booked_at = now()', `next_touch_after = now() + interval '1 day'`]) {
+      const { p, id } = await open1()
+      await db.query(`update outreach_prospects set ${s} where id = $1`, [p.id])
+      expect(await recheck(id), s).toBe('prospect_held')
+    }
+    const { p, id } = await open1()
+    await db.query(`delete from outreach_prospects where id = $1`, [p.id])
+    expect(await recheck(id)).toBe('prospect_missing')
+  })
+  it('replied_after_scan', async () => {
+    const { p, id } = await open1(); await msg(p.id, { dir: 'in', ago: 1 })
+    expect(await recheck(id)).toBe('replied_after_scan')
+  })
+  it('other_lane_wrote: a later other-model row, or any unsent unblocked other-model draft; our own models and connection notes do not count', async () => {
+    const a = await open1(); await msg(a.p.id, { ago: -0.01, model: 'stall_bump_v1' })
+    expect(await recheck(a.id)).toBe('other_lane_wrote')
+    const b = await open1(); await msg(b.p.id, { draft: true, ago: 3, model: 'stall_bump_v1' })
+    expect(await recheck(b.id)).toBe('other_lane_wrote')
+    const c = await open1(); await msg(c.p.id, { draft: true, ago: -0.01, model: M_RES }); await msg(c.p.id, { ago: -0.01, type: 'connection_note', model: 'x' })
+    expect(await recheck(c.id)).toBeNull()
+    const d = await open1(); await msg(d.p.id, { ago: 3, model: 'stall_bump_v1' }) // sent before the claim
+    expect(await recheck(d.id)).toBeNull()
+  })
+  it('cameback_owner and cameback_owner_unknown', async () => {
+    const a = await open1(); await db.query(`insert into cb_stub values ($1, 'ivan')`, [a.p.id])
+    expect(await recheck(a.id)).toBe('cameback_owner')
+    const b = await open1()
+    await db.exec(`create or replace function public.came_back_cards() returns table(prospect_id uuid, tenant text) language plpgsql as $$ begin raise exception 'boom'; end $$`)
+    expect(await recheck(b.id)).toBe('cameback_owner_unknown')
   })
 })
 
@@ -701,7 +872,7 @@ describe('public reader', () => {
 describe('privileges and file hygiene', () => {
   const fn = (name: string, role: string) => db.query<{ ok: boolean }>(`select has_function_privilege($1, p.oid, 'execute') ok from pg_proc p where p.proname = $2`, [role, name]).then((r) => r.rows.map((x) => x.ok))
   it('only service_role can run the worker functions; anon and authenticated can read the public one', async () => {
-    for (const f of ['ivan_second_touch_candidates', 'ivan_second_touch_claim', 'ivan_second_touch_mark', 'ivan_second_touch_retire_stale', 'ivan_second_touch_cfg']) {
+    for (const f of ['ivan_second_touch_candidates', 'ivan_second_touch_claim', 'ivan_second_touch_mark', 'ivan_second_touch_retire_stale', 'ivan_second_touch_cfg', 'ivan_second_touch_recheck']) {
       expect(await fn(f, 'service_role'), f).toEqual([true])
       expect(await fn(f, 'anon'), f).toEqual([false])
       expect(await fn(f, 'authenticated'), f).toEqual([false])
@@ -759,7 +930,7 @@ describe('migration lifecycle', () => {
     expect((await d.query<{ n: number }>(`select count(*)::int n from pg_proc where proname in ('open_class_cutover','came_back_cards','scan_open_finalize')`)).rows[0].n).toBeGreaterThanOrEqual(3)
     await d.exec(DOWN) // a second rollback is harmless
     await d.exec(UP)
-    expect((await d.query<{ n: number }>(`select count(*)::int n from pg_proc where proname like 'ivan_second_%'`)).rows[0].n).toBe(6)
+    expect((await d.query<{ n: number }>(`select count(*)::int n from pg_proc where proname like 'ivan_second_%'`)).rows[0].n).toBe(7)
     await d.close()
   }, 60_000)
 })
