@@ -45,8 +45,8 @@ it('a safely hidden lane reports zero visible rows and zero waiting count withou
  expect(await fetchLaneProbe('ivan')).toEqual({ scoped: 0, total: 0 })
  expect(await fetchContentWaiting('ivan')).toBe(0)
  expect(await fetchContentWaiting('risedtc')).toBe(0)
- // the waiting count is two guarded head counts (fresh drafts + older dated ones), both on the safe view
- expect(mock.from.mock.calls.map(call => call[0])).toEqual(Array(5).fill('cb34_p2_safe_drafts'))
+ // the waiting count is one guarded read of the review pile (the two calls are sequential, so one read each), on the safe view
+ expect(mock.from.mock.calls.map(call => call[0])).toEqual(Array(3).fill('cb34_p2_safe_drafts'))
  mock.result.count = 3
  expect(await fetchLaneProbe('arch')).toEqual({ scoped: 3, total: 3 })
  expect(await fetchContentWaiting('arch')).toBe(6)
