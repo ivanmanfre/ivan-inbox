@@ -196,7 +196,7 @@ union all select sp_x, k.other_seat, 'Beta secret post of another seat.', now() 
 
 insert into carousel_drafts (id, client_id, status, type, title, post_body)
 select cd_ivan, null, 'review', 'text', 'Member mode test draft', 'Invented body for the owner lane.' from member_t_ids
-union all select cd_client, 'swishdm', 'review', 'text', 'Beta secret client draft', 'Beta secret client lane body.' from member_t_ids;
+union all select cd_client, 'member_test_client', 'review', 'text', 'Beta secret client draft', 'Beta secret client lane body.' from member_t_ids;
 
 insert into member_accounts (id, display_name, seat_key) select m1, 'Lucia Prueba', 'anna' from member_t_ids;
 insert into member_accounts (id, display_name, seat_key, revoked_at) select m2, 'Tomas Ejemplo', 'anna', now() from member_t_ids;
