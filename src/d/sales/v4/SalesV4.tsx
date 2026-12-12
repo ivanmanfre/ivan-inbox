@@ -41,7 +41,18 @@ function relativeSync(at: number | null, nowMs: number): string {
   return `Live · ${Math.round(sec / 60)}m`
 }
 
-export default function SalesPage({ layout, route, navigate }: PlaceProps) {
+// The three sub-screens (Orbit, Email lists, Call results) take only `navigate` and `layout` and read none of
+// the Sales data, so they are chosen BEFORE the data hooks run: SalesMain owns useSalesData + useSalesLive and
+// mounts only on the Sales screen itself. (Hooks stay unconditional inside each component.)
+export default function SalesPage(props: PlaceProps) {
+  const { layout, route, navigate } = props
+  if (route.sub === 'orbit') return <OrbitHost navigate={navigate} layout={layout} />
+  if (route.sub === 'email') return <EmailListsPage navigate={navigate} layout={layout} />
+  if (route.sub === 'results') return <CallResultsPage navigate={navigate} />
+  return <SalesMain {...props} />
+}
+
+function SalesMain({ layout, route, navigate }: PlaceProps) {
   const motionEngine = useMotionStudio()
   const motion = motionEngine.dsLevel
   const data = useSalesData()
@@ -120,10 +131,6 @@ export default function SalesPage({ layout, route, navigate }: PlaceProps) {
         : <>No calls booked through {through}.</>
   const savedLine = Object.entries(data.saved).filter(([, saved]) => saved).map(([key]) => key).join(', ')
   const answer = <AnswerRow title={title} sub={savedLine ? `Showing saved ${savedLine}.` : undefined} tools={orbit} />
-
-  if (route.sub === 'orbit') return <OrbitHost navigate={navigate} layout={layout} />
-  if (route.sub === 'email') return <EmailListsPage navigate={navigate} layout={layout} />
-  if (route.sub === 'results') return <CallResultsPage navigate={navigate} />
 
   const soft = [
     data.state.events === 'failed' && data.events.length > 0 ? `The calendar refresh failed (${data.eventsError}); showing the last read.` : '',
