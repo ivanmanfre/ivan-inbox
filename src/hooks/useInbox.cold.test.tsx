@@ -40,6 +40,7 @@ vi.mock('../lib/inboxLoad', async () => {
   const allRows = () => [row('a1', 'A', '2026-06-01T10:00:00+00:00'), row('b1', 'B', '2026-07-01T10:00:00+00:00'), ...newestRows()]
   return {
     assembleInbox: assemble,
+    sideProbes: async () => null,
     loadInbox: async (_known: number, onNewest?: (t: Thread[], priority?: boolean) => void) => {
       const newest = newestRows(), all = allRows()
       h.gotCallback.push(Boolean(onNewest))

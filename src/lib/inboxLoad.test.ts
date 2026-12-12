@@ -24,8 +24,9 @@ vi.mock('./inbox', async () => {
     },
   }
 })
-vi.mock('./supabase', () => ({ supabase: { rpc: async () => h.priorityRows ? { data: h.priorityRows, error: null } : { data: null, error: { code: 'PGRST202' } } } }))
-import { assembleInbox, loadInbox } from './inboxLoad'
+vi.mock('./supabase', () => ({ supabase: { rpc: async () => { h.order.push('rows'); return h.priorityRows ? { data: h.priorityRows, error: null } : { data: null, error: { code: 'PGRST202' } } } } }))
+vi.mock('./swr', () => ({ currentUserId: () => null }))
+import { assembleInbox, loadInbox, loadPriority } from './inboxLoad'
 import { msg } from '../d/dms/fixtures'
 
 it('loads the scheduled time for a held message even though it is not a draft', async () => {
@@ -93,5 +94,31 @@ describe('loadInbox early paint', () => {
     await new Promise(r => setTimeout(r, 60))
     expect(res.threads).toHaveLength(2)
     expect(seen).toEqual([])
+  })
+})
+
+describe('loadPriority (F4-b, 2026-12-12)', () => {
+  beforeEach(() => { h.probes = 0; h.order = []; h.slowEarly = false; h.readMs = 0
+    h.priorityRows = [{ id: 'p', prospect_id: 'P', direction: 'inbound', message_text: 'priority', created_at: '2026-10-09T00:00:00+00:00', sent_at: null, prospect_name: 'P' } as InboxMessage] })
+
+  it('starts the side probes with the rows read, once, and lands the same list', async () => {
+    const res = await loadPriority()
+    expect(h.order[0]).toBe('probe')
+    expect(h.order).toContain('rows')
+    expect(h.probes).toBe(1)
+    expect(res?.threads.map(t => t.prospect_id)).toEqual(['P'])
+  })
+
+  it('a failed probe degrades exactly as before: the list still lands', async () => {
+    const spy = vi.spyOn(await import('./inbox'), 'fetchManualReplyIds').mockRejectedValue(new Error('probe down'))
+    const res = await loadPriority()
+    spy.mockRestore()
+    expect(res?.threads.map(t => t.prospect_id)).toEqual(['P'])
+    expect(res?.threads[0].needsManualReply).toBe(false)
+  })
+
+  it('the first-rows RPC absent: null, as before', async () => {
+    h.priorityRows = null
+    expect(await loadPriority()).toBeNull()
   })
 })

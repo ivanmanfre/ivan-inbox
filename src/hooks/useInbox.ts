@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { type InboxMessage, type Thread, SPAM_REASON } from '../lib/inbox'
-import { assembleInbox, loadInbox, loadPriority } from '../lib/inboxLoad'
+import { assembleInbox, loadInbox, loadPriority, sideProbes } from '../lib/inboxLoad'
 import { FULL_EVERY_MS, changedSince, fetchConversations, mergeConversations, prospectOfEvent, withOverlap } from '../lib/inboxDelta'
 import { playChime } from '../lib/chime'
 import { readInboxCache, writeInboxCache } from '../lib/inboxCache'
@@ -197,10 +197,12 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
       const snap = await withTimeout(readInboxSnapshot(owner, started), SNAPSHOT_READ_MS).catch(() => null)
       if (!snap || !alive.current || currentUserId() !== owner) return false
       readStarted.current = Date.now()
+      // F4-b (2026-12-12): the side probes go out with the delta read, not after it (same four requests).
+      const probes = sideProbes()
       const d = await snapshotDelta(snap)
       if (!d) return false
       const rows = d.rows
-      const res = await assembleInbox(rows)
+      const res = await assembleInbox(rows, probes)
       if (!alive.current || currentUserId() !== owner) return false
       if (!land(res.rows, res.threads, 'full')) return false
       viewRows.current = rows; watermark.current = d.watermark; rowsOwner.current = owner

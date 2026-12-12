@@ -49,17 +49,21 @@ export async function loadInbox(knownRows: number, onNewest?: (threads: Thread[]
  * place). Null = the first-rows RPC is absent, so the caller takes the whole read instead.
  */
 export async function loadPriority(): Promise<{ viewRows: InboxMessage[]; rows: InboxMessage[]; threads: Thread[] } | null> {
+  // 2026-12-12 (F4-b): the side probes go out WITH the rows read, not after it (one serial hop fewer on
+  // every phone cold open). Same four requests; each still degrades on its own (sideProbes).
+  const probes = sideProbes()
   const read = await readFirstRows(FIRST_ROWS_REUSE_MS)
   if (!read) return null
   // Deduped the way the whole read (fetchMessages) and the per-seat counts dedupe their rows.
   const viewRows = dedupeMessages(read)
-  return { viewRows, ...(await assembleInbox(viewRows)) }
+  return { viewRows, ...(await assembleInbox(viewRows, probes)) }
 }
 
-type Probes = [Set<string>, Map<string, DraftEmailStamp> | null, Map<string, { recipient_email: string; email_cc: string[] }>, Awaited<ReturnType<typeof fetchDeferredCheckbacks>>]
+export type Probes = [Set<string>, Map<string, DraftEmailStamp> | null, Map<string, { recipient_email: string; email_cc: string[] }>, Awaited<ReturnType<typeof fetchDeferredCheckbacks>>]
 
-/** Row-independent side probes, each degrading on its own (see assembleInbox). */
-function sideProbes(): Promise<Probes> {
+/** Row-independent side probes, each degrading on its own (see assembleInbox). Never rejects.
+ *  Exported so a caller can start them WITH its rows read and hand them to assembleInbox. */
+export function sideProbes(): Promise<Probes> {
   return Promise.all([
     fetchManualReplyIds().catch(() => new Set<string>()),
     fetchDraftEmailStamps().catch(() => null),

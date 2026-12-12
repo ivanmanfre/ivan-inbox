@@ -28,6 +28,7 @@ vi.mock('../lib/inboxLoad', async () => {
   return {
     loadInbox: async () => { h.full += 1; const v = [row('a1', 'A', '2026-09-28T10:00:00+00:00'), row('b1', 'B', '2026-09-28T10:01:00+00:00')]; return { viewRows: v, ...(await assemble(v)) } },
     assembleInbox: assemble,
+    sideProbes: async () => null,
   }
 })
 vi.mock('../lib/inboxDelta', async () => {
