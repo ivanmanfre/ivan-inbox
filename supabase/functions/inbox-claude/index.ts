@@ -118,7 +118,22 @@ export { MAX_SYSTEM_PROMPT_CHARS }
 // 2026-09-06: the Claude 5 family. The upstream's MODEL_MAP (main.py) carries
 // the same four ids; the 4.x ids stay accepted there for the content engine but
 // are no longer offered or forwarded from the inbox.
+const CURRENT_MODELS = [
+  'claude-fable-5-2',
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+  'claude-haiku-5-5',
+] as const
+
+const LEGACY_MODEL_UPGRADE: Record<string, (typeof CURRENT_MODELS)[number]> = {
+  'claude-fable-5-1': 'claude-fable-5-2',
+  'claude-opus-5': 'claude-opus-5-5',
+  'claude-sonnet-5': 'claude-sonnet-5-5',
+  'claude-haiku-4-5': 'claude-haiku-5-5',
+}
+
 const ALLOWED_MODELS = [
+  ...CURRENT_MODELS,
   'claude-fable-5-1',
   'claude-opus-5',
   'claude-sonnet-5',
@@ -355,7 +370,8 @@ Deno.serve(async (req) => {
 
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : ''
   const context = typeof body.context === 'string' ? body.context : ''
-  const wantModel = typeof body.model === 'string' ? body.model.trim() : ''
+  const rawWantModel = typeof body.model === 'string' ? body.model.trim() : ''
+  const wantModel = LEGACY_MODEL_UPGRADE[rawWantModel] ?? rawWantModel
   const wantThreadId = typeof body.thread_id === 'string' ? body.thread_id.trim() : ''
   const wantTurnId = typeof body.turn_id === 'string' ? body.turn_id.trim() : ''
   const boundScanDraft = body.scan_alert_turn_id !== undefined

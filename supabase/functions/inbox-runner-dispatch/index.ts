@@ -41,15 +41,23 @@ const ALLOWED_ORIGINS = [
   'http://localhost:5431',
 ]
 
-// The same four ids inbox-claude forwards. A job's model reaches a CLI flag on
-// the runner, so it is validated against a literal for the same reason: it must
-// be unable to name a path, a repo, a tenant or a credential.
+// A job's model reaches a CLI flag on the runner, so it is validated against a
+// literal: it must be unable to name a path, a repo, a tenant or a credential.
+// Runner CLI 2.1.283 supports claude-opus-5-5 and claude-sonnet-5-5; keep
+// claude-fable-5-1 and claude-haiku-4-5 until Dockerfile moves to 2.1.329.
 const ALLOWED_MODELS = [
   'claude-fable-5-1',
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+  'claude-haiku-4-5',
   'claude-opus-5',
   'claude-sonnet-5',
-  'claude-haiku-4-5',
 ] as const
+
+const LEGACY_MODEL_UPGRADE: Record<string, (typeof ALLOWED_MODELS)[number]> = {
+  'claude-opus-5': 'claude-opus-5-5',
+  'claude-sonnet-5': 'claude-sonnet-5-5',
+}
 
 // A prompt job's text, or a goal job's spec path. Larger than inbox-claude's
 // 12k because a goal launcher can carry a whole brief, and still bounded: the
@@ -208,10 +216,11 @@ Deno.serve(async (req) => {
   const cwd = typeof body.cwd === 'string' ? body.cwd.trim() : ''
   if (cwd.length > MAX_CWD_CHARS) return fail(413, 'cwd_too_long', origin, `max ${MAX_CWD_CHARS}`)
 
-  const model = typeof body.model === 'string' ? body.model.trim() : ''
-  if (model && !(ALLOWED_MODELS as readonly string[]).includes(model)) {
+  const rawModel = typeof body.model === 'string' ? body.model.trim() : ''
+  if (rawModel && !(ALLOWED_MODELS as readonly string[]).includes(rawModel)) {
     return fail(400, 'model_not_allowed', origin, `known models: ${ALLOWED_MODELS.join(', ')}`)
   }
+  const model = rawModel ? (LEGACY_MODEL_UPGRADE[rawModel] ?? rawModel) : ''
 
   const { data: row, error: insErr } = await db
     .from('runner_jobs')

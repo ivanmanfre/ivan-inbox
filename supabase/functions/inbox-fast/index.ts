@@ -40,7 +40,7 @@ const ALLOWED_ORIGINS = [
 // the Haiku tier. claude-haiku-4-5 is the fastest current model the key
 // serves; INBOX_FAST_MODEL can move it without a redeploy if a newer id
 // lands. Voice loop wants time-to-first-token above all — Haiku wins that.
-const MODEL = Deno.env.get('INBOX_FAST_MODEL') || 'claude-haiku-4-5'
+const MODEL = Deno.env.get('INBOX_FAST_MODEL') || 'claude-haiku-5-5'
 
 // A VOICE reply. 400 tokens is ~45s of speech — already the ceiling of what
 // anyone wants read aloud; the prompt asks for 1-3 sentences.
