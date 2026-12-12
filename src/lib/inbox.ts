@@ -1785,9 +1785,11 @@ export async function fetchDraftContextGaps(draftIds: string[]): Promise<Map<str
     rows.push(...(data ?? []) as typeof rows)
   }
   const m = new Map<string, DraftContextGap>()
-  if (!rows.length) return m
+  // N4 (2026-12-12): a url is used only on a row that carries a gap, so only those prospects are read.
+  const gaps = rows.filter(r => r.context_gap)
+  if (!gaps.length) return m
   const urls = new Map<string, string | null>()
-  const prospectIds = Array.from(new Set(rows.map(r => r.prospect_id)))
+  const prospectIds = Array.from(new Set(gaps.map(r => r.prospect_id)))
   for (let start = 0; start < prospectIds.length; start += 100) {
     const { data: props } = await supabase.from('outreach_prospects')
       .select('id,linkedin_url').in('id', prospectIds.slice(start, start + 100))
