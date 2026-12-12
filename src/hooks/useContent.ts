@@ -110,8 +110,11 @@ export function useContent(lane: ContentLane = 'ivan', enabled: boolean = true) 
     setDrafts(previous => previous.filter(r => r.cb34_p2_member !== true))
     setBuckets(previous => Object.fromEntries(Object.entries(previous).map(([key, rows]) => [key, rows.filter(r => r.cb34_p2_member !== true)])) as ContentBuckets)
     setStages(previous => Object.fromEntries(Object.entries(previous).map(([key, rows]) => [key, rows.filter(r => r.cb34_p2_member !== true)])) as ContentStages)
-    Promise.all([fetchContentDrafts(lane), fetchLaneProbe(lane)])
-      .then(([page, probe]) => {
+    // The lane read already returns the exact count under the probe's own filter (the whole lane), so the
+    // probe is a second head count of the same set: ask it only when the read gave no count.
+    fetchContentDrafts(lane)
+      .then(async page => {
+        const probe = page.count == null ? await fetchLaneProbe(lane) : { scoped: page.count, total: page.count }
         if (!current()) return
         fullAccepted.current = true
         held.current = new Set(page.rows.map(r => r.id))

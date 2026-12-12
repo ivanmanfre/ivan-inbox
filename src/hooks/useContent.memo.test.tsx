@@ -34,8 +34,19 @@ it('the second mount paints the ordinary rows at once, without the member draft,
   expect(second.result.current.fromMemo).toBe(true)
   expect(second.result.current.loading).toBe(true)
   expect(second.result.current.matched).toBe(2)
-  expect(second.result.current.laneTotal).toBe(5)
+  // the lane read's exact count is the lane total too (the probe counted the same filter): no probe call
+  expect(second.result.current.laneTotal).toBe(2)
+  expect(lib.fetchLaneProbe).not.toHaveBeenCalled()
   expect(lib.fetchContentDrafts).toHaveBeenCalledTimes(2)
+})
+
+it('asks the lane probe only when the lane read returned no count', async () => {
+  lib.fetchContentDrafts.mockResolvedValueOnce({ rows: [row('a')], count: null })
+  const first = renderHook(() => useContent('ivan'))
+  await waitFor(() => expect(first.result.current.loadedAt).not.toBeNull())
+  expect(lib.fetchLaneProbe).toHaveBeenCalledTimes(1)
+  expect(first.result.current.matched).toBe(2)
+  expect(first.result.current.laneTotal).toBe(5)
 })
 
 it('a held read (enabled false) opens empty, as before', async () => {
