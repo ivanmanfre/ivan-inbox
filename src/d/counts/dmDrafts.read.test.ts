@@ -65,7 +65,8 @@ it('shares one in-flight complete-history RPC across seats and applies the exist
   release({ data: rows, error: null })
   const got = await all
   expect(got).toEqual(['ivan', 'risedtc', 'arch', 'swishdm'].map(seat => countDmSeatFromRows(rows, seat as 'ivan' | 'risedtc' | 'arch', NOW)))
-  expect(fetchManualReplyIds).toHaveBeenCalledTimes(4)
+  // N3 (2026-12-12): the seats asked together share one needs_manual_reply read (was 4, one per seat).
+  expect(fetchManualReplyIds).toHaveBeenCalledTimes(1)
   expect(fetchSolvedAt).toHaveBeenCalledTimes(4)
   expect(h.from).not.toHaveBeenCalled()
   h.rpc.mockResolvedValue({ data: rows, error: null })
@@ -119,4 +120,30 @@ it('omits a dated check-back from the waiting reply count', async () => {
   h.rpc.mockResolvedValue({ data: [sent, inbound], error: null })
   vi.mocked(fetchDeferredCheckbacks).mockResolvedValue(new Map([['i', { id: 'i', inbound_id: inbound.id, next_touch_after: at(-72) }]]))
   expect(await fetchDmSeatCount('ivan')).toEqual({ drafts: 0, needs: 0 })
+})
+
+it('N3: counts started together share one needs_manual_reply read; a later count reads its own', async () => {
+  const rows = [...thread('i', null), ...thread('r', 'risedtc')]
+  h.rpc.mockResolvedValue({ data: rows, error: null })
+  vi.mocked(fetchManualReplyIds).mockResolvedValue(new Set(['r']))
+  // The frame's loop: every seat asked in one synchronous pass.
+  const together = (['ivan', 'risedtc', 'arch'] as const).map(s => fetchDmSeatCount(s))
+  const counts = await Promise.all(together)
+  expect(vi.mocked(fetchManualReplyIds)).toHaveBeenCalledTimes(1)
+  // The flag still applies to every seat that shared it (identical to each reading its own).
+  expect(counts).toEqual(await Promise.all([
+    countDmSeatFromRows(rows, 'ivan', NOW, new Set(['r'])),
+    countDmSeatFromRows(rows, 'risedtc', NOW, new Set(['r'])),
+    countDmSeatFromRows(rows, 'arch', NOW, new Set(['r'])),
+  ]))
+  await fetchDmSeatCount('ivan')
+  expect(vi.mocked(fetchManualReplyIds)).toHaveBeenCalledTimes(2)
+})
+
+it('N3: a failed shared read fails each count that shared it, as before', async () => {
+  h.rpc.mockResolvedValue({ data: thread('i', null), error: null })
+  vi.mocked(fetchManualReplyIds).mockRejectedValue(new Error('flag read down'))
+  const res = await Promise.allSettled([fetchDmSeatCount('ivan'), fetchDmSeatCount('risedtc')])
+  expect(res.map(r => r.status)).toEqual(['rejected', 'rejected'])
+  expect(vi.mocked(fetchManualReplyIds)).toHaveBeenCalledTimes(1)
 })

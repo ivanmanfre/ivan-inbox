@@ -122,13 +122,27 @@ async function threadRows(ids: string[]): Promise<InboxMessage[]> {
   return parts.flat()
 }
 
+// N3 (2026-12-12): the frame starts every seat's count in one synchronous loop (useFrameCounts), and
+// each asked for the same needs_manual_reply ids: six identical reads. Counts asked for in the SAME
+// task share one request (they were sent at the same instant anyway); the share ends at the next
+// microtask, so a count asked later (a retry, the next refresh, a verb) starts its own read and no
+// answer is older than it is today. A failed read fails every sharer, as each would have.
+let manualBurst: Promise<Set<string>> | null = null
+function manualReplyIdsThisTask(): Promise<Set<string>> {
+  if (manualBurst) return manualBurst
+  const p = fetchManualReplyIds()
+  manualBurst = p
+  queueMicrotask(() => { if (manualBurst === p) manualBurst = null })
+  return p
+}
+
 /** One seat's DM numbers, read live. Throws on a failed read; never guesses. */
 export async function fetchDmSeatCount(seat: Seat, now?: number): Promise<DmSeatCount> {
   const at = now ?? Date.now()
   // The flag read is small and needs no rows: it goes out WITH the rows read, not after it (2026-11-17
   // speed pass: it was a serial round trip on Home's queue). Still required below; an answer that
   // returns before it (no candidates) never waits on it.
-  const manual = fetchManualReplyIds()
+  const manual = manualReplyIdsThisTask()
   manual.catch(() => {})
   const parks = fetchDeferredCheckbacks().catch(() => new Map())
   // Explicit historical-time reads keep the original date-window path. The
