@@ -1,0 +1,44 @@
+/* D · Intel · Library. Prefix itl-. Tokens from d.css only: no colour of its own, so the dark swap covers it. */
+.itl{display:flex;flex-direction:column;min-width:0;max-width:100%;padding-top:10px}
+.itl-tools{display:flex;flex-direction:column;gap:8px;min-width:0;margin-bottom:10px}
+
+.itl-search{box-sizing:border-box;width:100%;min-width:0;height:34px;padding:0 12px;border:1px solid var(--line2);border-radius:var(--r1);background:var(--p2);color:var(--t1);font:400 13.5px var(--f);outline:none;-webkit-appearance:none;appearance:none}
+.itl-search::placeholder{color:var(--t3)}
+.itl-search:focus{border-color:var(--strong);background:var(--p1)}
+
+/* Scope: a small segmented control in a well, as the Sales pane tabs. */
+.itl-seg{display:inline-flex;align-self:flex-start;gap:2px;max-width:100%;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--p2)}
+.itl-seg button{height:26px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--t2);font:500 12.5px var(--f);cursor:pointer;white-space:nowrap}
+.itl-seg button:hover{color:var(--t1)}
+.itl-seg button.itl-on{background:var(--p1);color:var(--t1);box-shadow:0 0 0 1px var(--line2)}
+
+.itl-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.itl-chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--t2);font:500 12.5px var(--f);cursor:pointer;white-space:nowrap}
+.itl-chip i{font:400 11px var(--m);font-style:normal;color:var(--t3);font-variant-numeric:tabular-nums}
+.itl-chip:hover{color:var(--t1);border-color:var(--line2)}
+.itl-chip.itl-on{background:var(--p3);color:var(--t1);border-color:var(--strong)}
+
+.itl-count{margin:2px 0 6px;font:400 12px var(--m);color:var(--t3);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.itl-scope{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 8px;font:400 12.5px var(--f);color:var(--t2)}
+.itl-link{display:inline-flex;align-items:center;margin:0;padding:0;border:0;background:none;color:var(--t1);font:500 12.5px var(--f);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.itl-link:disabled{color:var(--t3);cursor:default}
+
+/* Hairline rules between rows, no card and no shadow. The row itself is B4's (itr-). */
+.itl-list{list-style:none;margin:0;padding:0;min-width:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.itl-more{display:flex;align-items:center;justify-content:center;margin:16px auto 8px;height:34px;padding:0 16px;border:1px solid var(--line2);border-radius:var(--r1);background:var(--p1);color:var(--t2);font:500 13px var(--f);cursor:pointer}
+.itl-more:hover{color:var(--t1);border-color:var(--strong)}
+.itl .itl-failed{margin:12px 0}
+
+/* Phone: 44px targets. Each chip row scrolls sideways inside itself, the page never does. */
+.itl-phone .itl-search{height:44px;font-size:16px}
+.itl-phone .itl-seg{align-self:stretch}
+.itl-phone .itl-seg button{flex:1;height:44px;font-size:14px}
+.itl-phone .itl-chips{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.itl-phone .itl-chips::-webkit-scrollbar{display:none}
+.itl-phone .itl-chip{height:44px;padding:0 14px;font-size:14px}
+.itl-phone .itl-link{min-height:44px;font-size:14px}
+.itl-phone .itl-more{width:100%;height:44px;font-size:14px}
+.itl-phone .itl-failed .d-btn{min-height:44px;min-width:44px}
+
+/* Dark: the count on a chosen chip sits on the raised surface, where the quiet grey is under 4.5. */
+html.inbox-native-dark .itl-chip.itl-on i{color:var(--t2)}
