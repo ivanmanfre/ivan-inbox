@@ -152,10 +152,8 @@ const PRICE_THREAD_LINE = 'what does your service cost?'
 
 const HELP_REPLY = `Buena pregunta. En esta conversación la persona todavía no aceptó ninguna oferta, así que no mandes el audit. Hacele una pregunta simple sobre su trabajo para que siga hablando.
 
-Borrador (en inglés, listo para copiar):
-\`\`\`
+Borrador:
 Makes sense. What kind of clients would you like more of this year?
-\`\`\`
 
 Si pregunta por precio, una llamada o un informe, usá el botón Preguntar.`
 

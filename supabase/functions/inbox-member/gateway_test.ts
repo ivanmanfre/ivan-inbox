@@ -6,6 +6,7 @@
 
 import { createHandler, ROUTES, UNAUTHORIZED_BODY, type Route } from './handler.ts'
 import { mintToken, sha256Hex } from './crypto.ts'
+import { parseHelp, stripFences } from './prompts.ts'
 import { BETA_MARKERS, FakeData, HASH, ID, u } from './fake_data.ts'
 import type { Deps, Obj } from './types.ts'
 
@@ -419,6 +420,60 @@ Deno.test('SEND the judge prompt carries the server-side conversation, not clien
   const prompt = String(((w.proxyBodies[0].messages as Obj[])[0]).content)
   assert(prompt.includes('Mostly ad hoc, to be honest.'), 'server conversation in the judge prompt')
   assert(!prompt.includes('CLIENT-INJECTED'), 'client-sent conversation ignored')
+})
+
+Deno.test('SEND the judge prompt carries the outgoing text, the last inbound and the thread', async () => {
+  const w = await world({ stageA: 'send', canSendA: true })
+  const risky = 'Our plan is 2,000 a month and I can call you tomorrow at 10.'
+  await call(w, 'send', { ...VALID.send, text: risky })
+  const prompt = String(((w.proxyBodies[0].messages as Obj[])[0]).content)
+  const between = (open: string, close: string) => prompt.slice(prompt.indexOf(open) + open.length, prompt.indexOf(close))
+  assert(between('<reply>', '</reply>').includes(risky), 'the outgoing text is inside <reply>')
+  assert(between('<their_last_message>', '</their_last_message>').includes('Mostly ad hoc, to be honest.'), 'the last inbound is named')
+  assert(between('<conversation>', '</conversation>').includes('We help teams post consistently'), 'the thread is there')
+  assert(!('system' in w.proxyBodies[0]), 'no system field')
+})
+
+Deno.test('SEND anything but a clean simple verdict never reaches the commit', async () => {
+  // a parsed non-simple class: 403 not_simple
+  for (const cls of ['price', 'booking', 'scan', 'other']) {
+    const w = await world({ stageA: 'send', canSendA: true })
+    w.proxyQueue.push(textReply(`{"class":"${cls}","why":"x"}`))
+    const r = await call(w, 'send', VALID.send)
+    eq([r.status, r.json.error, r.json.class], [403, 'not_simple', cls], cls)
+    eq(w.fake.calls.some((c) => c.fn === 'sendCommit'), false, `${cls}: no commit call`)
+  }
+  // an unknown word, prose around the JSON, or a refusal, twice: no verdict, fail closed, no commit
+  for (const bad of ['{"class":"complex"}', 'Verdict: {"class":"simple"}', '{"class":"simple"} but check the price', '']) {
+    const w = await world({ stageA: 'send', canSendA: true })
+    w.proxyQueue.push(textReply(bad), textReply(bad))
+    const r = await call(w, 'send', VALID.send)
+    eq([r.status, r.json.error], [503, 'helper_unavailable'], `unreadable ${JSON.stringify(bad)}`)
+    eq(w.proxyBodies.length, 2, 'retried once')
+    eq(w.fake.calls.some((c) => c.fn === 'sendCommit'), false, `${JSON.stringify(bad)}: no commit call`)
+  }
+  // the commit gets exactly 'simple'
+  const ok = await world({ stageA: 'send', canSendA: true })
+  await call(ok, 'send', VALID.send)
+  eq(ok.fake.calls.find((c) => c.fn === 'sendCommit')!.args[5], 'simple', 'judge passed to the commit')
+  // and the data layer refuses any other judge on its own, like member_send_commit
+  eq(await ok.fake.sendCommit(ID.memberA, 's', u(23), HASH.draftA, 'x', 'complex'), { error: 'not_simple' }, 'data layer refuses complex')
+})
+
+Deno.test('HELP answers are plain text: fence lines are stripped', () => {
+  eq(stripFences('Hola.\n\nBorrador:\n```\nThanks Marta!\n```\n\nListo.'), 'Hola.\n\nBorrador:\nThanks Marta!\n\nListo.', 'inner fences')
+  eq(stripFences('```text\nThanks!\n```'), 'Thanks!', 'leading and trailing fences with a language tag')
+  eq(stripFences('Use `code` inline and ``` in the middle of a line'), 'Use `code` inline and ``` in the middle of a line', 'only whole fence lines go')
+  eq(parseHelp('```\n```'), null, 'only fences = no answer')
+})
+
+Deno.test('HELP prompt asks for plain text with a Borrador label, and the reply comes back without fences', async () => {
+  const w = await world()
+  w.proxyQueue.push(textReply('Hazle una pregunta.\n\nBorrador:\n```\nWhat are you working on?\n```'))
+  const r = await call(w, 'help', { context_kind: 'thread', context_ref: ID.prospectA, message: '¿Qué le digo?' })
+  eq([r.status, r.json.reply], [200, 'Hazle una pregunta.\n\nBorrador:\nWhat are you working on?'], 'fences stripped')
+  const prompt = String(((w.proxyBodies[0].messages as Obj[])[0]).content)
+  assert(prompt.includes('no code fences') && prompt.includes('Borrador:'), 'prompt asks for plain text and the label')
 })
 
 // ===========================================================================================================

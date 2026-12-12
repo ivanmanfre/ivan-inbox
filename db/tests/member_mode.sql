@@ -309,7 +309,7 @@ end $$;
 -- 6. Stage gating, owner overview shape, owner approve (snapshot check, Edit path), send authorization and commit
 -- ---------------------------------------------------------------------------------------------------------------
 do $$
-declare x member_t_ids; h1 text; h2 text; v jsonb; e jsonb; s uuid;
+declare x member_t_ids; h1 text; h2 text; v jsonb; e jsonb; s uuid; v_judge text;
   v_inbound constant uuid := '7e570000-0000-4000-8000-0000000000f1';
   v_edited constant text := 'Makes sense. What would good look like for you this quarter, roughly?';
 begin
@@ -403,7 +403,25 @@ begin
     from jsonb_array_elements(v->'members') m where m->>'id' = x.m1::text), 'per-member counters count the changed suggestion');
   perform pg_temp.assert_true(member_thread(x.m1, x.pa)->'suggestion'->>'status' = 'changed', 'member_thread shows the decided suggestion');
 
-  -- member send commit goes through the same seat approve RPC and counts toward the daily cap
+  -- member send commit refuses any judge verdict but exactly 'simple', and then changes nothing
+  foreach v_judge in array array['complex', '', 'Simple', 'simple ', 'price', 'not simple', 'simple.'] loop
+    perform pg_temp.assert_true(member_send_commit(x.m1, null, x.d2, h2, 'Happy to. What are you working on right now?', v_judge)
+      = '{"error": "not_simple"}'::jsonb, format('commit refused for judge %L', v_judge));
+  end loop;
+  perform pg_temp.assert_true(member_send_commit(x.m1, null, x.d2, h2, 'Happy to. What are you working on right now?', null)
+    = '{"error": "not_simple"}'::jsonb, 'commit refused for judge null');
+  perform pg_temp.assert_true((select approved_at is null and message_text = 'Happy to. What are you working on right now?'
+    and message_type = 'dm' from outreach_messages where id = x.d2), 'refused commits approved and changed nothing');
+  perform pg_temp.assert_true((select count(*) = 0 from outreach_message_revisions where message_id = x.d2), 'refused commits wrote no outbound update');
+  perform pg_temp.assert_true((select count(*) = 0 from member_audit where member_id = x.m1 and route = 'send'), 'refused commits counted no send');
+  -- can_send false refuses even with judge 'simple'
+  update member_accounts set can_send = false where id = x.m1;
+  perform pg_temp.assert_true(member_send_commit(x.m1, null, x.d2, h2, 'Happy to. What are you working on right now?', 'simple')
+    = '{"error": "send_locked"}'::jsonb, 'can_send false refuses a simple commit');
+  perform pg_temp.assert_true((select approved_at is null from outreach_messages where id = x.d2), 'locked commit approved nothing');
+  update member_accounts set can_send = true where id = x.m1;
+
+  -- member send commit (judge 'simple', can_send true) goes through the same seat approve RPC and counts toward the cap
   v := member_send_commit(x.m1, null, x.d2, h2, 'Happy to. What are you working on right now?', 'simple');
   perform pg_temp.assert_true(v = '{"ok": true, "sent_queued": true}'::jsonb, 'commit queues the send');
   perform pg_temp.assert_true((select approved_at is not null from outreach_messages where id = x.d2), 'commit approved the draft');

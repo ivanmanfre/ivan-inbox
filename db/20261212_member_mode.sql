@@ -741,7 +741,8 @@ begin
     'messages', member_visible_messages(m.prospect_id, null, 8));
 end $$;
 
--- Re-checks everything under a per-member lock, approves through the seat's approve RPC (the seat's own sender
+-- Refuses unless the gateway's judge verdict is exactly 'simple' (the SQL does not trust the caller to have checked).
+-- Then re-checks everything under a per-member lock, approves through the seat's approve RPC (the seat's own sender
 -- then sends it) and writes the counted 'sent_queued' row the daily cap reads.
 create function public.member_send_commit(p_member uuid, p_session uuid, p_message_id uuid, p_base_hash text, p_text text,
   p_judge text)
@@ -749,6 +750,7 @@ returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare a member_accounts; r jsonb;
 begin
+  if p_judge is distinct from 'simple' then return jsonb_build_object('error', 'not_simple'); end if;
   perform pg_advisory_xact_lock(hashtext('member_send:' || coalesce(p_member::text, '')));
   r := member_send_authorize(p_member, p_message_id, p_base_hash);
   if r ? 'error' then return r; end if;
@@ -760,7 +762,7 @@ begin
     return jsonb_build_object('error', 'draft_changed');
   end;
   insert into member_audit (member_id, session_id, route, outcome, detail)
-  values (a.id, p_session, 'send', 'sent_queued', jsonb_build_object('message_id', p_message_id, 'judge', left(coalesce(p_judge, ''), 20)));
+  values (a.id, p_session, 'send', 'sent_queued', jsonb_build_object('message_id', p_message_id, 'judge', p_judge));
   return jsonb_build_object('ok', true, 'sent_queued', true);
 end $$;
 

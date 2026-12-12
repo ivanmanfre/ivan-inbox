@@ -372,6 +372,7 @@ export class FakeData implements MemberData {
   }
   async sendCommit(id: string, sessionId: string, messageId: string, baseHash: string, text: string, judge: string): Promise<Obj> {
     this.log('sendCommit', id, sessionId, messageId, baseHash, text, judge)
+    if (judge !== 'simple') return { error: 'not_simple' } // same first check as member_send_commit
     const r = await this.sendAuthorize(id, messageId, baseHash)
     if (r.error) return r
     this.commits.push({ member_id: id, message_id: messageId, text, at: this.t })

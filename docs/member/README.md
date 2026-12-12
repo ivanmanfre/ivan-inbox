@@ -107,7 +107,7 @@ per IP and 20 per hour overall, and answers the same 401 for wrong, used and exp
 ## Tests
 
 ```bash
-# Gateway: 99 Deno tests, no network, no permissions. Prints "G2 PASS routes=17 negative=68 dev_server_isolated=yes".
+# Gateway: 103 Deno tests, no network, no permissions. Prints "G2 PASS routes=17 negative=68 dev_server_isolated=yes".
 supabase/functions/inbox-member/gate.sh
 
 # Or directly:
