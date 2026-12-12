@@ -99,7 +99,7 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
   // The text of a copy that no clipboard took. It is drawn in a box he can select from: a copy never fails silently.
   const [byHand, setByHand] = useState<string | null>(null)
   const copy = useCallback((text: string, said: string) => {
-    const ok = () => { setByHand(null); toast.show({ id: 'intel-copy', message: said, sub: 'Paste it in a Claude chat.' }) }
+    const ok = () => { setByHand(null); toast.show({ id: 'intel-copy', message: said, sub: 'Paste into T3.' }) }
     // The native web view can refuse the async clipboard. Then the old command, and if that fails too, the text on screen.
     const bad = () => {
       if (copyByCommand(text)) { ok(); return }

@@ -40,3 +40,10 @@
 .its-has-pane .itr-thumb{width:88px}
 /* Dark: the quiet grey is under 4.5 on the open row, so it steps up one grey there. */
 html.inbox-native-dark .itr-row.itr-focus :is(.itr-meta,.itr-age,.itr-chip){color:var(--t2)}
+
+.itr-row .itr-btn,.itr-row .itr-main,.itr-row .itr-main span{-webkit-user-select:text;user-select:text}
+.itr-row .itr-main{cursor:text}
+.itr-open{align-self:stretch;min-width:36px;min-height:44px;background:transparent;border:0;color:var(--t3);font:400 22px var(--f);cursor:pointer}
+.itr-btn:focus-within,.itr-open:hover{background:var(--p1);color:var(--t1)}
+.itd-desktop .itr-btn{padding:7px 8px;align-items:center}
+.itd-desktop .itr-thumb{width:96px}

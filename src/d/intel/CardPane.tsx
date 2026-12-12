@@ -349,7 +349,7 @@ export default function CardPane(p: CardPaneProps): JSX.Element {
       <Source item={item} />
 
       <footer className="itp-foot">
-        <Btn onClick={() => onCopy(copyForPass([item]), 'Copied 1 card.')} verb="copy">Copy for Claude</Btn>
+        <Btn onClick={() => onCopy(copyForPass([item]), 'Copied 1 card.')} verb="copy">Copy for T3</Btn>
       </footer>
     </div>
   )

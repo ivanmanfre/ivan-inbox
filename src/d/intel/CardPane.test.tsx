@@ -235,14 +235,14 @@ describe('Card pane: the card and its links', () => {
     expect(script.container.querySelectorAll('a')).toHaveLength(0)
   })
 
-  it('Copy for Claude hands over the one-card text', async () => {
+  it('Copy for T3 hands over the one-card text', async () => {
     const { props } = mount(cardVideo)
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy for Claude' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy for T3' }))
     const [text, toast] = (props.onCopy as ReturnType<typeof vi.fn>).mock.calls[0] as [string, string]
     expect(text).toBe(copyForPass([itemOf(cardVideo)]))
     expect(text.startsWith(COPY_HEAD)).toBe(true)
     expect(text).toContain(`[${itemOf(cardVideo).id8}]`)
-    expect(text).not.toContain('Copy for Claude')
+    expect(text).not.toContain('Copy for T3')
     expect(toast).toBe('Copied 1 card.')
   })
 

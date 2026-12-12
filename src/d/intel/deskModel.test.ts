@@ -341,10 +341,15 @@ describe('copyForPass', () => {
     '   Not checked',
     '   New: A walk through cold notes with the numbers shown on screen.',
     '   Try: Replay last week through cold notes and read ten results by hand.',
+    '   Applies to: Content',
     '2. [aaaa0024] Card about booking page copy',
     '   Channel One \u00b7 YouTube \u00b7 https://www.youtube.com/watch?v=fxvideo0024',
     '   Test owed (Claude), checked yesterday',
+    '   New: One team cut booking page copy down to a single idea and counted replies for two weeks.',
+    '   Try: Run 20 sends with the new take on booking page copy and compare replies.',
+    '   Applies to: Inbound',
     '   Owed: Run 20 notes with the new opener',
+    '   Found: Checked booking page copy against what we run. We do not test this yet.',
     '',
     COPY_TAIL,
   ].join('\n')
@@ -360,6 +365,8 @@ describe('copyForPass', () => {
   })
   it('the instruction is true: check against the live system, end with intel-pass record, the row shape, where the status words are', () => {
     expect(COPY_TAIL).toContain('Check each card against the live system')
+    expect(COPY_TAIL).toContain('If asked to record')
+    expect(COPY_TAIL).toContain('--dry-run')
     expect(COPY_TAIL).toContain('~/.claude/intel-feed/bin/intel-pass record <verdicts.json> --asked "<the words Ivan used>"')
     expect(COPY_TAIL).toContain('[{"id": "<8-character id>", "status": "<status word>", "reason": "')
     expect(COPY_TAIL).toContain('~/.claude/intel-feed/focus.md under "Card passes"')
@@ -375,8 +382,7 @@ describe('copyForPass', () => {
     expect(unchecked).toHaveLength(20)
     expect(rows.slice(0, 20).map(r => r.id)).toEqual(unchecked.map(r => r.id))
     expect(rows.slice(0, 8).every(r => !r.stale) && rows.slice(8, 20).every(r => r.stale)).toBe(true)
-    // After them: the one open row of the last pass. Owed rows of older passes stay out. No card twice.
-    expect(rows.slice(20).map(r => r.id8)).toEqual(['aaaa0024'])
+    expect(rows.slice(20).map(r => r.id8)).toEqual(['aaaa0024', ...dayOneDesk.rows.filter(r => r.group === 'owed').map(r => r.id8)])
     expect(new Set(rows.map(r => r.id)).size).toBe(rows.length)
     const text = copyForPass(rows, NOW)
     const heads = [...text.matchAll(/^(\d+)\. \[([0-9a-f]{8})\] (.+)$/gm)]
@@ -406,7 +412,7 @@ describe('copyForPass', () => {
     const rows = [...dayOneDesk.rows, ...afterPassDesk.rows]
     const text = copyForPass(rows, NOW)
     for (const r of rows) expect(text).toContain(`[${r.id8}]`)
-    for (const label of ['Copy for Claude', 'Try again', 'Close', 'Old lists', 'Read the full write-up', 'Useful', 'Noise', 'Mute']) expect(text).not.toContain(label)
+    for (const label of ['Copy for T3', 'Try again', 'Close', 'Old lists', 'Read the full write-up', 'Useful', 'Noise', 'Mute']) expect(text).not.toContain(label)
   })
   it('a closed check shows what was found, with its age', () => {
     const built = byStatus(afterPassDesk.rows, 'built')
@@ -420,7 +426,7 @@ describe('copyForPass', () => {
     expect(cards(copyForPass([yours], NOW))[2]).toBe('   Do (Ivan), checked today')
   })
   it('skips empty parts', () => {
-    const bare: IntelRow = { ...dayOneDesk.rows[0], what_new: null, try_this: '', source_name: '', kind: '', external_id: '' }
+    const bare: IntelRow = { ...dayOneDesk.rows[0], what_new: null, try_this: '', applies_to: null, source_name: '', kind: '', external_id: '' }
     expect(cards(copyForPass([bare], NOW))).toEqual(['1. [aaaa0001] Card about cold notes', '   Not checked'])
     expect(copyForPass([], NOW)).toBe(`${COPY_HEAD}\n\n${COPY_TAIL}`)
   })

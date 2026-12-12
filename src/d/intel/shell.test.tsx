@@ -164,15 +164,15 @@ describe('T2 · the header on the day-one fixture', () => {
   it('reads the count of new cards word for word, and puts nothing on Ivan', async () => {
     const { titleSlot } = page()
     await screen.findByText('From the last pass')
-    // The 12 older not-checked cards are counted in the header itself, with their fold still shut.
+    // The 12 older not-checked cards are counted in the header itself, with their fold open.
     expect(titleSlot.querySelector('h1')!.textContent).toBe('8 new since the pass of 11 Dec. 12 older, never checked.')
     expect(titleSlot.querySelector('p')!.textContent).toMatch(/^Claude owes 8\. Feed read .+\.$/)
     expect(document.body.textContent).not.toContain('Waiting on you')
     expect(document.body.textContent).not.toContain('Lines to hand off')
     expect(document.body.textContent).not.toContain('Nothing new')
     const older = screen.getByRole('button', { name: /12 older, never checked/ })
-    expect(older.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.getByRole('button', { name: /Claude owes 8/ })).toBeTruthy()
+    expect(older.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: /Follow-ups · 8/ })).toBeTruthy()
     expect([...document.querySelectorAll('.itd-g-last .itr-chip')].map(c => c.textContent).slice(0, 2)).toEqual(['Built (from notes)', 'Built (from notes)'])
   })
 
@@ -336,25 +336,25 @@ describe('the open card', () => {
 describe('T6 · copy', () => {
   const clip = (writeText: (t: string) => Promise<void>) => Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
 
-  it('Copy for Claude puts the instruction and each card id on the clipboard, and says so', async () => {
+  it('Copy for T3 puts the instruction and each card id on the clipboard, and says so', async () => {
     const writeText = vi.fn((_t: string) => Promise.resolve())
     clip(writeText)
     page()
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy for Claude' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Copy .+ for T3$/ }))
     const text = writeText.mock.calls[0][0]
     expect(text.startsWith(`${COPY_HEAD}\n\n1. [aaaa0001] Card about cold notes\n   Channel Two \u00b7 YouTube \u00b7 https://www.youtube.com/watch?v=fxvideo0001\n   Not checked\n`)).toBe(true)
     expect(text.endsWith(`\n\n${COPY_TAIL}`)).toBe(true)
-    // Every not-checked card is in it: the 8 new and the 12 older ones behind the shut fold.
+    // Every not-checked card is in it: the 8 new and the 12 older ones in the older group.
     for (const r of dayOneDesk.rows.slice(0, 20)) expect(text).toContain(`[${r.id8}]`)
-    expect(text).not.toContain('Copy for Claude')
-    expect(await screen.findByText('Copied 21 cards.')).toBeTruthy()
-    expect(screen.getByText('Paste it in a Claude chat.')).toBeTruthy()
+    expect(text).not.toContain('Copy for T3')
+    expect(await screen.findByText('Copied 28 cards.')).toBeTruthy()
+    expect(screen.getByText('Paste into T3.')).toBeTruthy()
   })
 
   it('a refused clipboard puts the whole list on the page in a box he can select, and says so', async () => {
     clip(() => Promise.reject(new Error('denied')))
     page()
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy for Claude' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Copy .+ for T3$/ }))
     expect(await screen.findByText('Could not copy.')).toBeTruthy()
     expect(screen.getByText('The text is on the page. Select it and copy it by hand.')).toBeTruthy()
     const box = screen.getByRole('textbox', { name: 'The list to copy' }) as HTMLTextAreaElement
@@ -371,14 +371,14 @@ describe('T6 · copy', () => {
     const exec = vi.fn(() => true)
     Object.defineProperty(document, 'execCommand', { value: exec, configurable: true })
     const first = page()
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy for Claude' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Copy .+ for T3$/ }))
     expect(exec).toHaveBeenCalledWith('copy')
-    expect(await screen.findByText('Copied 21 cards.')).toBeTruthy()
+    expect(await screen.findByText('Copied 28 cards.')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'The list to copy' })).toBeNull()
     first.unmount()
     exec.mockReturnValue(false)
     page()
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy for Claude' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Copy .+ for T3$/ }))
     expect(await screen.findByRole('textbox', { name: 'The list to copy' })).toBeTruthy()
     Reflect.deleteProperty(document, 'execCommand')
   })
@@ -387,10 +387,10 @@ describe('T6 · copy', () => {
     let refuse = true
     clip(() => (refuse ? Promise.reject(new Error('denied')) : Promise.resolve()))
     page()
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy for Claude' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Copy .+ for T3$/ }))
     await screen.findByRole('textbox', { name: 'The list to copy' })
     refuse = false
-    fireEvent.click(screen.getByRole('button', { name: 'Copy for Claude' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Copy .+ for T3$/ }))
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'The list to copy' })).toBeNull())
   })
 

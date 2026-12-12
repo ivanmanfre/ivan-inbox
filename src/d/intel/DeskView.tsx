@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX, type ReactNode } from 'react'
+import { useMemo, useState, type ClipboardEvent, type JSX, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useFrameMaybe } from '../shell/frame'
 import { Btn } from '../ui/Key'
@@ -42,9 +42,9 @@ function Head({ title, n, sub }: { title: string; n?: number; sub?: string }): J
   )
 }
 
-/** A fold: one button line, shut at first. Its rows are drawn only while it is open. */
-function Fold({ label, inner, children }: { label: string; inner?: boolean; children: ReactNode }): JSX.Element {
-  const [open, setOpen] = useState(false)
+/** Open work starts expanded. Its rows are drawn only while it is open. */
+function Fold({ label, inner, children, expanded = false }: { expanded?: boolean; label: string; inner?: boolean; children: ReactNode }): JSX.Element {
+  const [open, setOpen] = useState(expanded)
   return (
     <div className={`itd-fold${inner ? ' itd-fold-in' : ''}${open ? ' itd-open' : ''}`}>
       <button type="button" className="itd-foldk" aria-expanded={open} onClick={() => setOpen(o => !o)}>
@@ -59,7 +59,7 @@ function Fold({ label, inner, children }: { label: string; inner?: boolean; chil
 export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskViewProps): JSX.Element {
   const frame = useFrameMaybe()
   const g = useMemo(() => groupRows(snap.rows), [snap.rows])
-  // The one action: every not-checked card (new, then older), then the open checks. See deskModel.passRows.
+  // Copy is independent of which sections are expanded.
   const toCopy = useMemo(() => passRows(snap.rows), [snap.rows])
 
   const c = snap.counts
@@ -85,7 +85,7 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
         ? <Rows rows={g.new.fresh} openId={openId} onOpen={onOpen} />
         : <p className="itd-none">No new cards since the last pass.</p>}
       {nOlder > 0 && (
-        <Fold label={`${nOlder} older, never checked`}>
+        <Fold expanded label={`${nOlder} older, never checked`}>
           <Rows rows={g.new.stale} openId={openId} onOpen={onOpen} showDate />
         </Fold>
       )}
@@ -102,47 +102,74 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
     </section>
   )
 
-  // The one action. Mac: in the frame's answer row, left of the bell (the house place for a page's tools).
-  // Phone, or no frame slot: one full-width key at the top of the list.
-  const copyKey = <Btn verb="intel-copy" disabled={toCopy.length === 0} onClick={() => onCopy(copyForPass(toCopy), copiedToast(toCopy.length))}>Copy for Claude</Btn>
+  const [plain, setPlain] = useState(false)
+  const [wholeDesk, setWholeDesk] = useState(false)
+  const total = c.new + c.new_older + c.yours + c.yours_stale + c.owed + c.owed_stale
+  const batch = plain && wholeDesk ? snap.rows : toCopy
+  const expected = plain && wholeDesk ? snap.rows.length : total
+  const copyKey = <Btn verb="intel-copy" disabled={!batch.length} onClick={() => onCopy(copyForPass(batch), copiedToast(batch.length))}>
+    Copy {batch.length}{expected > batch.length ? ` of ${expected}` : ''} for T3
+  </Btn>
+  function copySelection(e: ClipboardEvent<HTMLDivElement>) {
+    const selection = window.getSelection()
+    if (plain || !selection?.rangeCount || selection.isCollapsed) return
+    const range = selection.getRangeAt(0)
+    const byId = new Map(snap.rows.map(r => [r.id, r]))
+    const picked = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('.itr-row[data-id]'))
+      .filter(node => range.intersectsNode(node))
+      .map(node => byId.get(node.dataset.id!))
+      .filter((r): r is IntelRow => !!r)
+    // Keep a short excerpt within one row intact. A multi-row drag gets the complete cards.
+    if (picked.length < 2) return
+    e.clipboardData.setData('text/plain', copyForPass(picked))
+    e.preventDefault()
+    e.stopPropagation()
+  }
   const toolsSlot = layout === 'desktop' ? frame?.toolsSlot ?? null : null
 
   return (
-    <div className={`itd itd-${layout}`}>
+    <div className={`itd itd-${layout}`} onCopy={copySelection}>
       {toolsSlot ? createPortal(copyKey, toolsSlot) : <div className="itd-tools">{copyKey}</div>}
 
-      {yours.length > 0 && (
-        <section className="itd-g itd-g-yours" aria-label="Waiting on you">
-          <Head title="Waiting on you" n={nYours} sub="A check names you. Say it in chat." />
-          <Rows rows={yours} openId={openId} onOpen={onOpen} />
-        </section>
-      )}
+      <div className="itd-actions">
+        <button type="button" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? 'Overview' : 'Select text'}</button>
+        {plain ? <label><input type="checkbox" checked={wholeDesk} onChange={e => setWholeDesk(e.target.checked)} /> Include closed cards and lines</label>
+          : <span>{toCopy.length} open · {layout === 'desktop' ? 'Drag across rows to copy full cards' : 'Select text across cards or copy all'}</span>}
+      </div>
+      {plain ? <textarea readOnly aria-label="Intel for T3" className="itd-text" value={copyForPass(batch)} /> : <>
+        {yours.length > 0 && (
+          <section className="itd-g itd-g-yours" aria-label="Waiting on you">
+            <Head title="Waiting on you" n={nYours} sub="A check names you. Say it in chat." />
+            <Rows rows={yours} openId={openId} onOpen={onOpen} />
+          </section>
+        )}
 
-      {lead === 'new' ? [groupNew, groupLast] : [groupLast, groupNew]}
+        {lead === 'new' ? [groupNew, groupLast] : [groupLast, groupNew]}
 
-      {nOwed > 0 && (
-        <Fold label={`Claude owes ${nOwed}`}>
-          <Rows rows={g.owed.fresh} openId={openId} onOpen={onOpen} />
-          {nOwedStale > 0 && (
-            <Fold inner label={`${nOwedStale} older than 14 days`}>
-              <Rows rows={g.owed.stale} openId={openId} onOpen={onOpen} />
-            </Fold>
-          )}
-        </Fold>
-      )}
+        {nOwed > 0 && (
+          <Fold expanded label={`Follow-ups · ${nOwed}`}>
+            <Rows rows={g.owed.fresh} openId={openId} onOpen={onOpen} />
+            {nOwedStale > 0 && (
+              <Fold expanded inner label={`${nOwedStale} older than 14 days`}>
+                <Rows rows={g.owed.stale} openId={openId} onOpen={onOpen} />
+              </Fold>
+            )}
+          </Fold>
+        )}
 
-      {lines.length > 0 && (
-        <section className="itd-g itd-g-lines" aria-label="Lines to hand off">
-          <Head title="Lines to hand off" n={Math.max(c.lines, lines.length)} />
-          <Rows rows={lines} openId={openId} onOpen={onOpen} />
-        </section>
-      )}
+        {lines.length > 0 && (
+          <section className="itd-g itd-g-lines" aria-label="Lines to hand off">
+            <Head title="Lines to hand off" n={Math.max(c.lines, lines.length)} />
+            <Rows rows={lines} openId={openId} onOpen={onOpen} />
+          </section>
+        )}
 
-      {nClosed > 0 && (
-        <Fold label={`Checked and closed this week: ${nClosed}.${nBuilt > 0 ? ` ${nBuilt} built.` : ''}`}>
-          <Rows rows={closed} openId={openId} onOpen={onOpen} />
-        </Fold>
-      )}
+        {nClosed > 0 && (
+          <Fold label={`Checked and closed this week: ${nClosed}.${nBuilt > 0 ? ` ${nBuilt} built.` : ''}`}>
+            <Rows rows={closed} openId={openId} onOpen={onOpen} />
+          </Fold>
+        )}
+      </>}
     </div>
   )
 }

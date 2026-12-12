@@ -1,6 +1,6 @@
 /* ==========================================================================
    src/d/intel/CardRow.tsx: the one row the desk and the library both draw.
-   The whole row is one button. It never links out: the card pane does that.
+   Keep the text outside the open button for native mouse and touch selection.
    ========================================================================== */
 import type { JSX } from 'react'
 import { ageLabel, chipText, dayLabel, metaLine, rowLine, rowThumb, statusTone } from './deskModel'
@@ -31,10 +31,15 @@ export function CardRow(p: CardRowProps): JSX.Element {
   const meta = rowMeta(r)
   return (
     <li className={`itr-row is-${statusTone(r.eff_status)}${p.focused ? ' itr-focus' : ''}${thumb ? ' itr-video' : ''}`} data-id={r.id}>
-      <button type="button" className="itr-btn" aria-label={r.title} onClick={() => p.onOpen(r.id)}>
+      <div className="itr-btn" onClick={e => {
+        if ((e.target as Element).closest('button')) return
+        const selection = window.getSelection()
+        if (selection?.rangeCount && !selection.isCollapsed && selection.containsNode(e.currentTarget, true)) return
+        p.onOpen(r.id)
+      }}>
         {thumb && (
           <span className="itr-thumb">
-            <img src={thumb} alt="" loading="lazy" />
+            <img draggable={false} src={thumb} alt="" loading="lazy" />
             {len && <span className="itr-len">{len}</span>}
           </span>
         )}
@@ -47,7 +52,10 @@ export function CardRow(p: CardRowProps): JSX.Element {
           <span className="itr-line">{rowLine(r)}</span>
           {meta && <span className="itr-meta">{meta}</span>}
         </span>
-      </button>
+        <button type="button" className="itr-open" aria-label={r.title} onClick={() => p.onOpen(r.id)}>
+          <span aria-hidden="true">›</span>
+        </button>
+      </div>
     </li>
   )
 }
