@@ -12,7 +12,7 @@ const row = (id: string, pid: string, created_at: string): InboxMessage => ({
 
 const h = vi.hoisted(() => ({ handler: null as null | ((p: unknown) => void), status: null as null | ((s: string) => void), full: 0, convReads: [] as string[][], sweeps: [] as (string | null)[], sweepIds: ['B'], delay: 0, chimes: 0, empty: false,
   // N1 (2026-12-12): what the server holds, when a test sets it (whole read and conversation re-reads both read it).
-  server: null as InboxMessage[] | null, wholeDelay: 0, convFail: false }))
+  server: null as InboxMessage[] | null, wholeDelay: 0, convFail: false, wholeFail: false }))
 vi.mock('../lib/supabase', () => ({
   supabase: {
     channel: () => {
@@ -28,7 +28,7 @@ vi.mock('../lib/inboxLoad', async () => {
   const { groupThreads } = await vi.importActual<typeof import('../lib/inbox')>('../lib/inbox')
   const assemble = async (rows: InboxMessage[]) => ({ rows, threads: groupThreads(rows, new Set()) })
   return {
-    loadInbox: async () => { h.full += 1; if (h.wholeDelay) await new Promise(r => setTimeout(r, h.wholeDelay)); const v = h.server ? [...h.server] : [row('a1', 'A', '2026-09-28T10:00:00+00:00'), row('b1', 'B', '2026-09-28T10:01:00+00:00')]; return { viewRows: v, ...(await assemble(v)) } },
+    loadInbox: async () => { h.full += 1; if (h.wholeDelay) await new Promise(r => setTimeout(r, h.wholeDelay)); if (h.wholeFail) throw new Error('whole read failed'); const v = h.server ? [...h.server] : [row('a1', 'A', '2026-09-28T10:00:00+00:00'), row('b1', 'B', '2026-09-28T10:01:00+00:00')]; return { viewRows: v, ...(await assemble(v)) } },
     assembleInbox: assemble,
     sideProbes: async () => null,
   }
@@ -46,7 +46,7 @@ import { useInbox } from './useInbox'
 const flush = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(2000) }) }
 
 describe('useInbox reads incrementally after the first load', () => {
-  beforeEach(() => { vi.useFakeTimers(); h.full = 0; h.convReads = []; h.sweeps = []; h.sweepIds = ['B']; h.handler = null; h.status = null; h.delay = 0; h.chimes = 0; h.empty = false; h.server = null; h.wholeDelay = 0; h.convFail = false })
+  beforeEach(() => { vi.useFakeTimers(); h.full = 0; h.convReads = []; h.sweeps = []; h.sweepIds = ['B']; h.handler = null; h.status = null; h.delay = 0; h.chimes = 0; h.empty = false; h.server = null; h.wholeDelay = 0; h.convFail = false; h.wholeFail = false })
   afterEach(() => { cleanup(); vi.useRealTimers() })
 
   it('mount = one whole read; a realtime insert = one conversation read, no second whole read', async () => {
@@ -241,7 +241,7 @@ describe('useInbox refreshChanged (a verb re-reads its own conversations)', () =
   const A_IN = row('a1', 'A', '2026-09-28T10:00:00+00:00')
   const B_IN = row('b1', 'B', '2026-09-28T10:01:00+00:00')
   const A_DRAFT = out('ad', 'A', '2026-09-28T10:02:00+00:00')
-  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-28T10:05:00Z')); h.full = 0; h.convReads = []; h.sweeps = []; h.sweepIds = []; h.handler = null; h.status = null; h.delay = 0; h.chimes = 0; h.empty = false; h.wholeDelay = 0; h.convFail = false
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-28T10:05:00Z')); h.full = 0; h.convReads = []; h.sweeps = []; h.sweepIds = []; h.handler = null; h.status = null; h.delay = 0; h.chimes = 0; h.empty = false; h.wholeDelay = 0; h.wholeFail = false; h.convFail = false
     h.server = [A_IN, B_IN, A_DRAFT] })
   afterEach(() => { cleanup(); vi.useRealTimers() })
   const mount = async () => { const r = renderHook(() => useInbox()); await flush(); expect(h.full).toBe(1); return r }
@@ -331,6 +331,21 @@ describe('useInbox refreshChanged (a verb re-reads its own conversations)', () =
     expect(h.full).toBe(2)
     expect(h.convReads).toEqual([['A']])
     expect(thread(result, 'A')!.draft).toBeNull()
+  })
+
+  it('a verb queued behind a whole read that then fails takes the whole read again, never a narrow re-read over the failed list', async () => {
+    const { result } = await mount()
+    h.wholeDelay = 1000; h.wholeFail = true
+    act(() => { result.current.refresh() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    act(() => { result.current.refreshChanged(['A']) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(900) })
+    expect(result.current.error).toBe('whole read failed')
+    h.wholeFail = false
+    await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
+    expect(h.convReads).toEqual([])
+    expect(h.full).toBe(3)
+    expect(result.current.error).toBeNull()
   })
 
   it('runs at once while the tab is hidden and while a field is focused (no coalesce, no typing hold)', async () => {

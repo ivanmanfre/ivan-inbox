@@ -35,7 +35,8 @@ export async function loadInbox(knownRows: number, onNewest?: (threads: Thread[]
     assembleInbox(rows, early).then(r => { if (!settled) onNewest(r.threads, false) }, () => {}) : undefined)
   // 2026-12-12 (F4-c): every row is in, so a newest-page paint still assembling is no longer wanted (the
   // complete list follows), and the final assemble reuses the early probes instead of reading the same
-  // four again. They started with this read, so they are no older than its rows; past 60 s (a very slow
+  // four again. They started with this read, so a row written while it ran can carry a probe value up to
+  // that old until the next re-read of its conversation (realtime owes it); past 60 s (a very slow
   // read) the final assemble reads its own, as before.
   settled = true
   const full = await assembleInbox(viewRows, early && Date.now() - earlyAt < EARLY_PROBES_REUSE_MS ? early : null)

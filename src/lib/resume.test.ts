@@ -2,19 +2,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onResume, RESUME_GAP_MS } from './resume'
 
-const pair = () => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('pageshow')) }
+const pair = () => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')) }
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-12T10:00:00Z')) })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('onResume', () => {
-  it('a visibilitychange + focus + pageshow burst calls once, on the first event', () => {
+  it('a visibilitychange + focus burst calls once, on the first event', () => {
     const fn = vi.fn()
     const off = onResume(fn)
     document.dispatchEvent(new Event('visibilitychange'))
     expect(fn).toHaveBeenCalledTimes(1)
-    window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('pageshow'))
+    window.dispatchEvent(new Event('focus'))
     expect(fn).toHaveBeenCalledTimes(1)
+    off()
+  })
+  it('pageshow alone does not call: it fires on a normal first load, which is not a return', () => {
+    const fn = vi.fn()
+    const off = onResume(fn)
+    window.dispatchEvent(new Event('pageshow'))
+    expect(fn).not.toHaveBeenCalled()
     off()
   })
   it('a later resume calls again', () => {

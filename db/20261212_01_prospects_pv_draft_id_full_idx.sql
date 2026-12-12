@@ -16,6 +16,11 @@
 --   to enrichment_data is already non-HOT; this adds one small btree entry per insert or update.
 -- Lock: CREATE INDEX CONCURRENTLY takes SHARE UPDATE EXCLUSIVE only (reads and writes continue). It must run outside a
 --   transaction block. Then ANALYZE so the new statistics exist at once.
+-- How to run: send the two statements below as two separate calls. Sent together as one query they run in one
+--   implicit transaction and CREATE INDEX CONCURRENTLY refuses. If a concurrent build is interrupted it leaves an
+--   invalid index that IF NOT EXISTS then skips: after the build check
+--   select indisvalid from pg_index where indexrelid = 'public.outreach_prospects_pv_draft_id_full_idx'::regclass;
+--   and if it is false, drop the index and build it again.
 -- Live check: this index name is not present live (checked 2026-12-12).
 -- Evidence: goal-run evidence db/warm_signal_cards/
 

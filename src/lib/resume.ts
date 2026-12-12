@@ -1,5 +1,6 @@
-// One listener set for "the user came back to the app". A return fires visibilitychange, focus and often
-// pageshow within milliseconds of each other, and every hook that listened to its own pair read twice.
+// One listener set for "the user came back to the app". A return fires visibilitychange and focus within
+// milliseconds of each other, and every hook that listened to its own pair read twice. pageshow is not
+// listened to: it also fires once on a normal first load, which would add a read to every cold open.
 // onResume(fn) calls fn on the first of them and ignores the rest for RESUME_GAP_MS (leading edge: the
 // first call is never delayed, so what is shown is as fresh as before). Each fn has its own clock.
 
@@ -20,12 +21,10 @@ const onVisible = () => { if (document.visibilityState === 'visible') fire() }
 function attach() {
   document.addEventListener('visibilitychange', onVisible)
   window.addEventListener('focus', fire)
-  window.addEventListener('pageshow', fire)
 }
 function detach() {
   document.removeEventListener('visibilitychange', onVisible)
   window.removeEventListener('focus', fire)
-  window.removeEventListener('pageshow', fire)
 }
 
 /** Run fn when the app is returned to. Returns the unsubscribe. */

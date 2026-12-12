@@ -327,6 +327,9 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
           continue
         }
         if (ranIncremental || (due.pids.size === 0 && !due.sweep && due.verb.size === 0)) break
+        // A verb queued behind a read that then failed: the whole read is taken again, as refreshChanged does
+        // when it is called after a failure. A narrow re-read would land over the failed list and clear its banner.
+        if (due.verb.size > 0 && lastFailed.current) { owed.current.full = true; continue }
         ranIncremental = true
         readStarted.current = Date.now()
         // A run that only carries a verb's conversations does not start the background gap: other
