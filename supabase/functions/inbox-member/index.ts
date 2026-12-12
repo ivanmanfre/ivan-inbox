@@ -8,7 +8,7 @@
 import { createHandler } from './handler.ts'
 import { liveData, liveLog, liveNotifier, liveProxy, serviceClient } from './live.ts'
 
-// The helper's playbook ships next to this file (placeholder copy of docs/member/playbook.md).
+// The helper's playbook ships next to this file (same text as docs/member/playbook.md).
 const playbook = await Deno.readTextFile(new URL('./playbook.md', import.meta.url)).catch(() => '')
 
 let handler: ((req: Request) => Promise<Response>) | null = null
