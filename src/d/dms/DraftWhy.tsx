@@ -9,7 +9,7 @@ import { SEAT_NAME, seatOf } from '../seats'
 import { warsawDm } from '../ui/time'
 
 const ORIGIN: [RegExp, string][] = [
-  [/^rise_reply|reply_draft|warm_reply/, 'the reply drafter'], [/stall_bump|_bump_|bump_v/, 'the stall bump'], [/follow/, 'the follow-up drafter'],
+  [/^rise_reply|reply_draft|warm_reply/, 'the reply drafter'], [/stall_bump|_bump_|bump_v|^swishdm_reply_stall_v1$/, 'the stall bump'], [/follow/, 'the follow-up drafter'],
   [/^dm1|_dm1|warm_signal_dm1/, 'the first-message drafter'], [/arch/, "Davorin's reply drafter"], [/./, 'the drafter'],
 ]
 export const origin = (m: InboxMessage) => (ORIGIN.find(([re]) => re.test(m.ai_model ?? '')) ?? [null, 'the drafter'])[1]

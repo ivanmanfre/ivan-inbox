@@ -32,7 +32,7 @@ export function touchOf(m: Pick<InboxMessage, 'message_type' | 'channel' | 'ai_m
   if (/lm_gate/.test(model)) return 'lm'
   if (/deliver/.test(model)) return 'delivery'
   if (/reply|warm_reply/.test(model)) return 'reply'
-  if (/follow_?up|stall_bump|reopen|cameback/.test(model)) return 'followup'
+  if (/follow_?up|stall_bump|^swishdm_reply_stall_v1$|reopen|cameback/.test(model)) return 'followup'
   return 'other'
 }
 

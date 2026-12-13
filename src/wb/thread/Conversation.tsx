@@ -73,7 +73,7 @@ const SCAN_DELIVERY_MODEL = 'rise_dm2_scan_delivery_v1'
 // A stall bump, as opposed to a dated or hand follow-up: the bump lane is one
 // per person, ever, and never redrafts a discarded one.
 function isBump(m: InboxMessage): boolean {
-  return /stall_bump|_bump_|bump_v/.test(m.ai_model ?? '')
+  return /stall_bump|_bump_|bump_v|^swishdm_reply_stall_v1$/.test(m.ai_model ?? '')
 }
 
 function dayLabel(iso: string): string {

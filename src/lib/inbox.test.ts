@@ -599,7 +599,7 @@ describe('isFollowUp / draftStale', () => {
   it('tags every bump/follow-up drafter, and no reply drafter', () => {
     for (const m of ['stall_bump_v1', 'rise_stall_bump_time_ask_v1', 'rise_stall_bump_ctx_v1',
       'content_system_bump_v1', 'content_system_followup_v1', 'template/agency_followup_v1',
-      'inmail_followup_connect_v1', 'swishdm_reply_nudge_v1']) {
+      'inmail_followup_connect_v1', 'swishdm_reply_nudge_v1', 'swishdm_reply_stall_v1']) {
       expect(isFollowUp({ ...base, ai_model: m })).toBe(true)
     }
     for (const m of ['rise_reply_draft_v1', 'warm_reply_auto_v1', 'manual_mirror', 'swishdm_reply_page_v1', 'rise_dm2_nudge_v1', null]) {
@@ -616,6 +616,13 @@ describe('isFollowUp / draftStale', () => {
     const t = groupThreads([inbound, ourReply, pending('rise_stall_bump_time_ask_v1')])[0]
     expect(t.draft?.id).toBe('d')
     expect(t.draftStale).toBe(false)
+  })
+
+  it('checks a SwishDM bump against activity since it was drafted', () => {
+    const bump = pending('swishdm_reply_stall_v1')
+    expect(groupThreads([inbound, ourReply, bump])[0].draftStale).toBe(false)
+    const later = { ...ourReply, id: 'later', created_at: '2026-07-23T10:00:00Z', sent_at: '2026-07-23T10:00:00Z' }
+    expect(groupThreads([inbound, ourReply, bump, later])[0].draftStale).toBe(true)
   })
 
   it('a SwishDM report nudge in the same thread shape is NOT stale', () => {

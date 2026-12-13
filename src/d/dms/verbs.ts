@@ -84,7 +84,7 @@ export function legName(m: InboxMessage): string {
   return 'LinkedIn DM'
 }
 
-const isBump = (m: InboxMessage) => /stall_bump|_bump_|bump_v/.test(m.ai_model ?? '')
+const isBump = (m: InboxMessage) => /stall_bump|_bump_|bump_v|^swishdm_reply_stall_v1$/.test(m.ai_model ?? '')
 
 // ctx.refresh([pid]) (2026-12-12, N1): every verb below writes only its own conversation's outreach_messages
 // rows (approve RPCs, discard/restore, snooze, save, send-via, cc, file, holds, redraft, the hand reply insert)

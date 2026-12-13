@@ -741,7 +741,7 @@ export function isDraft(m: InboxMessage): boolean {
 // swishdm_reply_nudge (2026-11-10): the SwishDM report nudges ("have you been able to take a look", then the
 // second message with a time) are follow-ups by the same definition, and the second one is one-per-prospect-ever.
 // Named in full on purpose: other "nudge" tags (rise_dm2_nudge_v1, arch_nudge*) are sequence steps, left as they were.
-const FOLLOW_UP_MODEL = /stall_bump|_bump_|bump_v|_followup|follow_up|swishdm_reply_nudge/i
+const FOLLOW_UP_MODEL = /stall_bump|_bump_|bump_v|_followup|follow_up|swishdm_reply_nudge|^swishdm_reply_stall_v1$/i
 
 export function isFollowUp(m: InboxMessage): boolean {
   return FOLLOW_UP_MODEL.test(m.ai_model ?? '')
@@ -1036,8 +1036,9 @@ export function groupThreads(
       // isFollowUp: a nudge is DEFINED by "we spoke last and they went quiet",
       // which is what this test measures — so without the exemption every
       // follow-up draft ever written scores stale. See isFollowUp.
-      draftStale: draft !== null && !isFollowUp(draft)
-        && lastInbound !== null && lastSent !== null && lastSent > lastInbound,
+      draftStale: draft !== null && (draft.ai_model === 'swishdm_reply_stall_v1'
+        ? [lastInbound, lastSent].some(at => at && Date.parse(at) > Date.parse(draft.created_at))
+        : !isFollowUp(draft) && lastInbound !== null && lastSent !== null && lastSent > lastInbound),
       draftSnoozedUntil: snoozedUntil,
       needsManualReply: manualReplyIds.has(last.prospect_id),
       spam: (last.prospect_skip_reason ?? null) === SPAM_REASON,
