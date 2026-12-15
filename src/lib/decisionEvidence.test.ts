@@ -83,3 +83,11 @@ it('identifies the exact sample behind a lane flag', () => {
   expect(rows.Sample).toContain('20 of 30')
   expect(rows['Why it appeared']).toContain('55%')
 })
+
+it('only links a LinkedIn post from the selected prospect', () => {
+  for (const post_url of ['javascript:alert(1)', 'https://linkedin.com.example.com/posts/a', 'https://www.linkedin.com/in/person']) {
+    expect(fitDecision({ post_url } as FitRecord).sourcePost).toBeUndefined()
+  }
+  const post_url = 'https://www.linkedin.com/feed/update/urn:li:activity:123'
+  expect(fitDecision({ post_url } as FitRecord).sourcePost).toBe(post_url)
+})

@@ -3,7 +3,14 @@ import { supabase } from './supabase'
 // Everything the context sheet shows about a prospect, fetched on open (one
 // prospect row + one scan lookup) rather than joined into the inbox view —
 // the view stays lean and the sheet is an on-demand surface.
+export const PROSPECT_ORIGIN = 'engagement_type:enrichment_data->>engagement_type,topic_query:enrichment_data->>topic_query,topic_reason:enrichment_data->>topic_reason,topic_author_name:enrichment_data->>topic_author_name,post_url:enrichment_data->>post_url'
+
 export type ProspectContext = {
+  engagement_type?: string | null
+  topic_query?: string | null
+  topic_reason?: string | null
+  topic_author_name?: string | null
+  post_url?: string | null
   icp_score: number | null
   icp_reasoning: string | null
   scored_at?: string | null
@@ -82,7 +89,7 @@ export function nameSlug(name: string): string {
 
 export async function fetchProspectContext(prospectId: string): Promise<ProspectContext> {
   const { data, error } = await supabase.from('outreach_prospects')
-    .select('icp_score,icp_reasoning,scored_at,icp_score_at_send,trigger_type,last_engaged_at,last_dm_sent_at,title,headline,location,industry,linkedin_url,company_domain,connection_sent_at,connected_at,dm_count,reply_count,last_reply_at,notes,operator_note,operator_note_at')
+    .select(`icp_score,icp_reasoning,scored_at,icp_score_at_send,trigger_type,last_engaged_at,last_dm_sent_at,title,headline,location,industry,linkedin_url,company_domain,connection_sent_at,connected_at,dm_count,reply_count,last_reply_at,notes,operator_note,operator_note_at,${PROSPECT_ORIGIN}`)
     .eq('id', prospectId).single()
   if (error) throw error
   return data as ProspectContext

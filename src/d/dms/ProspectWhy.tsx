@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DecisionBody, DecisionNote } from '../../components/DecisionNote'
 import { supabase } from '../../lib/supabase'
+import { PROSPECT_ORIGIN } from '../../lib/context'
 import { fitDecision, type FitRecord } from '../../lib/decisionEvidence'
 
 type Props = { id: string; client: string; score: number | null; signal?: string | null }
@@ -19,7 +20,7 @@ function Lookup({ id, client, score, signal }: Props) {
     const controller = new AbortController()
     async function read() {
       const { data, error } = await supabase.from('outreach_prospects')
-        .select('id,icp_score,icp_reasoning,icp_score_at_send,scored_at,trigger_type,last_engaged_at,last_reply_at,last_dm_sent_at,connection_sent_at,connected_at,campaign:outreach_campaigns!inner(client_id)')
+        .select(`id,icp_score,icp_reasoning,icp_score_at_send,scored_at,trigger_type,last_engaged_at,last_reply_at,last_dm_sent_at,connection_sent_at,connected_at,campaign:outreach_campaigns!inner(client_id),${PROSPECT_ORIGIN}`)
         .eq('id', id).abortSignal(controller.signal).single()
       const row = data as unknown as (FitRecord & { id: string; campaign: { client_id: string | null } }) | null
       if (!current) return
