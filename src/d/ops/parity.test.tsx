@@ -90,13 +90,17 @@ describe.each([OpsCard, CardV4])('Ops card parity (%s)', Card => {
   it('an Arch comment with no comment_id keeps Needs Davor, Mark handled and the why', async () => {
     card(row('comment_reply', 'arch', { body: '' }, { author_name: 'Kamran Arshad', arch_outcome: 'NEEDS_DAVOR', arch_reason: 'Pricing question, his call.' }))
     expect(document.body.textContent).toContain('Why, and what it read')
+    expect(document.querySelector('.op-why')?.textContent).toContain('No public source is listed here')
     fireEvent.click(key('more'))
     expect(key('emoji')).toBeNull()
     expect(key('like')).toBeNull()
     fireEvent.click(key('needs-davor'))
     await waitFor(() => expect(lib.markNeedsDavor).toHaveBeenCalled())
+    // The request starts before the card unlocks. Wait for the same controls a reviewer can use.
+    await waitFor(() => expect((key('mark-handled') as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(key('mark-handled'))
-    fireEvent.click(await waitFor(() => key('confirm')))
+    await waitFor(() => expect(key('confirm')).toBeTruthy())
+    fireEvent.click(key('confirm'))
     await waitFor(() => expect(lib.markCommentHandled).toHaveBeenCalled())
   })
 
