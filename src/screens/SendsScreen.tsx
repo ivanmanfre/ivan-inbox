@@ -1,3 +1,4 @@
+import { InboundWhy } from '../components/InboundWhy'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   buildLanes, fetchLaneRecent, fetchLeadTags, fetchSendLog, fetchSendLogTotals, fetchSends, fetchSendsDaily,
@@ -348,6 +349,7 @@ function InboundDetail({ lane, client, onBack }: {
                 <span className="ld-nm">{d.who}</span>
                 <span className="ld-tm">{ago(d.decided_at)}</span>
               </div>
+              <InboundWhy item={d} />
               {d.detail && <div className="ld-meta">{d.detail}</div>}
               {d.reason && <div className="ld-why">{d.reason}</div>}
               {d.quote && <div className="ld-q"><Linkified text={d.quote} /></div>}

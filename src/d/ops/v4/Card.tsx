@@ -1,3 +1,4 @@
+import { CommentWhy } from '../CommentWhy'
 import { useCallback, useEffect, useState, type ComponentProps, useRef } from 'react'
 import { Avatar } from '../../../ds/Avatar'
 import { Banner } from '../../../ds/Banner'
@@ -72,8 +73,6 @@ export function CardV4({ d, refresh, feed, held, onGateResult, layout, pos, wait
   const contextLabel = st.isOutbound ? 'Their post' : st.isComment ? 'Their comment' : d.kind === 'newsjack' ? 'The story' : d.kind === 'weekly_report' ? 'The week' : d.kind === 'calls_chart' ? 'The image' : d.kind === 'booking' || d.kind === 'precall_email' || d.kind === 'sales_call_brief' || d.kind === 'sales_followup_email' ? 'The call' : 'The person'
   const left = st.left
   const cap = captions(d, st)
-  const buyerRelevance = typeof d.context?.buyer_relevance === 'string' ? d.context.buyer_relevance.trim() : ''
-  const contribution = typeof d.context?.why_this_post === 'string' ? d.context.why_this_post.trim() : ''
   const name = String(d.context?.author_name ?? '')
   const hasComment = Boolean(d.context?.comment_id)
   // Arch comments always get More: Needs Davor and Mark handled need no comment_id (today's card).
@@ -104,7 +103,7 @@ export function CardV4({ d, refresh, feed, held, onGateResult, layout, pos, wait
               {excerpt && <button className="d-btn" type="button" data-expand-excerpt aria-expanded={whole} onClick={() => setWhole(w => !w)}>{whole ? 'Show less' : 'Read more'}</button>}
               {typeof d.context?.post_url === 'string' && <a className="op-lk" href={d.context.post_url} target="_blank" rel="noreferrer">Open full post ↗</a>}
             </div>
-            {buyerRelevance && <details className="op4-relevance" data-buyer-context><summary>Why this person</summary><p>{buyerRelevance}</p>{contribution && <p>{contribution}</p>}</details>}
+            <CommentWhy d={d} />
           </> : <CardContext d={context} liked={st.liked} needsDavor={st.needsDavor} />}
           {!st.isOutbound && layout === 'phone' && excerpt && <button className="d-btn" type="button" data-expand-excerpt aria-expanded={whole} onClick={() => setWhole(w => !w)}>{whole ? 'Show less' : 'Read more'}</button>}
           <ArchWhy st={st} />

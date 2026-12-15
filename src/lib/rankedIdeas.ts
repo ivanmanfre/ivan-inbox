@@ -11,7 +11,7 @@ export function parseRankedIdeas(data: unknown, lane: Lane): IdeaItem[] {
   if (!d || d.ok !== true || d.client !== lane || !Array.isArray(d.rows)) throw new Error('Ideas returned no usable list.')
   const rankedAt = typeof d.ranked_at === 'string' && Number.isFinite(Date.parse(d.ranked_at)) ? d.ranked_at : null
   return d.rows.map(raw => {
-    const r = raw as { kind: string; id: string; bank?: IdeaCandidate | ClientIdea; outlier?: OutlierRow; proof?: string; rank?: number; pattern_read?: unknown }
+    const r = raw as { kind: string; id: string; bank?: IdeaCandidate | ClientIdea; outlier?: OutlierRow; proof?: string; rank?: number; original_rank?: number; pattern_rank_bonus?: number; pattern_read?: unknown }
     if (!r.id || !Number.isFinite(Number(r.rank))) throw new Error('An idea returned no ranking.')
     let item: IdeaItem
     if (r.kind === 'bank' && r.bank?.id) item = lane === 'ivan'
@@ -22,7 +22,10 @@ export function parseRankedIdeas(data: unknown, lane: Lane): IdeaItem[] {
       item = { id: r.id, lane, title: title || `Post from ${r.outlier.author}`, src: r.outlier.platform === 'x' ? 'X' : 'LinkedIn',
         age: age(r.outlier.published_at), score: null, parts: [], why: body, angle: null, format: null, outlier: r.outlier }
     } else throw new Error('An idea returned no source row.')
-    return { ...item, proof: typeof r.proof === 'string' && r.proof.trim() ? r.proof : item.src, rank: Number(r.rank), rankedAt, patternRead: parsePatternRead(r.pattern_read, lane) }
+    return { ...item,
+      originalRank: typeof r.original_rank === 'number' && Number.isFinite(r.original_rank) ? r.original_rank : undefined,
+      patternBonus: typeof r.pattern_rank_bonus === 'number' && Number.isFinite(r.pattern_rank_bonus) ? r.pattern_rank_bonus : undefined,
+      proof: typeof r.proof === 'string' && r.proof.trim() ? r.proof : item.src, rank: Number(r.rank), rankedAt, patternRead: parsePatternRead(r.pattern_read, lane) }
   })
 }
 

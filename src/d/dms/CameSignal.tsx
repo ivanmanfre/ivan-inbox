@@ -21,6 +21,7 @@ export function CameSignal({ tag, onDismiss }: { tag: CameTag; onDismiss: () => 
       {open && (
         <span className="dm-sigpop" role="dialog" aria-label="Interest signal">
           <span><b>{tag.name.split(' ')[0]}.</b> {tag.title}</span>
+          <span>{tag.viewOnly ? "A profile view gives us timing. It does not confirm a buying need." : "Check the latest conversation before relying on this activity. A reply or booking changes what is due."}</span>
           {!tag.viewOnly && <span><Btn verb="came-back-dismiss" disabled={busy} onClick={async () => { setBusy(true); await onDismiss(); setBusy(false); setOpen(false) }}>Dismiss</Btn></span>}
         </span>
       )}

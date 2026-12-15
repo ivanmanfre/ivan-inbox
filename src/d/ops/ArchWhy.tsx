@@ -17,6 +17,9 @@ export function ArchWhy({ st }: { st: PendingCardState }) {
           <em>{s.source_type} · {s.public ? 'public' : 'private, context only'}</em>
         </div>
       ))}
+      <p><b>What would change this</b> {st.archSrc.some(s => s.public)
+        ? 'If the public source no longer supports the claim, revise the comment before approval.'
+        : 'No public source is listed here. Verify any factual claim before sharing it and keep private material out of the reply.'}</p>
     </details>
   )
 }

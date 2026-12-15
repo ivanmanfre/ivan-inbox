@@ -1,3 +1,5 @@
+import { DecisionNote } from './DecisionNote'
+import { fitDecision } from './../lib/decisionEvidence'
 import { useEffect, useRef, useState } from 'react'
 import {
   fetchProspectContext, fetchScan, saveOperatorNote,
@@ -112,6 +114,7 @@ export function ContextSheet({ thread, onClose }: { thread: Thread; onClose: () 
               </div>
             )}
 
+            <DecisionNote title="Fit and timing" decision={fitDecision(ctx)} />
             {ctx.notes && (
               <div className="ctx-block">
                 <div className="ctx-lbl">System note</div>

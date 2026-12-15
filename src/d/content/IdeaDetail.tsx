@@ -1,3 +1,5 @@
+import { DecisionNote } from '../../components/DecisionNote'
+import { ideaDecision } from './selectionDecision'
 import { useEffect, useState } from 'react'
 import { ClientRpcError, decideIdea, deleteIdea, ideaDecidable, IDEA_NOT_OURS } from '../../lib/content'
 import { decideClientIdea, quoteLabel, riseIdeaFormat, type RiseIdeaFormat } from '../../lib/clientIdeas'
@@ -69,6 +71,7 @@ export function IdeaDetail({ it, onDone, compact, scores }: { it: IdeaItem; onDo
       </div>}
       {ideaOutlierSource(it) && <p className="cn-cbline"><SourceBadge src={ideaOutlierSource(it)} /></p>}
       {!compact && <EarlyReadChip read={it.patternRead} lane={it.lane} />}
+      <DecisionNote title={it.saved ? 'Why this is pinned' : it.rank != null ? 'Why this ranking' : 'Why this idea'} decision={ideaDecision(it)} />
       <IdeaFacts it={it} scores={scores} />
       {!it.outlier && !it.generating && it.lane === 'ivan' && (
         <input className="cn-note" value={note} onChange={e => setNote(e.target.value)} placeholder="Optional note, steers the curator, and is logged as the reject reason" aria-label="Note" />

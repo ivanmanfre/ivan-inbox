@@ -1,3 +1,5 @@
+import { DecisionNote } from '../../components/DecisionNote'
+import { planDecision } from './selectionDecision'
 import { useCallback, useEffect, useState } from 'react'
 import { displayTitle, fetchPlan, formatWord, pictureWord, planDay, postStatus, weekLabel, type PlanEvidence, type PlanPost, type PlanRead, type PlanSlot } from '../../lib/contentPlan'
 import { fetchRankedIdeas } from '../../lib/rankedIdeas'
@@ -53,6 +55,7 @@ function SlotCard({ s, lane, onChanged, ideaFormat }: { s: PlanSlot; lane: Lane;
       <b className="cn-plan-topic">{displayTitle(s.topic)}</b>
       <p className="cn-plan-why"><small>Why now</small>{s.why_now}</p>
       <Evidence ev={s.evidence} />
+      <DecisionNote title="Evidence and timing" decision={planDecision(s.brain ?? null, s.evidence)} />
       <span className="cn-plan-meta">{formatWord(s.format)} · {pictureWord(s.picture)}</span>
     </div>
     <div className="cn-plan-acts">

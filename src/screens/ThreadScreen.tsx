@@ -1,3 +1,4 @@
+import { replyDecision } from '../lib/replyDecision'
 import { useEffect, useRef, useState } from 'react'
 import { OwnerConfirmation } from '../components/OwnerConfirmation'
 import { DraftExplanation } from '../components/DraftExplanation'
@@ -469,7 +470,7 @@ export function ThreadScreen({ thread, onBack, refresh }: {
             disabled={busy}
           />
           <div style={{ margin: '0 14px 10px' }}>
-            <DraftExplanation messageId={draft.id} messageText={draft.message_text} editedText={edited} evidence={draft.draft_evidence} unavailable={draft.draft_evidence_unavailable} onRetry={refresh} />
+            <DraftExplanation decision={replyDecision(thread, draft, edited)} messageId={draft.id} messageText={draft.message_text} editedText={edited} evidence={draft.draft_evidence} unavailable={draft.draft_evidence_unavailable} onRetry={refresh} />
           </div>
           {draft.context_gap && (
             <div className="gapwarn" style={{ margin: '0 14px 10px' }}>
@@ -573,7 +574,7 @@ export function ThreadScreen({ thread, onBack, refresh }: {
             </div>
           )}
           {companion && <div style={{ margin: '0 14px 10px' }}>
-            <DraftExplanation messageId={companion.id} messageText={companion.message_text} editedText={editedCompanion} evidence={companion.draft_evidence} unavailable={companion.draft_evidence_unavailable} onRetry={refresh} />
+            <DraftExplanation decision={replyDecision(thread, companion, editedCompanion)} messageId={companion.id} messageText={companion.message_text} editedText={editedCompanion} evidence={companion.draft_evidence} unavailable={companion.draft_evidence_unavailable} onRetry={refresh} />
           </div>}
           {/* Only on a row that is NOT itself the email. On a channel='email' draft
               the body above IS what gets mailed, and "approving ALSO emails..."

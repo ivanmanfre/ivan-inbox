@@ -1,3 +1,4 @@
+import { CommentWhy } from './CommentWhy'
 import { useCallback, useState } from 'react'
 import type { ConfirmOpts as OldConfirmOpts } from '../../lib/confirm'
 import { GATE_HELD_LABEL, type FeedState, type GateVerdict, type OpsDraft } from '../../lib/ops'
@@ -87,7 +88,7 @@ export function OpsCard({ d, refresh, feed, held, onGateResult, layout, pos, wai
         </span>
       </header>
       <div className="op-cb">
-        <div className="op-ctx"><CardContext d={d} liked={st.liked} needsDavor={st.needsDavor} /><ArchWhy st={st} /></div>
+        <div className="op-ctx"><CardContext d={d} liked={st.liked} needsDavor={st.needsDavor} />{st.isOutbound && <CommentWhy d={d} />}<ArchWhy st={st} /></div>
         <div className="op-rep">
           <label className="op-tape">
             <span className="op-tm"><span>{tapeLabel(d)}</span></span>

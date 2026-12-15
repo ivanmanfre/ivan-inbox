@@ -1,3 +1,4 @@
+import { DecisionBody, type Decision } from '../../components/DecisionNote'
 // A draft's explanation, as today's DraftExplanation (src/components/DraftExplanation.tsx): their
 // message, the suggested reply, Limits (always shown), still unclear, the "text has changed"
 // freshness note, the explanation's own Facts and sources, and Try again when it could not load.
@@ -6,7 +7,8 @@
 import { useState } from 'react'
 import { draftExplanationFreshness, normalizeDraftExplanation } from '../../lib/draftExplanation'
 
-export function Explain({ messageId, messageText, editedText = messageText, evidence, unavailable, onRetry, by, inset, v4 = false }: {
+export function Explain({ messageId, messageText, editedText = messageText, evidence, unavailable, onRetry, by, inset, decision, v4 = false }: {
+  decision?: Decision
   messageId: string; messageText: string; editedText?: string; evidence?: unknown; unavailable?: boolean
   onRetry?: () => void; by?: string; inset?: boolean
   /** Brief 4: the rationale folds behind "Why this draft"; Limits, Still unclear and an edited-text warning stay visible. */
@@ -28,22 +30,23 @@ export function Explain({ messageId, messageText, editedText = messageText, evid
   const brief = Boolean(x.theyMean || x.move || x.limits || x.unresolved.length)
   const fresh = draftExplanationFreshness(x.generatedText, messageText, editedText)
   if (v4) {
-    const rationale = Boolean(x.theyMean || x.move)
+    const rationale = Boolean(x.theyMean || x.move || decision)
     const facts = x.facts.length > 0 || x.sources.length > 0
     const freshLine = !brief ? null : fresh === 'edited' ? <p className="dm-meta" role="status">The text has changed. This explanation describes the generated version.</p>
       : fresh === 'unknown' && open ? <p className="dm-meta">Original text was not saved, so later edits cannot be checked.</p> : null
     // "No explanation was saved" collapses to nothing (3.0's brief-empty-explanation); the node stays.
-    if (!brief && !facts) return <section className={`dm-exp dx-exp${inset ? ' dm-exp-in' : ''}`} data-draft-explanation={messageId} aria-label={title} hidden><p>No explanation was saved for this draft.</p></section>
+    if (!brief && !facts && !decision) return <section className={`dm-exp dx-exp${inset ? ' dm-exp-in' : ''}`} data-draft-explanation={messageId} aria-label={title} hidden><p>No explanation was saved for this draft.</p></section>
     return (
       <section className={`dm-exp dx-exp${inset ? ' dm-exp-in' : ''}${open ? ' dx-open' : ''}`} data-draft-explanation={messageId} aria-label={title}>
         {rationale || facts
-          ? <button type="button" className="dx-disc" aria-expanded={open} data-verb="why-draft" onClick={() => setOpen(o => !o)}><span>{title}</span><i aria-hidden="true">⌄</i></button>
+          ? <button type="button" className="dx-disc" aria-expanded={open} data-verb="why-draft" onClick={() => setOpen(o => !o)}><span>{title}{decision?.caution && ' · Check context'}</span><i aria-hidden="true">⌄</i></button>
           : <small className="dm-lbl">{title}</small>}
         {open && x.theyMean && <p><b>Their message:</b> {x.theyMean}</p>}
         {open && x.move && <p><b>Suggested reply:</b> {x.move}</p>}
         {x.limits && <p><b>Limits:</b> {x.limits}</p>}
         {x.unresolved.length > 0 && <p><b>Still unclear:</b> {x.unresolved.join(' ')}</p>}
         {freshLine}
+        {open && decision && <DecisionBody decision={decision} />}
         {open && facts && (
           <details>
             <summary>Facts and sources</summary>
@@ -65,6 +68,7 @@ export function Explain({ messageId, messageText, editedText = messageText, evid
         {fresh === 'edited' ? <p className="dm-meta" role="status">The text has changed. This explanation describes the generated version.</p>
           : fresh === 'unknown' ? <p className="dm-meta">Original text was not saved, so later edits cannot be checked.</p> : null}
       </> : <p>No explanation was saved for this draft.</p>}
+      {decision && <DecisionBody decision={decision} />}
       {(x.facts.length > 0 || x.sources.length > 0) && (
         <details>
           <summary>Facts and sources</summary>

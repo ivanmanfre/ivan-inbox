@@ -1,3 +1,5 @@
+import { CollectionWhy } from './CollectionWhy'
+import { ProspectWhy } from '../../dms/ProspectWhy'
 /* ==========================================================================
    src/d/lanes/v4/HarvestLogs.tsx — Live Harvesting Indicator + Collapsible
    Harvest Runs & Recently Collected Leads Panel.
@@ -183,7 +185,8 @@ export function HarvestLogs({
   const motionEngine = useLanesMotion()
   const [open, setOpen] = useState(defaultOpen)
   const [tab, setTab] = useState<'leads' | 'runs'>('leads')
-  const [payload, setPayload] = useState<HarvestLogsPayload | null>(null)
+  const [loaded, setPayload] = useState<HarvestLogsPayload | null>(null)
+  const payload = loaded?.client === client ? loaded : null
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -196,6 +199,7 @@ export function HarvestLogs({
         setErr(error.message || 'Could not load harvest logs')
       } else if (data && typeof data === 'object') {
         const d = data as Partial<HarvestLogsPayload>
+        if (d.client != null && d.client !== client) throw new Error("Harvest logs returned a different account")
         setPayload({
           client: String(d.client ?? client),
           as_of: d.as_of,
@@ -203,7 +207,7 @@ export function HarvestLogs({
           runs: Array.isArray(d.runs) ? d.runs : [],
           leads: Array.isArray(d.leads) ? d.leads : [],
         })
-      }
+      } else setErr("Harvest logs are unavailable")
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not load harvest logs')
     } finally {
@@ -220,10 +224,10 @@ export function HarvestLogs({
 
   // Lazy-fetch when opened for the first time.
   useEffect(() => {
-    if (open && !payload && !loading) {
+    if (open && !payload && !loading && !err) {
       void load()
     }
-  }, [open, payload, loading, load])
+  }, [open, payload, loading, err, load])
 
   // While open AND actively harvesting, silently refresh every 20s so new runs/leads stream in.
   const effectiveStatus = payload?.status ?? status ?? null
@@ -342,6 +346,7 @@ export function HarvestLogs({
                 leads.length === 0 ? (
                   <p className="dl5-harvest-empty">No qualified leads collected in the last 72 hours.</p>
                 ) : (
+                  <><CollectionWhy leads={leads} at={payload.as_of} />
                   <ul className="dl5-leads-list" aria-label="Recently collected leads">
                     {leads.map(l => {
                       const url = safeLinkedinUrl(l.linkedin_url)
@@ -363,6 +368,7 @@ export function HarvestLogs({
                                 {[l.title, l.company ? `@ ${l.company}` : null].filter(Boolean).join(' ')}
                               </p>
                             )}
+                            <ProspectWhy id={l.id} client={client} score={l.icp_score} signal={l.anchor ? 'Collected via ' + l.anchor : null} />
                           </div>
                           <div className="dl5-lead-meta">
                             {l.anchor && <span className="dl5-anchor-chip" title={`Source anchor: ${l.anchor}`}>via {l.anchor}</span>}
@@ -371,7 +377,7 @@ export function HarvestLogs({
                         </li>
                       )
                     })}
-                  </ul>
+                  </ul></>
                 )
               )}
 

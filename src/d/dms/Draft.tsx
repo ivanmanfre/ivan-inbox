@@ -1,3 +1,4 @@
+import { replyDecision } from '../../lib/replyDecision'
 import { emailDraftText, splitEmailDraft } from '../../lib/emailSubject'
 import { emailDetails, instantlyReplySubject } from '../../lib/emailPresentation'
 // The draft on the tape (mock `.tape`), its email leg (`.df-leg`, Send both), the mirror email
@@ -235,7 +236,7 @@ export function Draft({ t, edits, setEdits, save, onBlur, onRetrySave, now, onRe
             </div>}
             {messageChannel(comp) === 'email' ? companionEmail
               : <BubbleEdit value={edits.companion ?? ''} onChange={companion => setEdits({ ...edits, companion })} onBlur={onBlur} label="The other leg" max={phone ? 360 : grow} onKeyDown={sendKey} />}
-            <Explain inset v4 messageId={comp.id} messageText={comp.message_text} editedText={edits.companion ?? comp.message_text}
+            <Explain inset v4 key={comp.id} decision={replyDecision(t, comp, edits.companion ?? comp.message_text)} messageId={comp.id} messageText={comp.message_text} editedText={edits.companion ?? comp.message_text}
               evidence={comp.draft_evidence} unavailable={comp.draft_evidence_unavailable} onRetry={onRetry} />
           </div>
         )}
@@ -289,7 +290,7 @@ export function Draft({ t, edits, setEdits, save, onBlur, onRetrySave, now, onRe
           </div>}
           {messageChannel(comp) === 'email' ? companionEmail
             : <BubbleEdit value={edits.companion ?? ''} onChange={companion => setEdits({ ...edits, companion })} onBlur={onBlur} label="The other leg" max={phone ? 360 : grow} />}
-          <Explain inset messageId={comp.id} messageText={comp.message_text} editedText={edits.companion ?? comp.message_text}
+          <Explain inset key={comp.id} decision={replyDecision(t, comp, edits.companion ?? comp.message_text)} messageId={comp.id} messageText={comp.message_text} editedText={edits.companion ?? comp.message_text}
             evidence={comp.draft_evidence} unavailable={comp.draft_evidence_unavailable} onRetry={onRetry} />
         </div>
       )}

@@ -12,6 +12,8 @@ export type IdeaItem = {
   evidenceQuote?: string | null
   proof?: string
   rank?: number
+  originalRank?: number
+  patternBonus?: number
   rankedAt?: string | null
   patternRead?: PatternRead
   outlier?: OutlierRow

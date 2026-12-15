@@ -1,3 +1,4 @@
+import { ProspectWhy } from './ProspectWhy'
 // A warm signal, opened (`?warm=<prospect>`): today's whole WarmCardView in a D sheet. Who they
 // are (headline, ICP, place, LinkedIn), what they did (evidence + their comment), the invite note
 // (editable, 200 cap, Save note; profile viewers: blank by rule), the DM after accept (editable,
@@ -68,6 +69,7 @@ export function WarmSheet({ c, agent, thread, verbs, onClose, onOpenThread, onAg
         <div><small className="dm-lbl">{viewer ? (seat === 'ivan' ? 'Viewed your profile' : 'Viewed the profile') : 'Engaged'}</small><p>{evidenceLine(c)}</p>
           {ev.comment && <blockquote className="dm-quote">{ev.comment}</blockquote>}</div>
 
+        <ProspectWhy id={c.prospect_id} client={c.tenant || 'ivan'} score={c.icp_score} signal={evidenceLine(c)} />
         <div data-block="invite">
           <div className="dm-field">
             <span>Invite note{invite.kind === 'pending' && !viewer && <Counter n={note.length} max={200} />}</span>

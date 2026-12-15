@@ -6,6 +6,11 @@ import { supabase } from './supabase'
 export type ProspectContext = {
   icp_score: number | null
   icp_reasoning: string | null
+  scored_at?: string | null
+  icp_score_at_send?: number | null
+  trigger_type?: string | null
+  last_engaged_at?: string | null
+  last_dm_sent_at?: string | null
   title: string | null
   headline: string | null
   location: string | null
@@ -77,7 +82,7 @@ export function nameSlug(name: string): string {
 
 export async function fetchProspectContext(prospectId: string): Promise<ProspectContext> {
   const { data, error } = await supabase.from('outreach_prospects')
-    .select('icp_score,icp_reasoning,title,headline,location,industry,linkedin_url,company_domain,connection_sent_at,connected_at,dm_count,reply_count,last_reply_at,notes,operator_note,operator_note_at')
+    .select('icp_score,icp_reasoning,scored_at,icp_score_at_send,trigger_type,last_engaged_at,last_dm_sent_at,title,headline,location,industry,linkedin_url,company_domain,connection_sent_at,connected_at,dm_count,reply_count,last_reply_at,notes,operator_note,operator_note_at')
     .eq('id', prospectId).single()
   if (error) throw error
   return data as ProspectContext

@@ -1,3 +1,4 @@
+import { replyDecision } from '../../lib/replyDecision'
 /* ==========================================================================
    src/wb/thread/Conversation.tsx — S14 / S34, Direction A.
 
@@ -779,7 +780,7 @@ export function Conversation({ thread, refresh, onBack, onClose, onAsk, mobile }
                   disabled={busy}
                 />
               </div>
-              <DraftExplanation messageId={draft.id} messageText={draft.message_text} editedText={edited} evidence={draft.draft_evidence} unavailable={draft.draft_evidence_unavailable} onRetry={refresh} />
+              <DraftExplanation decision={replyDecision(thread, draft, edited)} messageId={draft.id} messageText={draft.message_text} editedText={edited} evidence={draft.draft_evidence} unavailable={draft.draft_evidence_unavailable} onRetry={refresh} />
               {draft.context_gap && (
                 <Banner
                   tone="attention"
@@ -884,7 +885,7 @@ export function Conversation({ thread, refresh, onBack, onClose, onAsk, mobile }
                   disabled={busy}
                 />
               )}
-              {companion && <DraftExplanation messageId={companion.id} messageText={companion.message_text} editedText={editedCompanion} evidence={companion.draft_evidence} unavailable={companion.draft_evidence_unavailable} onRetry={refresh} />}
+              {companion && <DraftExplanation decision={replyDecision(thread, companion, editedCompanion)} messageId={companion.id} messageText={companion.message_text} editedText={editedCompanion} evidence={companion.draft_evidence} unavailable={companion.draft_evidence_unavailable} onRetry={refresh} />}
               {/* Only on a row that is NOT itself the email. On an email draft the
                   body above IS what gets mailed, and "approving ALSO emails..."
                   read as a second, invisible send. */}

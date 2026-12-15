@@ -1,3 +1,4 @@
+import { InboundWhy } from '../../components/InboundWhy'
 /* ==========================================================================
    src/wb/sends/index.tsx — S08 Lanes, S10 Log, and the frame around S09.
 
@@ -429,6 +430,7 @@ function InboundDetail({ lane, client, onBack }: {
                   title={d.who}
                   tail={<span className="a-mono a-dim">{ago(d.decided_at)}</span>}
                 >
+                  <InboundWhy item={d} />
                   {d.detail && <span className="a-meta">{d.detail}</span>}
                   {d.reason && <span className="a-body-t">{d.reason}</span>}
                   {d.quote && <span className="a-quote"><Linkified text={d.quote} /></span>}

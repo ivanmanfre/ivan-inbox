@@ -1,3 +1,5 @@
+import { DecisionNote } from '../../components/DecisionNote'
+import { fitDecision } from '../../components/../lib/decisionEvidence'
 /* ==========================================================================
    src/wb/sheets/Context.tsx — S21, the prospect context sheet, on the design
    system.
@@ -148,6 +150,7 @@ export function ContextSheet({ thread, onClose }: { thread: Thread; onClose: () 
               </Block>
             )}
 
+            <DecisionNote title="Fit and timing" decision={fitDecision(ctx)} />
             {ctx.notes && (
               <Block k="System note">
                 <span className="a-ctx-txt a-dim">{ctx.notes}</span>

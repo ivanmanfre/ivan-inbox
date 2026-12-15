@@ -1,7 +1,9 @@
+import { DecisionNote, type Decision } from './DecisionNote'
 import { draftExplanationFreshness, normalizeDraftExplanation } from '../lib/draftExplanation'
 import './DraftExplanation.css'
 
-export function DraftExplanation({ messageId, messageText, editedText = messageText, evidence, unavailable, onRetry, pendingConfirmation = false, retryPending = false }: {
+export function DraftExplanation({ messageId, messageText, editedText = messageText, decision, evidence, unavailable, onRetry, pendingConfirmation = false, retryPending = false }: {
+  decision?: Decision
   messageId: string; messageText: string; editedText?: string; evidence?: unknown
   retryPending?: boolean; pendingConfirmation?: boolean; unavailable?: boolean; onRetry?: () => void
 }) {
@@ -30,6 +32,7 @@ export function DraftExplanation({ messageId, messageText, editedText = messageT
             ? <p className="draft-explanation-note">Original text was not saved, so later edits cannot be checked.</p>
             : null)}
       </> : <p className="draft-explanation-note">{(pendingConfirmation || retryPending) ? 'No assessment was saved for this question.' : 'No explanation was saved for this draft.'}</p>}
+      {decision && <DecisionNote title="Message and timing" decision={decision} />}
       {(facts.length > 0 || sources.length > 0) && (
         <details className="draft-explanation-sources" onPointerDown={e => e.stopPropagation()}>
           <summary>Facts and sources</summary>

@@ -1,3 +1,5 @@
+import { DecisionNote } from '../../components/DecisionNote'
+import { when } from '../../lib/decisionEvidence'
 // The conversation agent, in D. Every control today's ConversationAgentControls carries, on the
 // same RPCs (wb/dms/conversationAgentData): Pause, Resume, Take over, Hand back, Stop contact
 // (danger confirm), Approve the proposed action (confirm), edit the proposed reply + Save edit,
@@ -91,6 +93,20 @@ export function AgentPanel({ card, onChanged, now = Date.now() }: { card: Conver
             <p>{action.payload.kind === 'react_post' ? 'Post' : 'Message'} {action.payload.target_id} · reaction <b>{action.payload.reaction}</b></p>
           )}
           {(action.payload.kind === 'wait' || action.payload.kind === 'handoff' || action.payload.kind === 'close') && <p>{action.payload.reason}</p>}
+          <DecisionNote key={action.id} title="Why this action" decision={{
+            rows: [
+              ['Conversation', when(card.latest_inbound?.at) ? 'Last incoming message · ' + when(card.latest_inbound?.at) : null],
+              ['Evidence', action.source_snippets.length ? action.source_snippets.length + ' saved source excerpts are available below.' : 'No source excerpt accompanies this action.'],
+              ['Approval', gate.allowed ? 'The action is open for review and matches the current conversation and policy versions.' :
+                unknown || inFlight || action.status !== 'draft' ? describeAction(action, now) : gate.reason],
+              ['Limit', ['reply','react_message','react_post'].includes(action.kind) ? 'The record shows the proposed action. It does not explain why it was preferred over waiting.' : null],
+            ],
+            change: unknown || inFlight ? 'Wait for the provider record before deciding whether anything is outstanding.'
+              : action.status === 'sent' ? 'A later reply would be the basis for a new action.'
+              : action.expected_revision !== card.revision || action.policy_version !== card.policy_version ? 'A fresh proposal needs to match the current conversation and policy.'
+              : action.kind === 'wait' ? 'A new request from the prospect could end the reason to wait.'
+              : 'A new message or a change of owner can invalidate this proposal. Recheck the latest conversation before approval.',
+          }} />
           {action.source_snippets.length > 0 && (
             <details className="dm-agent-ev"><summary>Evidence · {action.source_snippets.length}</summary>
               {action.source_snippets.map(s => <p key={`${action.id}-${s.id}`}><small className="dm-lbl">{s.label}</small> {s.snippet}</p>)}

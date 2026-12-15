@@ -1,3 +1,5 @@
+import { DecisionNote } from '../../components/DecisionNote'
+import { when } from '../../lib/decisionEvidence'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchHotNow, hotNowProof, skipHotNow, type HotNowCard } from '../../lib/hotNow'
 import { onResume } from '../../lib/resume'
@@ -41,6 +43,15 @@ export function HotNow() {
  return <>{unread&&<Failed compact what="the hot stories" onRetry={retry}/>}{cards.length>0&&<section aria-label="Hot now" className="hn-list">{(all?cards:cards.slice(0,2)).map(c=><article className="hn" key={c.event_id} data-hot-now data-lane={c.lane} aria-busy={busy===c.draft_id}>
  <div className="hn-top"><strong>Hot now</strong><span>SwishDM <span className="hn-person">for Jonathan</span></span><time dateTime={c.post_by} title={`Review by ${warsawHm(c.post_by)} Warsaw`} aria-label={`Review by ${warsawHm(c.post_by)} Warsaw`}>By {warsawHm(c.post_by)}</time></div>
  <h2>{c.headline}</h2><p className="hn-why">{c.validation.buyer_reason}</p>
+ <DecisionNote title="Why this story now" decision={{
+   rows: [
+     ['Source check', when(c.validation.validated_at)],
+     ['People and discussions', c.validation.independent_people + ' independent people across ' + c.validation.original_threads + ' threads. ' + c.validation.qualified_people + ' were identified as buyers or practitioners.'],
+     ['Timing signal', c.validation.traction_route === 'growing_people' ? 'More people joined the discussion between checks.' : c.validation.traction_route === 'substantive_replies' ? 'At least five people contributed substantive replies in one thread.' : c.validation.traction_route === 'above_baseline' ? 'The discussion exceeded its usual engagement baseline.' : null],
+     ['Limit', 'Current attention cannot establish buying intent. The evidence check lasts one hour.'],
+   ],
+   change: 'A correction in the sources or an expired check calls for fresh evidence. The review deadline is ' + when(c.post_by) + '.',
+ }} />
  <div className="hn-bottom"><span className="hn-proof">{hotNowProof(c.validation)}</span><div className="hn-acts"><button className="d-btn hn-quiet" onClick={()=>setSelected({card:c,evidence:true})}>View evidence</button><button className="d-btn hn-quiet" disabled={busy===c.draft_id} onClick={()=>skip(c)}>Skip</button><button className="d-btn d-btn-p" onClick={()=>setSelected({card:c,evidence:false})}>Review post</button></div></div>
  </article>)}{cards.length>2&&<button className="d-btn hn-quiet" onClick={()=>setAll(!all)}>{all?'Show fewer':`View all ${cards.length} stories`}</button>}</section>}
  {selected&&<HotNowReview card={selected.card} evidenceFirst={selected.evidence} now={now} onClose={closeReview} onChanged={reload}/>}</>

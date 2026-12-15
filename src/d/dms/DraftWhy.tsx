@@ -1,3 +1,4 @@
+import { replyDecision } from '../../lib/replyDecision'
 // "Why this draft · written by …" (./Explain, today's DraftExplanation) and "Where this came from"
 // (mock `.df-src`). Only the explicit display projection of the evidence; never raw reasoning.
 import { useState } from 'react'
@@ -28,7 +29,7 @@ export function DraftWhy({ t, draft, edited, onRetry, v4 = false }: { t: Thread;
   const n = learned.length + exemplars.length + (facts ? 1 : 0) + x.sources.length
   return (
     <>
-      <Explain messageId={draft.id} messageText={draft.message_text} editedText={edited} evidence={draft.draft_evidence}
+      <Explain key={draft.id} decision={replyDecision(t, draft, edited)} messageId={draft.id} messageText={draft.message_text} editedText={edited} evidence={draft.draft_evidence}
         unavailable={draft.draft_evidence_unavailable} onRetry={onRetry} by={origin(draft)} v4={v4} />
       <DraftSignals t={t} draft={draft} />
       {n > 0 && (

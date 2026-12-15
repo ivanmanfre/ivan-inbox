@@ -1,3 +1,4 @@
+import { InboundWhy } from '../../components/InboundWhy'
 /* The rarer ledgers, each a sheet from the foot bar: Delivery by lane, Daily
    ledger, Send log, Recurring problems. Plus the inbound decisions list (not
    drawn in the mock; the Inbound band's "Each decision" opens it). Read-only. */
@@ -37,6 +38,7 @@ function DecisionsSheet({ seat, onClose }: { seat: Seat; onClose: () => void }) 
       <p>{x.reason ?? 'no reason recorded'}{x.score != null ? ` · score ${x.score}` : ''}{x.detail ? ` · ${x.detail}` : ''}</p>
       {x.quote && <p className="dl-quote">“{x.quote}”</p>}
       {(x.judged_blind || x.surfaced) && <p className="dl-m">{x.judged_blind && <span className="dl-al">judged without a profile</span>}{x.judged_blind && x.surfaced ? ' · ' : ''}{x.surfaced && 're-admitted by hand'}</p>}
+      <InboundWhy item={x} />
       {x.link ? <a className="dl-more" href={x.link} target="_blank" rel="noreferrer">Open profile ↗</a> : <p className="dl-m dl-dimt">no profile link</p>}
     </div>
   )

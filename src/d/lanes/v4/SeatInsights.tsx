@@ -1,3 +1,5 @@
+import { DecisionNote, type Decision } from '../../../components/DecisionNote'
+import { insightDecision } from './insightDecision'
 /* ==========================================================================
    src/d/lanes/v4/SeatInsights.tsx — Individual Per-Seat Improvement Analysis.
 
@@ -19,6 +21,7 @@ export type SeatInsightItem = {
   tone: InsightTone
   tag: string
   title: string
+  decision?: Decision
   detail: string
 }
 
@@ -129,8 +132,8 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         id: 'supply-feeding',
         tone: 'warn',
         tag: 'Supply',
-        title: `0 ready reserve — live harvesting is feeding invites`,
-        detail: `${h.active ? `${h.active_label ?? 'Harvester running now'}. ` : ''}Leads are going out as soon as they qualify (${h.qualified_24h > 0 ? `+${h.qualified_24h} qualified in 24h` : 'active feed'}). Expand Harvest logs below to watch incoming leads.`,
+        title: `No ready leads · collection activity detected`,
+        detail: `${h.active ? `${h.active_label ?? 'Harvester running now'}. ` : ''}Recent collection activity is visible (${h.qualified_24h > 0 ? `+${h.qualified_24h} qualified in 24h` : 'active feed'}). Expand Harvest logs below to watch incoming leads.`,
       })
     } else if (input.ready === 0) {
       items.push({
@@ -138,7 +141,7 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         tone: 'urgent',
         tag: 'Supply',
         title: 'Lead queue is empty (0 ready)',
-        detail: 'No verified ready leads left to send. Check harvest runs below or widen anchor/topic sources so daily sends do not stall.',
+        detail: 'No verified ready leads remain. Review the most recent collection and release records.',
       })
     } else if (input.ready <= 5) {
       const awaitTxt = input.awaitingRelease && input.awaitingRelease > 0 ? ` (+${input.awaitingRelease} awaiting release)` : ''
@@ -192,8 +195,8 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         id: 'poster-gap',
         tone: 'opportunity',
         tag: 'Targeting',
-        title: `Low ${accLabel} tied to low poster share (${posters}%)`,
-        detail: `Only ${posters}% of recent invitees posted in the last 30 days. Prioritizing active LinkedIn posters is the fastest lever to lift ${input.name}’s acceptance rate.`,
+        title: `Low ${accLabel} · ${posters}% active posters`,
+        detail: 'The two rates moved into the low range together. Check how the invited group compares with earlier batches.',
       })
     } else if (primaryAcc < 14 && posters != null && posters >= 55) {
       items.push({
@@ -201,7 +204,7 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         tone: 'opportunity',
         tag: 'Conversion',
         title: `Strong poster share (${posters}%), but low ${accLabel}`,
-        detail: `Invitees are active on LinkedIn, so sourcing isn’t the main drag. Audit ${input.name}’s invite note angle, profile headline, or connection context.`,
+        detail: 'Many invitees post regularly. That leaves several possible explanations for low acceptance, including audience fit and timing.',
       })
     } else if (acc3d != null && acc3dShift < 0) {
       items.push({
@@ -220,8 +223,8 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         tag: 'Acceptance',
         title: `Strong ${accLabel}${posters != null ? ` on ${posters}% posters` : ''}`,
         detail: acc7d != null && acc3d != null
-          ? `Recent pace matches well against 7d matured acceptance (${acc7d}%). Current targeting and framing are working.`
-          : 'Targeting and invite framing are resonating well with this audience.',
+          ? `The seven-day comparison is ${acc7d}%. The groups have had different amounts of time to respond.`
+          : 'Acceptance cleared the dashboard threshold. The reason is still open.',
       })
     } else if (posters != null && posters < 35) {
       items.push({
@@ -229,7 +232,7 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         tone: 'opportunity',
         tag: 'Targeting',
         title: `Poster share is light (${posters}%)`,
-        detail: `Shifting more sends toward people who posted in the last 30 days typically lifts acceptance above ${primaryAcc}%.`,
+        detail: 'Few recent invitees had posted in the preceding month. The effect on acceptance is unknown.',
       })
     }
   }
@@ -243,7 +246,7 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         tone: 'good',
         tag: 'Replies',
         title: `Strong accepted→reply rate (${rate}% · ${input.replied}/${input.accepted})`,
-        detail: `${input.name}’s post-accept conversations are converting cleanly. Keep daily invite consistency high to scale volume.`,
+        detail: 'A relatively high share of accepted connections replied. Check how many replies led to a real conversation.',
       })
     } else if (rate < 20) {
       items.push({
@@ -251,7 +254,7 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         tone: 'opportunity',
         tag: 'Replies',
         title: `Accepted→reply rate at ${rate}% (${input.replied}/${input.accepted})`,
-        detail: 'Room to improve first-message conversion after acceptance — review DM1 opener timing and relevance.',
+        detail: 'Fewer than one in five accepted connections replied. The counts alone cannot explain why.',
       })
     }
   } else if (!input.isStudio && input.replyRate72h != null && (input.messaged72h ?? 0) >= 10) {
@@ -261,7 +264,7 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         tone: 'good',
         tag: 'Replies',
         title: `High ≤72h reply rate (${input.replyRate72h.toFixed(1)}%)`,
-        detail: 'DM sequence is converting accepted leads strongly — maintaining steady invite inflow is the main growth multiplier.',
+        detail: 'The share of people replying within 72 hours is above the dashboard threshold.',
       })
     } else if (input.replyRate72h < 12) {
       items.push({
@@ -269,7 +272,7 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
         tone: 'opportunity',
         tag: 'Replies',
         title: `≤72h reply rate is soft (${input.replyRate72h.toFixed(1)}%)`,
-        detail: 'Accepted prospects are responding below target — test a tighter DM1 hook tied to the post they engaged with.',
+        detail: 'The 72-hour reply rate is below the dashboard threshold. Review the conversations before attributing this to the message.',
       })
     }
   }
@@ -325,7 +328,7 @@ export function analyzeSeat(input: SeatAnalysisInput): SeatAnalysis {
   return {
     headline: `${lead.title}${waitingSuffix}`,
     tone: lead.tone,
-    items: top,
+    items: top.map(item => ({ ...item, decision: insightDecision(item.id, input) })),
   }
 }
 
@@ -369,6 +372,7 @@ export function SeatInsights({
               <b>{item.title}</b>
             </div>
             <p>{item.detail}</p>
+            {item.decision && <DecisionNote title="Why this assessment" decision={item.decision} />}
           </motion.div>
         ))}
       </div>

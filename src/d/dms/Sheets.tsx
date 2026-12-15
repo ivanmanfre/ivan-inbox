@@ -1,3 +1,5 @@
+import { DecisionNote } from '../../components/DecisionNote'
+import { fitDecision } from '../../lib/decisionEvidence'
 // Two sheets from the ⋯ menu: Context (fit, scan, your note + the coordinator's lane lines) and
 // Conversation agent (owner, mode, state; Pause / Resume / Stop contact). Reads and writes are
 // today's: fetchProspectContext / fetchScan / saveOperatorNote (lib/context) and
@@ -49,7 +51,7 @@ export function ContextSheet({ t, all, onClose }: { t: Thread; all: readonly Thr
   useEffect(() => { if (ctx && hold) { noteRef.current?.focus(); noteRef.current?.scrollIntoView({ block: 'center' }) } }, [ctx, hold])
   useEffect(() => {
     let live = true
-    setFailed(false); setCtx(null); setStore(null)
+    setFailed(false); setCtx(null); setStore(null); setScan(null); setVertical(null)
     // Store numbers are a bonus row: a failed or empty read just leaves the row out.
     Promise.resolve().then(() => fetchStoreNumbers(t.prospect_id)).then(s => { if (live) setStore(s) }).catch(() => {})
     fetchProspectContext(t.prospect_id).then(async c => {
@@ -76,6 +78,7 @@ export function ContextSheet({ t, all, onClose }: { t: Thread; all: readonly Thr
       <div className="dm-ctx">
         {failed ? <Failed what="this person's context" onRetry={() => setN(x => x + 1)} /> : !ctx ? <Skeleton lines={5} /> : <>
           {(arm || stop) && <div className="dm-ctx-lines">{arm && <p>{arm}</p>}{stop && <p>{stop}</p>}</div>}
+          <DecisionNote title="Fit and timing" decision={fitDecision(ctx)} />
           <dl>
             <div><dt>Fit</dt><dd>{ctx.icp_score != null ? `${ctx.icp_score} / 10` : 'not scored'}{ctx.icp_reasoning ? <small>{ctx.icp_reasoning}</small> : null}</dd></div>
             <div><dt>Role</dt><dd>{ctx.title || ctx.headline || 'unknown'}</dd></div>

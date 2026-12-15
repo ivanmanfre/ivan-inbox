@@ -1,3 +1,4 @@
+import { replyDecision } from '../../lib/replyDecision'
 /* ==========================================================================
    src/wb/dms/DraftCard.tsx — S35: the list card and the two bars.
 
@@ -223,7 +224,7 @@ export function DraftCard({ thread, onOpenThread, refresh }: {
             <span className="a-pre a-body-t"><Linkified text={draft.message_text} /></span>
             <span className="a-dms-cue"><Icon name="edit" size={16} />Tap to edit</span>
           </button>
-          <DraftExplanation messageId={draft.id} messageText={draft.message_text} evidence={draft.draft_evidence} unavailable={draft.draft_evidence_unavailable} onRetry={refresh} />
+          <DraftExplanation decision={replyDecision(thread, draft, draft.message_text)} messageId={draft.id} messageText={draft.message_text} evidence={draft.draft_evidence} unavailable={draft.draft_evidence_unavailable} onRetry={refresh} />
           {error && (
             <Banner tone="urgent" icon="error">{error}</Banner>
           )}
