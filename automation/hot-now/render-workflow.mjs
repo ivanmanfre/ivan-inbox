@@ -53,12 +53,20 @@ s=s.replace('tokenDup(e.headline, recentDone)', 'tokenDup(e.headline, recentDone
 s=s.replace(' }, recentDone);',' }, recentDone.filter(r=>r.id!==(previous&&previous.id)));')
 const anchor="  if (decision === 'hot' && !dupOf) {"
 s=s.replace(anchor,`  let market=null;
-  if(!dupOf && Number(e.fit)>=7 && marketAttempts<2 && Date.now()<DEADLINE-150000){
+  const checkSkipped = dupOf ? 'This story is a duplicate.'
+    : !(Number(e.fit)>=7) ? (e.fit==null || !Number.isFinite(Number(e.fit)) ? 'No usable fit score.' : 'Fit was '+Number(e.fit)+'. The market check requires at least 7.')
+    : marketAttempts>=2 ? 'Both market checks for this run were already used.'
+    : Date.now()>=DEADLINE-150000 ? 'Less than 150 seconds remained for a market check.'
+    : null;
+  if(checkSkipped) {
+    reason=('Kept on watch. '+checkSkipped+(reason ? ' '+reason : '')).slice(0,400);
+  } else {
    marketAttempts++;
-   try{market=await verifyMarket({headline:e.headline,primary_url:prim,source_published_at:Number.isFinite(storyMs)?new Date(storyMs).toISOString():null,post_by:Number.isFinite(postBy)?new Date(postBy).toISOString():''},mergeId);}catch(err){reason='Market check unavailable: '+String(err.message||err).slice(0,160);}
+   try{market=await verifyMarket({headline:e.headline,primary_url:prim,source_published_at:Number.isFinite(storyMs)?new Date(storyMs).toISOString():null,post_by:Number.isFinite(postBy)?new Date(postBy).toISOString():''},mergeId);}catch{reason='Kept on watch. The market check did not finish.';}
   }
   decision = !dupOf && market && market.validation.status==='validated' ? 'hot' : 'watch';
-  if(market)reason=market.validation.status==='validated'?market.validation.buyer_reason:market.validation.failure_reasons.join(', ');
+  if(market)reason=market.validation.status==='validated'?market.validation.buyer_reason:
+    (market.validation.failure_reasons.join(', ') || 'Kept on watch. The market check did not validate the story.');
   if (decision === 'hot' && !dupOf) {`)
 s=s.replace("    if (postBy <= NOW + 2 * HOUR)","    if(previous && previous.draft_id){status='held';}\n    else if (postBy <= NOW + 2 * HOUR)")
 s=s.replace("source_published_at: new Date(storyMs).toISOString()", "source_published_at: Number.isFinite(storyMs)?new Date(storyMs).toISOString():null")

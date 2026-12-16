@@ -10,7 +10,7 @@ const fields = {
   signal: 'Signal', interaction: 'Interaction', author: 'Post author', query: 'Search', selection: 'Why this post',
   buyer: 'Buyer fit', screen: 'Screening', check: 'Check', profile_available: 'Profile available',
   original_verdict: 'First verdict', need: 'Need', objection: 'Objection', next: 'Next step',
-  fit: 'Fit', reach: 'Reach', gap: 'Gap', purpose: 'Purpose', format: 'Format', people: 'People',
+  fit: 'Fit', heat: 'Heat', reach: 'Reach', gap: 'Gap', purpose: 'Purpose', format: 'Format', people: 'People',
   threads: 'Threads', step: 'Sequence step', route: 'Route', channel: 'Channel', revision: 'Conversation revision',
   sources: 'Sources', input_time: 'Input time', source_time: 'Source time', due: 'Due', version: 'Model or rule',
 }
@@ -23,6 +23,8 @@ function parse(raw: unknown) {
   })
 }
 function value(field: string, raw: unknown) {
+  if (field === 'screen' && raw === 'exec_nonowner') return 'The role looked executive, but the screen found no sign of ownership.'
+  if (field === 'screen' && raw === 'bizdev_nonbuyer') return 'The screen classified this business development role as a non-buyer.'
   if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw)
   if (['source_time','due','input_time'].includes(field)) return when(raw)
   return ['interaction','channel','route','signal','format'].includes(field) ? words(raw)?.replace(/_/g,' ') : words(raw)
@@ -32,7 +34,7 @@ function Snapshot({ entry }: { entry: Entry }) {
   return <div className="decision-snapshot">
     <strong>{entry.decision.replace(/_/g,' ')}</strong>
     <time dateTime={entry.at}>{when(entry.at)}</time>
-    <p>{entry.reason ?? 'The automation saved the outcome without a separate reason.'}</p>
+    {(entry.reason || !words(entry.evidence.screen)) && <p>{entry.reason ?? 'The automation saved the outcome without a separate reason.'}</p>}
     {Object.entries(fields).map(([field,label]) => {
       const shown = value(field,entry.evidence[field])
       return shown && <div key={field}><b>{label}</b> {shown}</div>

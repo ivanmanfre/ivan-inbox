@@ -40,3 +40,11 @@ it('aborts on account change and never displays the last account’s results', a
   expect(signal?.aborted).toBe(true)
   expect(v.container.querySelector('details')?.open).toBe(false)
 })
+it('explains a saved screening code even when there was no free-text rationale', async () => {
+  const screened = {...entry,decision:'Screened',reason:null,evidence:{screen:'exec_nonowner'}}
+  rpc.mockReturnValue({abortSignal:async()=>({data:[screened]})})
+  render(<DecisionHistory surface="prospect" client="ivan" id={id} />)
+  fireEvent.click(screen.getByText('Decision history'))
+  expect(await screen.findByText(/no sign of ownership/)).toBeTruthy()
+  expect(screen.queryByText(/without a separate reason/)).toBeNull()
+})

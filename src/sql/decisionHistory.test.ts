@@ -23,7 +23,7 @@ create table outreach_messages (ai_model text, channel text, created_at timestam
 create table outreach_prospects (connection_sent_at timestamptz, campaign_id uuid, created_at timestamptz, enrichment_data jsonb, icp_reasoning text, icp_score int4, icp_score_at_send int4, id uuid, score_frozen_at timestamptz, scored_at timestamptz, scored_at_at_send timestamptz, scorer_version text, scorer_version_at_send text, skip_reason text, stage text, trigger_type text);
 create table rise_supply_events (anchor text, decision_reason text, event_kind text, evidence_kind text, gate_version text, occurred_at timestamptz, prospect_id uuid);
 create table swishdm_lead_candidates (anchor_name text, client_id text, created_at timestamptz, decision text, decision_reason text, engagement text, gate_status text, id uuid, post_url text, prospect_id uuid);
-create table swishdm_trend_events (created_at timestamptz, decision text, id uuid, market_validation jsonb, post_by timestamptz, reason text, status text);
+create table swishdm_trend_events (scores jsonb, run_id text, created_at timestamptz, decision text, id uuid, market_validation jsonb, post_by timestamptz, reason text, status text);
 create table transcripts (brief jsonb, created_at timestamptz, id uuid, source text);
 `
 beforeAll(async () => {
@@ -31,6 +31,7 @@ beforeAll(async () => {
   await db.exec(`insert into outreach_campaigns(id) values ('${id}');
     insert into outreach_prospects(id,campaign_id,icp_score,icp_reasoning) values ('${id}','${id}',4,'Old assessment');`)
   await db.exec('begin;'+readFileSync('db/314_decision_history.sql','utf8')+'commit;')
+  await db.exec('begin;'+readFileSync('db/315_story_decision_history.sql','utf8')+'commit;')
   await db.exec("set fixture.allowed='yes'")
 }, 30000)
 afterAll(() => db.close())
@@ -81,7 +82,7 @@ it('records each source projection and keeps superseding manual decisions separa
    insert into client_ideas(id,client_id,score_breakdown) values ('${id}','arch','{"fit_reason":"Practical case study"}');
    insert into carousel_drafts(id,taxonomy) values ('${id}','{"brain_brief":{"why_this_post":"Buyer asked"}}');
    insert into transcripts(id,brief) values ('${id}','{"fit_score":6,"pain":["slow onboarding"]}');
-   insert into swishdm_trend_events(id,decision,market_validation) values ('${id}','swishdm','{"buyer_reason":"Three buyers asked"}');
+   insert into swishdm_trend_events(id,decision,market_validation) values ('${id}','hot','{"status":"validated","buyer_reason":"Three buyers asked"}');
    insert into outreach_email_reply_intent(message_id,client_id,intent,reason) values ('${id}','ivan','question','They need detail');
    insert into rise_supply_events(prospect_id,event_kind,decision_reason) values ('${id}','eligible','Size confirmed');
    insert into swishdm_lead_candidates(prospect_id,client_id,decision,decision_reason) values ('${id}','swishdm','keep','Brand owner');`)
@@ -104,4 +105,16 @@ it('requires operator access and cannot be queried directly by an app role', asy
   await db.exec("reset role; set role anon")
   await expect(read('intent',msg)).rejects.toThrow(/permission denied/)
   await db.exec("reset role; set fixture.allowed='yes'")
+})
+
+it('keeps the reason for watching a story separate from earlier buyer interest', async () => {
+  await db.exec(`insert into swishdm_trend_events(id,decision,run_id,scores,market_validation)
+    values ('${msg}','hot','a','{"fit":9}','{"status":"validated","buyer_reason":"Three buyers asked"}');
+    update swishdm_trend_events set decision='watch',reason='Both checks used',run_id='b',scores='{"fit":8,"heat":0}' where id='${msg}';
+    update swishdm_trend_events set market_validation='{"status":"watch","buyer_reason":"Still relevant","independent_people":1}' where id='${msg}';
+    update swishdm_trend_events set reason=reason where id='${msg}';`)
+  const rows=await read('story',msg,'swishdm')
+  expect(rows.map(r=>r.reason)).toEqual(['Both checks used','Both checks used','Three buyers asked'])
+  expect(rows[1].evidence).toEqual({fit:8,heat:0})
+  expect(rows[0].evidence).toMatchObject({buyer:'Still relevant',people:1,check:'watch'})
 })
