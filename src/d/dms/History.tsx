@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { useReplySource } from '../../hooks/useReplySources'
 import { touchLabel } from '../../lib/replySources'
 import { ReplySourceContent, ReplySourceLine, knownSource } from './ReplySourceSummary'
@@ -341,6 +342,10 @@ function HistoryRead({ onSendAnyways, onDiscardHeld, onEditHeld, heldLater = fal
                   : parts.map((p, i) => <span key={i} className="dm-bub">{i > 0 && <br />}<Linkified text={p} /></span>)}
               </div>}
               {files && !edit && <Attachments files={files} />}
+              {inb && m.reply_intent && <DecisionHistory surface="intent" client={m.client_id} id={m.id}
+                title={'Why it was labelled ' + m.reply_intent.replace(/_/g,' ')} />}
+              {!inb && m.sent_at && m.ai_model && m.ai_model !== 'manual_mirror' &&
+                <DecisionHistory surface="draft" client={m.client_id} id={m.id} title="Why this draft" />}
               {showMeta && (!email || firstObs || latestObs) ? <div className="dm-b-meta">
                 {showKind && !email && <i>{kind}</i>}
                 {st && !email && <i className={st.fail ? 'dm-i-fail' : undefined}>{st.text}</i>}

@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../../components/DecisionHistory'
 import { DecisionNote } from '../../../components/DecisionNote'
 import { planDecision } from '../selectionDecision'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -179,7 +180,7 @@ export function PlanPanel({ item, read, lane, onClose, onChanged }: Props) {
           <P s={source} muted />
           {quote && <blockquote className="pl2-q pl2-pn-quote">{quote}</blockquote>}
           <P s={brief} />
-          <DecisionNote key={item.key} title="Evidence and timing" decision={planDecision(b, item.evidence)} />
+          <DecisionNote key={item.key} title="Evidence and timing" decision={planDecision(b, item.evidence)}>{item.draftId && <DecisionHistory surface="post" client={lane} id={item.draftId} />}</DecisionNote>
           {item.draftId && <details open={sourceOpen} onToggle={e => setSourceOpen(e.currentTarget.open)}>
             <summary className="pl2-link">Original source</summary>
             {sourceOpen && <OriginalSource key={item.draftId} draftId={item.draftId} />}

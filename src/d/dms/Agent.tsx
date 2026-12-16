@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { DecisionNote } from '../../components/DecisionNote'
 import { when } from '../../lib/decisionEvidence'
 // The conversation agent, in D. Every control today's ConversationAgentControls carries, on the
@@ -106,7 +107,7 @@ export function AgentPanel({ card, onChanged, now = Date.now() }: { card: Conver
               : action.expected_revision !== card.revision || action.policy_version !== card.policy_version ? 'A fresh proposal needs to match the current conversation and policy.'
               : action.kind === 'wait' ? 'A new request from the prospect could end the reason to wait.'
               : 'A new message or a change of owner can invalidate this proposal. Recheck the latest conversation before approval.',
-          }} />
+          }}><DecisionHistory surface="action" client={card.client_id} id={action.id} /></DecisionNote>
           {action.source_snippets.length > 0 && (
             <details className="dm-agent-ev"><summary>Evidence · {action.source_snippets.length}</summary>
               {action.source_snippets.map(s => <p key={`${action.id}-${s.id}`}><small className="dm-lbl">{s.label}</small> {s.snippet}</p>)}

@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { DecisionNote } from '../../components/DecisionNote'
 import { ideaDecision } from './selectionDecision'
 import { useEffect, useState } from 'react'
@@ -71,7 +72,7 @@ export function IdeaDetail({ it, onDone, compact, scores }: { it: IdeaItem; onDo
       </div>}
       {ideaOutlierSource(it) && <p className="cn-cbline"><SourceBadge src={ideaOutlierSource(it)} /></p>}
       {!compact && <EarlyReadChip read={it.patternRead} lane={it.lane} />}
-      <DecisionNote title={it.saved ? 'Why this is pinned' : it.rank != null ? 'Why this ranking' : 'Why this idea'} decision={ideaDecision(it)} />
+      <DecisionNote title={it.saved ? 'Why this is pinned' : it.rank != null ? 'Why this ranking' : 'Why this idea'} decision={ideaDecision(it)}>{!it.outlier && <DecisionHistory surface="idea" client={it.lane} id={it.id} title="Scoring history" />}</DecisionNote>
       <IdeaFacts it={it} scores={scores} />
       {!it.outlier && !it.generating && it.lane === 'ivan' && (
         <input className="cn-note" value={note} onChange={e => setNote(e.target.value)} placeholder="Optional note, steers the curator, and is logged as the reject reason" aria-label="Note" />

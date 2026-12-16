@@ -53,6 +53,8 @@ export type CallBrief = {
   triggers?: string[] | null
   objections?: string[] | null
   fit_score?: number | null
+  fit_reason?: string | null
+  fit_limit?: string | null
   proposal_hook?: string | null
   next_step?: string | null
   industry?: string | null

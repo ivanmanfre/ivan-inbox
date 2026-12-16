@@ -1,8 +1,9 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { DecisionNote } from '../../components/DecisionNote'
 import { brainDraftSource, isBrainPost, type DraftSource } from '../../lib/brainDraft'
 import './brain-draft.css'
 
-export function BrainDraftBadge({ draft }: { draft: DraftSource }) {
+export function BrainDraftBadge({ draft }: { draft: DraftSource & { id?: string; client_id?: string | null } }) {
   if (!isBrainPost(draft)) return null
   const source = brainDraftSource(draft)
   return <section className="cn-brain-draft" aria-label="Content brain source" data-brain-draft={true}>
@@ -19,6 +20,6 @@ export function BrainDraftBadge({ draft }: { draft: DraftSource }) {
       change: source.isOutlier ? 'Check whether the account has its own example for the claim before reusing the angle.'
         : source.why ? 'Check the final draft against the selection reason if the hook or example has changed.'
         : 'A saved selection reason would clarify which part of the source informed this draft.',
-    }} />
+    }}>{draft.id && <DecisionHistory surface="post" client={draft.client_id ?? "ivan"} id={draft.id} />}</DecisionNote>
   </section>
 }

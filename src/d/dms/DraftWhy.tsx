@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { replyDecision } from '../../lib/replyDecision'
 // "Why this draft · written by …" (./Explain, today's DraftExplanation) and "Where this came from"
 // (mock `.df-src`). Only the explicit display projection of the evidence; never raw reasoning.
@@ -31,6 +32,7 @@ export function DraftWhy({ t, draft, edited, onRetry, v4 = false }: { t: Thread;
     <>
       <Explain key={draft.id} decision={replyDecision(t, draft, edited)} messageId={draft.id} messageText={draft.message_text} editedText={edited} evidence={draft.draft_evidence}
         unavailable={draft.draft_evidence_unavailable} onRetry={onRetry} by={origin(draft)} v4={v4} />
+      <DecisionHistory surface="draft" client={draft.client_id} id={draft.id} title="Draft decision history" />
       <DraftSignals t={t} draft={draft} />
       {n > 0 && (
         <div className="dm-src">

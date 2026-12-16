@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { DecisionNote } from '../../components/DecisionNote'
 import { when } from '../../lib/decisionEvidence'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -51,7 +52,7 @@ export function HotNow() {
      ['Limit', 'Current attention cannot establish buying intent. The evidence check lasts one hour.'],
    ],
    change: 'A correction in the sources or an expired check calls for fresh evidence. The review deadline is ' + when(c.post_by) + '.',
- }} />
+ }}><DecisionHistory surface="story" client={c.lane} id={c.event_id} /></DecisionNote>
  <div className="hn-bottom"><span className="hn-proof">{hotNowProof(c.validation)}</span><div className="hn-acts"><button className="d-btn hn-quiet" onClick={()=>setSelected({card:c,evidence:true})}>View evidence</button><button className="d-btn hn-quiet" disabled={busy===c.draft_id} onClick={()=>skip(c)}>Skip</button><button className="d-btn d-btn-p" onClick={()=>setSelected({card:c,evidence:false})}>Review post</button></div></div>
  </article>)}{cards.length>2&&<button className="d-btn hn-quiet" onClick={()=>setAll(!all)}>{all?'Show fewer':`View all ${cards.length} stories`}</button>}</section>}
  {selected&&<HotNowReview card={selected.card} evidenceFirst={selected.evidence} now={now} onClose={closeReview} onChanged={reload}/>}</>

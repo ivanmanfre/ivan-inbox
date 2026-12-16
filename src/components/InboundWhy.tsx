@@ -1,3 +1,4 @@
+import { DecisionHistory } from './DecisionHistory'
 import type { InboundDecision } from '../lib/inbound'
 import { when, words } from '../lib/decisionEvidence'
 import { DecisionNote } from './DecisionNote'
@@ -23,5 +24,5 @@ export function InboundWhy({ item }: { item: InboundDecision }) {
       : passed ? 'A later clarification that they are selling to us would change the buyer assessment.'
       : 'A concrete request for pricing or help in the conversation would be a reason to revisit the filter.',
     caution: item.judged_blind || !words(item.reason),
-  }} />
+  }}><DecisionHistory surface={request ? "prospect" : "triage"} client={item.client_id} id={item.id} /></DecisionNote>
 }

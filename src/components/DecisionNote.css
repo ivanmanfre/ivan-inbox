@@ -24,3 +24,10 @@ div.decision-body > div > span { font:inherit; white-space:pre-line; color:inher
 div.decision-body .decision-change { border-top:1px solid var(--line,#8885); padding-top:7px }
 details.decision-note[data-caution] .decision-body { border-inline-start-color:var(--warn,#b5813d) }
 @media (pointer:coarse) { details.decision-note > summary { min-height:40px } }
+details.decision-history { font:400 13px/1.48 var(--f,system-ui); overflow-wrap:anywhere; white-space:normal }
+details.decision-history > summary { font-size:12px; color:inherit }
+.decision-snapshot { display:block; padding:9px 10px; margin-block:6px; border-inline-start:2px solid var(--line,#8885) }
+.decision-snapshot > time { display:block; font-size:12px; opacity:.8 }
+.decision-snapshot > p { font:inherit; margin:6px 0 }
+.decision-snapshot > div { font-size:12px; margin-top:3px }
+.decision-snapshot b { font-weight:550; margin-right:4px }

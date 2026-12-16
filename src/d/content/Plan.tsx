@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { DecisionNote } from '../../components/DecisionNote'
 import { planDecision } from './selectionDecision'
 import { useCallback, useEffect, useState } from 'react'
@@ -55,7 +56,7 @@ function SlotCard({ s, lane, onChanged, ideaFormat }: { s: PlanSlot; lane: Lane;
       <b className="cn-plan-topic">{displayTitle(s.topic)}</b>
       <p className="cn-plan-why"><small>Why now</small>{s.why_now}</p>
       <Evidence ev={s.evidence} />
-      <DecisionNote title="Evidence and timing" decision={planDecision(s.brain ?? null, s.evidence)} />
+      <DecisionNote title="Evidence and timing" decision={planDecision(s.brain ?? null, s.evidence)}>{s.draft_id && <DecisionHistory surface="post" client={lane} id={s.draft_id} />}</DecisionNote>
       <span className="cn-plan-meta">{formatWord(s.format)} · {pictureWord(s.picture)}</span>
     </div>
     <div className="cn-plan-acts">

@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { DecisionNote } from '../../components/DecisionNote'
 import { useState } from 'react'
 import { label } from '../../lib/labels'
@@ -58,16 +59,17 @@ export function CallRoom({ row, clean = false }: { row: CallRow; clean?: boolean
           {kv.length > 0 && <dl className="sl-kv">{kv.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
           <DecisionNote title="How to read this call" decision={{
             rows: [
+              ['Why this fit score', b.fit_reason],
               ['Call evidence', [list(b.pain)[0], list(b.triggers)[0]].filter(Boolean).join(' · ') || 'No need or trigger was extracted.'],
               ['Objections raised', list(b.objections).join(' · ')],
               ['Next step in the notes', b.next_step],
-              ['Still uncertain', b.fit_score != null ? 'The brief records a fit score without a breakdown. It cannot confirm buying authority or an approved budget.' : 'This brief has no fit score. These are extracted notes from the call.'],
+              ['Still uncertain', b.fit_reason ? 'This assessment reflects what was said on the call. Verify any unconfirmed buying authority or budget.' : b.fit_score != null ? 'The brief records a fit score without a breakdown. It cannot confirm buying authority or an approved budget.' : 'This brief has no fit score. These are extracted notes from the call.'],
             ],
-            change: list(b.objections).length ? 'Check whether the buyer resolved the objection before relying on the proposed next step.'
+            change: typeof b.fit_limit === 'string' && b.fit_limit.trim() ? b.fit_limit : list(b.objections).length ? 'Check whether the buyer resolved the objection before relying on the proposed next step.'
               : !b.decision_maker ? 'Confirmation of who can approve the work would clarify who needs to be involved.'
               : !b.timeline ? 'A date agreed with the buyer would clarify the timing.'
               : 'A confirmed next step with the decision maker would strengthen the timing assessment.',
-          }} />
+          }}><DecisionHistory surface="call" client="ivan" id={row.id} /></DecisionNote>
           <Lines head="What hurts" items={list(b.pain)} />
           <Lines head="What they run on" items={list(b.stack)} />
           <Lines head="What set this off" items={list(b.triggers)} />

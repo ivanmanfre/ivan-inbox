@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { DecisionBody } from '../../components/DecisionNote'
 import { when, words } from '../../lib/decisionEvidence'
 import type { OpsDraft } from '../../lib/ops'
@@ -19,5 +20,6 @@ export function CommentWhy({ d }: { d: OpsDraft }) {
       change: !fit ? 'Check whether their current role is relevant before using this suggestion.'
         : 'Read the full post and recent comments. If the author already covered the point, reconsider what the comment adds.',
     }} />
+    <DecisionHistory surface="review" client={d.client_id} id={d.id} />
   </details>
 }

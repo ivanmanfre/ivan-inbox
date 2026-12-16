@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { DecisionNote } from '../../components/DecisionNote'
 import { fitDecision } from '../../lib/decisionEvidence'
 // Two sheets from the ⋯ menu: Context (fit, scan, your note + the coordinator's lane lines) and
@@ -78,7 +79,7 @@ export function ContextSheet({ t, all, onClose }: { t: Thread; all: readonly Thr
       <div className="dm-ctx">
         {failed ? <Failed what="this person's context" onRetry={() => setN(x => x + 1)} /> : !ctx ? <Skeleton lines={5} /> : <>
           {(arm || stop) && <div className="dm-ctx-lines">{arm && <p>{arm}</p>}{stop && <p>{stop}</p>}</div>}
-          <DecisionNote title="Fit and timing" decision={fitDecision(ctx)} />
+          <DecisionNote title="Fit and timing" decision={fitDecision(ctx)}><DecisionHistory surface="prospect" client={t.client_id} id={t.prospect_id} /></DecisionNote>
           <dl>
             <div><dt>Fit</dt><dd>{ctx.icp_score != null ? `${ctx.icp_score} / 10` : 'not scored'}{ctx.icp_reasoning ? <small>{ctx.icp_reasoning}</small> : null}</dd></div>
             <div><dt>Role</dt><dd>{ctx.title || ctx.headline || 'unknown'}</dd></div>

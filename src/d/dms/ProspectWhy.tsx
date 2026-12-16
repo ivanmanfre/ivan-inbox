@@ -1,3 +1,4 @@
+import { DecisionHistory } from '../../components/DecisionHistory'
 import { useEffect, useState } from 'react'
 import { DecisionBody, DecisionNote } from '../../components/DecisionNote'
 import { supabase } from '../../lib/supabase'
@@ -34,5 +35,6 @@ function Lookup({ id, client, score, signal }: Props) {
     {open && (record === undefined ? <span role="status">Reading fit and timing…</span> : record === null
       ? <div>Fit details unavailable. <button type="button" className="d-btn" onClick={() => { setRecord(undefined); retry(n => n + 1) }}>Try again</button></div>
       : <DecisionBody decision={fitDecision(record, signal, score)} />)}
+    <DecisionHistory surface="prospect" client={client} id={id} />
   </DecisionNote>
 }
