@@ -483,6 +483,126 @@ describe('Intel source notes', () => {
     expect(sec.getAllByRole('listitem')).toHaveLength(2)
   })
 
+  it('folds repeats by original index and keeps their times and filters available', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), review_scope: { notes: 4 }, segments: [
+      {},
+      { topic: 'Sales', value: 'test', at: '01:00', detail: 'Ask about fit.' },
+      { topic: 'Sales', value: 'test', at: '03:30', detail: 'Ask about fit again.', repeat_of: 1 },
+      { topic: 'Trials', value: 'know', at: '04:03', detail: 'Another example.', repeat_of: 1, call: 'Q&A' },
+      { topic: 'Trials', value: 'test', detail: 'Compare trial lengths.' },
+    ] } }, { layout: 'phone' })
+    const sec = within(await screen.findByRole('region', { name: 'Source notes' }))
+    expect(sec.getByText('2 of 4')).toBeTruthy()
+    expect(sec.queryByText(/The review recorded/)).toBeNull()
+    expect(sec.queryByText('Ask about fit again.')).toBeNull()
+    expect(sec.queryByText('Another example.')).toBeNull()
+    const primary = sec.getByText('Compare trial lengths.')
+    const toggle = sec.getByRole('button', { name: 'Show 2 repeated notes', expanded: false })
+    fireEvent.click(toggle)
+    expect(sec.getAllByRole('listitem')).toHaveLength(4)
+    expect(sec.getByRole('link', { name: '03:30' }).getAttribute('href')).toContain('t=210s')
+    expect(sec.getByText('Worth knowing · Q&A')).toBeTruthy()
+    fireEvent.click(sec.getByRole('button', { name: 'Hide 2 repeated notes', expanded: true }))
+    expect(sec.getByText('Compare trial lengths.')).toBe(primary)
+    fireEvent.change(sec.getByLabelText('Filter by topic'), { target: { value: '1' } })
+    expect(sec.getByText('Compare trial lengths.')).toBeTruthy()
+    fireEvent.change(sec.getByLabelText('Filter by value'), { target: { value: '1' } })
+    expect(sec.queryByText('No notes match these filters.')).toBeNull()
+    fireEvent.click(sec.getByRole('button', { name: 'Show 1 repeated note' }))
+    expect(sec.getAllByRole('listitem')).toHaveLength(1)
+    expect(sec.getByText('Another example.')).toBeTruthy()
+    expect(sec.getByRole('link', { name: '04:03' }).getAttribute('href')).toContain('t=243s')
+  })
+
+  it('keeps malformed references, cycles and chains visible while folding direct references', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), segments: [
+      { detail: 'Primary' }, {},
+      { detail: 'Empty target', repeat_of: 1 },
+      { detail: 'Missing target', repeat_of: 42 },
+      { detail: 'Self', repeat_of: 4 },
+      { detail: 'Cycle A', repeat_of: 6 },
+      { detail: 'Cycle B', repeat_of: 5 },
+      { detail: 'Negative', repeat_of: -1 },
+      { detail: 'Fraction', repeat_of: 0.5 },
+      { detail: 'Wrong type', repeat_of: '0' as unknown as number },
+      { detail: 'Repeat', repeat_of: 0 },
+      { detail: 'Chain', repeat_of: 10 },
+    ] } })
+    const sec = within(await screen.findByRole('region', { name: 'Moments weighed' }))
+    expect(sec.getAllByRole('listitem')).toHaveLength(10)
+    expect(sec.queryByText('Repeat')).toBeNull()
+    expect(sec.getByRole('button', { name: 'Show 1 repeated note' })).toBeTruthy()
+  })
+
+  it('identifies older preview-only reviews without implying timed video coverage', async () => {
+    const limit = 'Only public preview stills were available. They have no reliable timestamps.'
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), review_scope: {
+      visuals: 'sampled', visual_frames: 3, limitations: [limit],
+    } } })
+    const sec = within(await screen.findByRole('region', { name: 'Source notes' }))
+    expect(sec.getByText(/3 public preview stills checked/)).toBeTruthy()
+    expect(sec.getByText(limit)).toBeTruthy()
+    expect(sec.queryByText(/video frames/)).toBeNull()
+  })
+
+  it('distinguishes preview stills and a summary-only keep from linked evidence', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), review_scope: {
+      visuals: 'sampled', visual_source: 'preview', visual_frames: 1, explanation: 'summary only',
+    } } })
+    const sec = within(await screen.findByRole('region', { name: 'Source notes' }))
+    expect(sec.getByText(/1 public preview still checked/)).toBeTruthy()
+    expect(sec.getByText(/no reliable timestamps/)).toBeTruthy()
+    expect(sec.getByText(/Only a summary was saved/)).toBeTruthy()
+  })
+
+  it('dates the evidence check relative to the original decision and identifies timed frames', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), review_scope: {
+      visuals: 'sampled', visual_source: 'timed', visual_frames: 2, explanation: 'retrospective',
+    } } })
+    const sec = within(await screen.findByRole('region', { name: 'Source notes' }))
+    expect(sec.getByText(/2 timestamped video frames checked/)).toBeTruthy()
+    expect(sec.getByText(/evidence was checked after the original decision/)).toBeTruthy()
+  })
+
+  it('keeps the original linked observation and timestamp available across filters', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), segments: [
+      {}, { topic: 'Sales', at: '01:15', who: 'Host', detail: 'Start with fit.' },
+      { topic: 'Hiring', detail: 'Time to hire.' },
+    ], review_scope: { explanation: 'linked', evidence_index: 1 } } })
+    const sec = within(await screen.findByRole('region', { name: 'Source notes' }))
+    const evidence = within(sec.getByRole('group', { name: 'Evidence for this decision' }))
+    fireEvent.change(sec.getByLabelText('Filter by topic'), { target: { value: '1' } })
+    expect(sec.getAllByRole('listitem')).toHaveLength(1)
+    expect(evidence.getByText('Host')).toBeTruthy()
+    expect(evidence.getByText('Start with fit.')).toBeTruthy()
+    expect(evidence.getByRole('link', { name: '01:15' }).getAttribute('href')).toContain('t=75s')
+  })
+
+  it('marks a later match without attributing it to the original decision', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), review_scope: {
+      explanation: 'retrospective', evidence_index: 0,
+    } } })
+    const sec = within(await screen.findByRole('region', { name: 'Source notes' }))
+    const evidence = within(sec.getByRole('group', { name: 'Evidence matched later' }))
+    expect(evidence.getByText('Shows the before and after of the sorting step.')).toBeTruthy()
+    expect(sec.queryByText('Evidence for this decision')).toBeNull()
+  })
+
+  it('skips invalid evidence references without presenting another note as evidence', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), review_scope: {
+      explanation: 'linked', evidence_index: 8,
+    } } })
+    const sec = within(await screen.findByRole('region', { name: 'Source notes' }))
+    expect(sec.queryByText('Evidence for this decision')).toBeNull()
+    expect(sec.getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  it('omits the keep cue on dropped cards', async () => {
+    mount({ ...cardDropped, item: { ...itemOf(cardDropped), review_scope: { explanation: 'summary only' } } })
+    const sec = within(await screen.findByRole('region', { name: 'Source notes' }))
+    expect(sec.queryByText(/Only a summary was saved/)).toBeNull()
+  })
+
   it('shows limitations even when the extractor could not save a note', async () => {
     mount({ ...cardVideo, item: { ...itemOf(cardVideo), segments: null, review_scope: {
       completeness: 'unavailable', visuals: 'unavailable', notes: 2, limitations: ['Transcript was cut off.'],

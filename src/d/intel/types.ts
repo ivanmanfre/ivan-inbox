@@ -199,6 +199,8 @@ export type NoteValue = 'implement' | 'test' | 'know' | 'remember'
 export type Segment = {
   at?: string; who?: string; detail?: string; call?: string; offset?: number
   topic?: string; value?: NoteValue
+  /** Zero-based index of the primary observation in the original segments array. */
+  repeat_of?: number
 }
 
 export type ReviewScope = {
@@ -213,6 +215,10 @@ export type ReviewScope = {
   completeness_notes?: number
   visuals?: 'sampled' | 'unavailable'
   visual_frames?: number
+  visual_source?: 'preview' | 'timed'
+  explanation?: 'linked' | 'summary only' | 'retrospective'
+  /** Zero-based index of the evidence in the original segments array. */
+  evidence_index?: number
   limitations?: string[]
 }
 
