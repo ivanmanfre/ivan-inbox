@@ -59,6 +59,7 @@ const RISE: Record<string, string> = {
 // The send monitor's coarse source lanes (rates.ts SOURCE), any seat.
 const SOURCE: Record<string, string> = {
   cold: 'Cold lists: people found by title or company search, no sign they are buying right now.',
+  storeleads_active_cold: 'Found through StoreLeads. The person recently reacted to or commented on a relevant LinkedIn post by someone else.',
   warm_engager: 'People who engaged with posts by creators in the space, scored for fit.',
   competitor_engager: 'People who engaged with competitors\' posts, scored for fit.',
   client_orbit: 'People from the networks of the seat\'s own clients.',

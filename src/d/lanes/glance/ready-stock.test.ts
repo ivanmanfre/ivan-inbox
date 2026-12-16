@@ -17,6 +17,12 @@ describe('fresh qualified stock', () => {
     expect(laneOf(c({ campaign_id: rise, id: 'held' }), x)).toBeNull()
     expect(laneOf(c({ campaign_id: rise }), x)).toEqual({ seat: 'risedtc', lane: 'engager' })
   })
+  it('splits the RISE ready count by receipt without counting a person twice', () => {
+    const rows = [c({ campaign_id: rise, interest_lane: 'storeleads_active_cold' }), c({ campaign_id: rise, id: 'b', interest_lane: 'competitor_engager' })]
+    const ready = readyOf(buildReady(rows, { ...x, riseReadyIds: new Set(['allowed', 'b']), riseReadyCount: 2 }, false), 'risedtc')
+    expect(ready.total).toBe(2)
+    expect(ready.lanes.map(l => l.n)).toEqual([1, 1])
+  })
   it('excludes retry pools from the interest stock list', () => {
     const r = buildReady([c()], x, false)
     r.lanes.push({ seat: 'ivan', lane: 'retry', label: 'Warm invite retry', n: 25, capped: false, campaignId: null, off: null })

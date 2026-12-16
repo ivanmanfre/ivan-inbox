@@ -18,6 +18,13 @@ describe('person-level interest source', () => {
     expect(interestSource('risedtc', { source: 'competitor_engager_mega_r3_apify' })).toBe('competitor_engager')
     expect(interestSource('risedtc', { source: 'rise_partner_search' })).toBeNull()
   })
+  it('uses the founder discovery receipt before the engagement or campaign label', () => {
+    const receipt = { store_signal: { fallback: 'founder_v1' } }
+    expect(interestSource('risedtc', { ...receipt, source: 'rise_warm_engager', engagement_kind: 'reaction', post_id: 'p', anchor: 'creator' })).toBe('storeleads_active_cold')
+    expect(interestSource('swishdm', { ...receipt, source: 'swishdm_anchor_engager' })).toBe('storeleads_active_cold')
+    expect(interestSource('ivan', receipt)).toBeNull()
+    expect(interestSource('risedtc', { store_signal: {}, source: 'profile_view' })).toBe('profile_view')
+  })
   it('uses ARCH provenance even when a warm engager is in the Cold campaign', () => {
     expect(interestSource('arch', { source_kind: 'competitor_post_engager', lane: 'engager_warm' })).toBe('competitor_engager')
     expect(interestSource('arch', { source_kind: 'own_post_engager' })).toBe('own_post_engager')

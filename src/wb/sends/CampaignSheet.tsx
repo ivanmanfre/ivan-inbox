@@ -44,18 +44,21 @@ export function splitsFor(l: PerfLane): { step: string; dims: { dim: string; row
   return dims.length ? { step, dims } : null
 }
 
-export function laneOf(state: PerfState, campaign: string): PerfLane | null {
-  if (state.kind !== 'ready') return null
-  return state.data.lanes.find(l => l.campaigns.includes(campaign)) ?? null
+export function lanesOf(state: PerfState, campaign: string): PerfLane[] {
+  return state.kind === 'ready' ? state.data.lanes.filter(l => l.campaigns.includes(campaign)) : []
 }
 
 function Performance({ state, c }: { state: PerfState; c: CampaignPerf }) {
   if (state.kind === 'loading') return <p className="a-camp-meta">Reading reply rates…</p>
   if (state.kind === 'failed') return <p className="a-camp-meta a-sev-urgent">Couldn't read reply rates: {state.message}</p>
-  const lane = laneOf(state, c.campaign_name)
-  if (!lane) {
+  const lanes = lanesOf(state, c.campaign_name)
+  if (!lanes.length) {
     return <p className="a-camp-meta">No DM from this campaign is old enough to judge yet. A DM counts 7 days after it went out.</p>
   }
+  return <>{lanes.map(lane => <LanePerformance key={lane.lane} lane={lane} c={c} />)}</>
+}
+
+function LanePerformance({ lane, c }: { lane: PerfLane; c: CampaignPerf }) {
   const others = lane.campaigns.filter(n => n !== c.campaign_name).map(shortName)
   const split = splitsFor(lane)
   return (

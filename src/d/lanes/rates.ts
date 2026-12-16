@@ -34,6 +34,7 @@ import type { Range } from './model'
 export type RateRow = { key: string; label: string; info?: string | null; hit: number; base: number; pct: number | null; sent: number; young?: number }
 
 const SOURCE: Record<string, string> = {
+  storeleads_active_cold: 'StoreLeads active cold',
   cold: 'Cold', warm_engager: 'Warm engagers', competitor_engager: 'Competitor engagers', client_orbit: 'Client orbit',
   partner: 'CMO partners', profile_view: 'Profile views', inbound: 'Inbound', unclassified: 'No lane recorded',
 }

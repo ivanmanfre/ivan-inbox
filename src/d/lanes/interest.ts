@@ -1,12 +1,14 @@
 import type { Seat } from '../seats'
 
-export type InterestSource = 'own_post_engager' | 'competitor_engager' | 'profile_view' | 'content_signal'
+export type InterestSource = 'storeleads_active_cold' | 'own_post_engager' | 'competitor_engager' | 'profile_view' | 'content_signal'
 export type InterestEvidence = {
+  store_signal?: { fallback?: string | null } | null
   trigger_type?: string | null; source?: string | null; source_kind?: string | null; lane?: string | null
   engagement_kind?: string | null; post_id?: string | null; anchor?: string | null; company_first?: boolean | null
 }
 
 export function interestSource(seat: Seat, e: InterestEvidence): InterestSource | null {
+  if ((seat === 'risedtc' || seat === 'swishdm') && e.store_signal?.fallback === 'founder_v1') return 'storeleads_active_cold'
   if (seat === 'ivan') {
     if (e.trigger_type === 'profile_view' || e.source === 'profile_view') return 'profile_view'
     if (e.trigger_type === 'content_signal') return 'content_signal'
@@ -30,6 +32,7 @@ export function interestSource(seat: Seat, e: InterestEvidence): InterestSource 
 }
 
 export const INTEREST_LABEL: Record<InterestSource, string> = {
+  storeleads_active_cold: 'StoreLeads active cold',
   own_post_engager: 'Warm engagers', competitor_engager: 'Competitor / anchor engagers',
   profile_view: 'Profile views', content_signal: 'Content interest',
 }

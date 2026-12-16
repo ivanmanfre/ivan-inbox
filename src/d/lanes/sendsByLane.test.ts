@@ -24,6 +24,14 @@ describe('invites sent, by lane', () => {
     expect(mixOf(arch, 'arch', '7d', NOW).total).toBe(3)
   })
 
+  it('counts StoreLeads separately within the same RISE campaign and preserves the total', () => {
+    const rows = ['storeleads_active_cold', 'competitor_engager', 'competitor_engager'].map(lane =>
+      ({ campaign_id: 'a', lane, sent_at: at('2026-09-28T07:00:00Z'), vertical: null }))
+    const m = mixOf({ campaigns: {}, rows }, 'risedtc', 'today', NOW)
+    expect(m.total).toBe(3)
+    expect(m.lanes.map(l => [l.label, l.n])).toEqual([['Competitor / anchor engagers', 2], ['StoreLeads active cold', 1]])
+  })
+
   it('Ivan and Rise use source provenance and do not show expansion sends', () => {
     const rise: SeatSends = { campaigns: { a: 'RiseDTC — Competitor Engagers', b: 'RiseDTC — Company Expansion' }, rows: [
       { campaign_id: 'a', sent_at: at('2026-09-28T08:00:00Z'), lane: 'competitor_engager', vertical: null },

@@ -139,10 +139,14 @@ export function buildReady(rows: Cand[], x: Ctx, capped: boolean): ReadyRead {
     const [seat, lane] = k.split('|') as [Seat, keyof typeof INTEREST_LABEL]
     const off = x.satNy && lane !== 'profile_view' ? sat(lane) : lane === 'profile_view' && x.cfg.profile_view_send_enabled !== 'true' ? 'switched off' : null
     return { seat, lane, label: INTEREST_LABEL[lane], n: xs.length, capped, campaignId: top(xs), off,
-      candidate: seat === 'risedtc' && lane !== 'competitor_engager' }
+      candidate: seat === 'risedtc' && lane !== 'competitor_engager' && lane !== 'storeleads_active_cold' }
   })
   const warm = lanes.find(l => l.seat === 'risedtc' && l.lane === 'competitor_engager')
-  if (warm && x.riseReadyCount != null) { warm.n = Math.min(warm.n, x.riseReadyCount); warm.capped = false }
+  const stores = lanes.find(l => l.seat === 'risedtc' && l.lane === 'storeleads_active_cold')
+  if (x.riseReadyCount != null) {
+    if (stores) { stores.n = Math.min(stores.n, x.riseReadyCount); stores.capped = false }
+    if (warm) { warm.n = Math.min(warm.n, x.riseReadyCount - (stores?.n ?? 0)); warm.capped = false }
+  }
   return { lanes, saturdayNy: x.satNy }
 }
 
@@ -242,7 +246,7 @@ export async function fetchReady(now = Date.now()): Promise<ReadyRead> {
 /** One seat's lanes, busiest first; the total counts only lanes the sender would pick today. Governor warm-only drops Ivan's cold. */
 export function readyOf(r: ReadyRead, seat: Seat, _gov?: GovernorRow | null): ReadySeat {
   const lanes = r.lanes.filter(l => l.seat === seat && l.lane in INTEREST_LABEL).map(l =>
-    seat === 'risedtc' && l.lane !== 'competitor_engager' ? { ...l, candidate: true } : l)
+    seat === 'risedtc' && l.lane !== 'competitor_engager' && l.lane !== 'storeleads_active_cold' ? { ...l, candidate: true } : l)
     .sort((a, b) => Number(Boolean(a.off)) - Number(Boolean(b.off)) || b.n - a.n)
   return { total: lanes.filter(l => !l.off && !l.candidate).reduce((a, l) => a + l.n, 0), lanes }
 }

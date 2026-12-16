@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { laneOf, splitsFor } from './CampaignSheet'
+import { lanesOf, splitsFor } from './CampaignSheet'
 import type { PerfLane, PerfState } from '../../lib/outreachPerf'
 
 const cell = (step: string, n: number) => ({ step, n, replies: 1, rate: 1 / n, positive_n: 0, positive_rate: null, viewed_n: 0, viewed_rate: null, base_n: 0, base_replies: 0, base_rate: 0, status: 'ok' as const })
@@ -16,9 +16,14 @@ const ready: PerfState = { kind: 'ready', data: { ok: true, client_id: 'ivan', d
 
 describe('campaign sheet', () => {
   it('finds the lane that carries the campaign, and nothing for one it does not', () => {
-    expect(laneOf(ready, 'Warm - Kyle Engagers')?.lane).toBe('harvest')
-    expect(laneOf(ready, 'Poland — Agencies (Cold)')).toBeNull()
-    expect(laneOf({ kind: 'loading' }, 'Warm - Kyle Engagers')).toBeNull()
+    expect(lanesOf(ready, 'Warm - Kyle Engagers')[0]?.lane).toBe('harvest')
+    expect(lanesOf(ready, 'Poland — Agencies (Cold)')).toEqual([])
+    expect(lanesOf({ kind: 'loading' }, 'Warm - Kyle Engagers')).toEqual([])
+  })
+  it('shows both sources sharing a campaign', () => {
+    if (ready.kind !== 'ready') throw new Error('fixture')
+    const cold = { ...lane, lane: 'StoreLeads active cold' }
+    expect(lanesOf({ ...ready, data: { ...ready.data, lanes: [lane, cold] } }, lane.campaigns[0])).toEqual([lane, cold])
   })
   it('splits the biggest step only, busiest first, without unknown or variant rows', () => {
     const s = splitsFor(lane)
