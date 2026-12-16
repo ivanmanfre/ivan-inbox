@@ -9,6 +9,7 @@ import { Sheet } from '../ui/Sheet'
 import { Skeleton } from '../ui/states'
 import { warsawDayTime } from '../ui/time'
 import { useToast } from '../ui/toast'
+import Benchmarks from './Benchmarks'
 import CardPane from './CardPane'
 import { Classic } from './Classic'
 import { COPY_HEAD, COPY_TAIL, deskSub, deskTitle, libQueryPatch, librarySub, parseLibQuery, viewOf } from './deskModel'
@@ -21,7 +22,7 @@ import './intel.css'
 // D · INTEL. The place opens on the Desk: what the feed kept since the last pass, then what that pass found.
 // The Library is every card with its status. The page as it was (the old lists) is one link away.
 //
-// Which of the three draws is decided by the route and by nothing else (deskModel.viewOf): no query = the Desk,
+// Which view draws is decided by the route and by nothing else (deskModel.viewOf): no query = the Desk,
 // view=library = the Library, view=classic or any tab key = the old lists. A failed read never swaps the page:
 // it shows the saved copy with a line, or the Failed state with a link to the old lists.
 // Reads: intel_desk_v1 (useIntelLive), intel_library_v1, intel_card_v1, intel_note_body_v1 (db/20261212_intel_rpcs.sql).
@@ -56,8 +57,9 @@ function copyByCommand(text: string): boolean {
 }
 
 function IntelShell({ layout, route, navigate }: PlaceProps) {
-  const view = viewOf(route.query) === 'library' ? 'library' : 'desk'
-  const live = useIntelLive(true)
+  const view = viewOf(route.query)
+  const benchmarking = view === 'benchmarks'
+  const live = useIntelLive(!benchmarking)
   const toast = useToast()
   const routeKey = route.query.toString()
 
@@ -182,12 +184,13 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
   }, [layout, close])
 
   const snap = live.snap
-  useReportFailed('intel', live.failed ? 1 : 0)
+  useReportFailed('intel', !benchmarking && live.failed ? 1 : 0)
 
   // Every hook is above this line. From here on it is drawing only.
-  const go = (to: 'desk' | 'library') => {
+  const go = (to: 'desk' | 'library' | 'benchmarks') => {
     const q = new URLSearchParams(query.current)
-    if (to === 'library') q.set('view', 'library')
+    if (to === 'benchmarks') q.delete('card')
+    if (to !== 'desk') q.set('view', to)
     else q.delete('view')
     navigate(dHash('intel', null, q))
   }
@@ -197,6 +200,7 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
     <nav className="its-tabs" aria-label="Intel views">
       <button type="button" className={view === 'desk' ? 'its-on' : ''} aria-current={view === 'desk' ? 'page' : undefined} onClick={() => go('desk')}>Desk</button>
       <button type="button" className={view === 'library' ? 'its-on' : ''} aria-current={view === 'library' ? 'page' : undefined} onClick={() => go('library')}>Library</button>
+      <button type="button" className={benchmarking ? 'its-on' : ''} aria-current={benchmarking ? 'page' : undefined} onClick={() => go('benchmarks')}>Benchmarks</button>
       <a className="its-old" href={CLASSIC_HASH} onClick={toClassic}>Old lists</a>
     </nav>
   )
@@ -227,7 +231,9 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
   )
 
   let body
-  if (view === 'library') {
+  if (benchmarking) {
+    body = <Benchmarks key={routeKey} initial={route.query} patch={patch} searchRef={searchRef} />
+  } else if (view === 'library') {
     // The key is the address of the last real navigation: a link to other filters mounts a Library that reads them.
     body = <LibraryView key={routeKey} layout={layout} load={fetchLibrary} initial={libArgs.current} onArgs={onArgs} openId={openId} onOpen={open} searchRef={searchRef} />
   } else if (snap) {
@@ -251,16 +257,16 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
     body = <Skeleton lines={8} label="Reading intel" />
   }
 
-  const pane = openId
+  const pane = !benchmarking && openId
     ? <CardPane key={openId} id={openId} layout={layout} loadCard={loadCard} loadNote={fetchNoteBody} onClose={close} onCopy={copy} />
     : null
 
   return (
     <div className={`its-page its-${layout}`}>
-      <AnswerRow title={snap ? deskTitle(snap) : 'Intel'} sub={snap ? (view === 'library' ? librarySub(snap) : deskSub(snap)) || undefined : undefined} />
+      <AnswerRow title={benchmarking ? 'Intel' : snap ? deskTitle(snap) : 'Intel'} sub={!benchmarking && snap ? (view === 'library' ? librarySub(snap) : deskSub(snap)) || undefined : undefined} />
       {tabs}
       <div className={`its-main${pane && layout === 'desktop' ? ' its-has-pane' : ''}`}>
-        <div className="its-list" onCopy={onCopyEvent}>{staleLine}{handBox}{body}</div>
+        <div className="its-list" onCopy={benchmarking ? undefined : onCopyEvent}>{!benchmarking && staleLine}{!benchmarking && handBox}{body}</div>
         {pane && layout === 'desktop' && <aside className="its-pane" aria-label="Card">{pane}</aside>}
       </div>
       {layout === 'phone' && <Sheet open={pane != null} onClose={close} title="Card" side="bottom" className="its-sheet">{pane}</Sheet>}

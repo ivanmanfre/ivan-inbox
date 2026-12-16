@@ -263,4 +263,4 @@ export type LoadNoteBody = (ask: NoteAsk) => Promise<NoteBody | null>
 
 /** Which view the Intel place shows. Chosen by the route only: no query = desk, view=library, view=classic
  *  (or any tab key) = the page as it was before 2026-12-12. */
-export type IntelView = 'desk' | 'library' | 'classic'
+export type IntelView = 'desk' | 'library' | 'benchmarks' | 'classic'

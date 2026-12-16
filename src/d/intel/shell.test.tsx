@@ -443,3 +443,47 @@ describe('T7 · nothing to tap through', () => {
     }
   })
 })
+
+describe('Benchmarks', () => {
+  const study = {
+    id:'test', title:'Replies by industry', publisher:'Example Research', topic:'Outreach',
+    url:'https://example.com/report', period:'2025', sample:'120 invitations',
+    caveat:'Replies include declines.', checked:'2026-12-16',
+    headings:['Industry','Replies'], rows:[['Retail','9%']],
+  }
+  it('opens a standalone report without a Desk read, filters inside rows, and shows the denominator', async () => {
+    h.other = () => ({studies:[study], history:[{dimension:'Overall',label:'All seats',first_day:'2026-01-01',last_day:'2026-02-01',sent_n:100,accepted_n:20,booked_n:1}]})
+    page('#exp/d/intel?view=benchmarks&bq=retail','phone')
+    const title = await screen.findByText('Replies by industry')
+    expect(intelCalls()).toEqual(['intel_benchmarks_v1'])
+    expect(screen.getByText('1.00%')).toBeTruthy()
+    fireEvent.click(title)
+    expect(screen.getByRole('link',{name:/Open Example Research/}).getAttribute('href')).toBe(study.url)
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'no matches'}})
+    expect(screen.queryByText('Replies by industry')).toBeNull()
+    fireEvent.click(screen.getByText('Clear filters'))
+    expect(screen.getByText('Replies by industry')).toBeTruthy()
+  })
+  it('keeps the existing library search when switching, without opening a stale card', async () => {
+    const {navigate} = page('#exp/d/intel?view=library&q=hello&card=abc')
+    fireEvent.click(screen.getByRole('button',{name:'Benchmarks'}))
+    expect(navigate).toHaveBeenCalledWith('#exp/d/intel?view=benchmarks&q=hello')
+  })
+  it('reports the DM reply rate separately from accepted invites', async () => {
+    const row = {dimension:'Overall',label:'All seats',first_day:'2026-05-01',last_day:'2026-05-02',sent_n:40,replied_n:11,booked_n:2}
+    h.other = () => ({studies:[study], history:[], dms:[row,{...row,dimension:'Hour',label:'17:00'}]})
+    page('#exp/d/intel?view=benchmarks')
+    fireEvent.click(await screen.findByText('Our first LinkedIn DMs'))
+    expect(screen.getByText('27.50%')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Group DMs by'),{target:{value:'Hour'}})
+    expect(screen.getByText('17:00')).toBeTruthy()
+  })
+  it('rejects unsafe evidence and retries a failed read', async () => {
+    h.other = () => ({history:[], studies:[{...study,url:'javascript:foo'}]})
+    page('#exp/d/intel?view=benchmarks')
+    const retry = await screen.findByRole('button',{name:'Try again'})
+    h.other = () => ({history:[], studies:[study]})
+    fireEvent.click(retry)
+    expect(await screen.findByText(study.title)).toBeTruthy()
+  })
+})
