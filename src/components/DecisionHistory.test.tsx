@@ -48,3 +48,14 @@ it('explains a saved screening code even when there was no free-text rationale',
   expect(await screen.findByText(/no sign of ownership/)).toBeTruthy()
   expect(screen.queryByText(/without a separate reason/)).toBeNull()
 })
+it('identifies a fixed campaign rule and keeps unknown versions and actual reasons separate', async () => {
+  const draft = {...entry,decision:'Outbound message prepared',reason:null,evidence:{version:'rise_dm1_comp_engager_v3'}}
+  rpc.mockReturnValue({abortSignal:async()=>({data:[draft,{...draft,reason:'They asked for a scan'},
+    {...draft,evidence:{version:'rise_dm1_comp_engager_v4'}}]})})
+  render(<DecisionHistory surface="draft" client="risedtc" id={id} />)
+  fireEvent.click(screen.getByText('Decision history'))
+  expect(await screen.findByText('Campaign rule')).toBeTruthy()
+  expect(screen.getByText(/same first scan offer/)).toBeTruthy()
+  expect(screen.getByText('They asked for a scan')).toBeTruthy()
+  expect(screen.getByText(/without a separate reason/)).toBeTruthy()
+})

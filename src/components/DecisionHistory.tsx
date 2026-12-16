@@ -29,12 +29,31 @@ function value(field: string, raw: unknown) {
   if (['source_time','due','input_time'].includes(field)) return when(raw)
   return ['interaction','channel','route','signal','format'].includes(field) ? words(raw)?.replace(/_/g,' ') : words(raw)
 }
+// Only translate exact, versioned rules recorded on the original write.
+// A campaign assignment explains the template, not the prospect's motivation.
+function savedRule(entry: Entry) {
+  if (!['Outbound message prepared','Invitation prepared'].includes(entry.decision)) return null
+  switch (entry.evidence.version) {
+    case 'rise_dm1_comp_engager_v3':
+      return 'RISE uses the same first scan offer for cold leads and competitor engagers. This lead was in the competitor engagement campaign.'
+    case 'rise_dm1_scan_offer_v3':
+      return 'RISE uses the same first scan offer for cold leads and competitor engagers. This message used the standard scan offer.'
+    case 'swishdm_search_v1 (short offer; store plan, AI check after the accept)':
+      return 'This SwishDM campaign uses a short offer and waits for the connection to be accepted before checking AI recommendations.'
+    case 'swishdm_search_v1 (offer DM1; check found no fair finding)':
+      return 'The check found no fair comparison to share, so SwishDM used its standard first offer.'
+    default:
+      return null
+  }
+}
 function Snapshot({ entry }: { entry: Entry }) {
+  const rule = !entry.reason && savedRule(entry)
   const post = words(entry.evidence.post)
   return <div className="decision-snapshot">
     <strong>{entry.decision.replace(/_/g,' ')}</strong>
     <time dateTime={entry.at}>{when(entry.at)}</time>
-    {(entry.reason || !words(entry.evidence.screen)) && <p>{entry.reason ?? 'The automation saved the outcome without a separate reason.'}</p>}
+    {entry.reason ? <p>{entry.reason}</p> : rule ? <p><b>Campaign rule</b> {rule}</p> :
+      !words(entry.evidence.screen) && <p>The automation saved the outcome without a separate reason.</p>}
     {Object.entries(fields).map(([field,label]) => {
       const shown = value(field,entry.evidence[field])
       return shown && <div key={field}><b>{label}</b> {shown}</div>
