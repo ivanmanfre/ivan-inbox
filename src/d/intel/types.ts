@@ -215,6 +215,7 @@ export type ReviewScope = {
   completeness_notes?: number
   visuals?: 'sampled' | 'unavailable'
   visual_frames?: number
+  visual_method?: 'video' | 'storyboard' | 'preview'
   visual_source?: 'preview' | 'timed'
   explanation?: 'linked' | 'summary only' | 'retrospective'
   /** Zero-based index of the evidence in the original segments array. */

@@ -298,7 +298,7 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
   }, 60_000)
 
   it('passes through all source notes and only the approved coverage fields to operators', async () => {
-    const migration = readFileSync('db/316_intel_review_scope.sql', 'utf8')
+    const migration = readFileSync('db/317_intel_evidence.sql', 'utf8')
     await db.exec(migration)
     await db.exec(migration)
     await actAs('authenticated', '22222222-2222-2222-2222-222222222222')
@@ -309,6 +309,7 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     const scope = {
       medium: 'transcript', available_chars: 12000, read_chars: 11000, notes: 48,
       topics: 50, topics_read: 49, topics_with_notes: 48, completeness: 'partial',
+      explanation: 'linked', evidence_index: 16, visual_source: 'timed', visual_method: 'video',
       visuals: 'sampled', visual_frames: 8, completeness_notes: 3, limitations: ['One topic missing.'],
     }
     await db.query('update intel_items set meta=$2::jsonb where id=$1', [
@@ -318,6 +319,16 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     expect(detail.item?.segments).toEqual(segments)
     expect(detail.item?.review_scope).toEqual(scope)
     expect(JSON.stringify(await desk())).not.toContain('review_scope')
+    const before = { segments, review_scope: scope }
+    await ins(870, { meta: before })
+    const after = { ...before, segments: [...segments, { detail: 'A new visual' }] }
+    const enrich = async (meta: object) => (await one<{ saved: boolean }>(
+      "select intel_enrich_v1($1,'x:870',$2,$3,'What is new 870','Headline 870','keep') saved",
+      [id(870), JSON.stringify(before), JSON.stringify(meta)])).saved
+    expect(await enrich({...after, segments: segments.slice(1)})).toBe(false)
+    expect(await enrich(after)).toBe(true)
+    expect(await enrich(after)).toBe(false)
+    expect((await one<{ ok: boolean }>("select has_function_privilege('authenticated','public.intel_enrich_v1(uuid,text,jsonb,jsonb,text,text,text)','execute') ok")).ok).toBe(false)
   }, 60_000)
 
   it('keeps old writers working, rolls back to 24 columns with every row, and applies again', async () => {

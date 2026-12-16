@@ -34,7 +34,7 @@ function Coverage({ scope, saved }: { scope: ReviewScope; saved: number }) {
     // Older reviews identified previews only in the coverage limits.
     const previewLimit = limits.some(limit => limit.startsWith('Only public preview stills were available.'))
     const preview = scope.visual_source === 'preview' || previewLimit
-    const unit = preview ? 'public preview still' : scope.visual_source === 'timed' ? 'timestamped video frame' : 'sampled video frame'
+    const unit = preview ? 'public preview still' : scope.visual_method === 'storyboard' ? 'storyboard image' : scope.visual_source === 'timed' ? 'timestamped video frame' : 'sampled video frame'
     const frames = scope.visual_frames
     if (count(frames) && frames > 0) parts.push(`${frames} ${unit}${frames === 1 ? '' : 's'} checked`)
     if (preview && !previewLimit) limits.push('Only public preview stills were available. They have no reliable timestamps.')
