@@ -8,6 +8,7 @@ import {
 } from './deskModel'
 import { clock, length, openLabel, thumbUrl, watchUrl } from './model'
 import { NoteReader } from './NoteReader'
+import { SourceNotes } from './SourceNotes'
 import type { CardCheck, CardDetail, CardItem, LoadCard, LoadNoteBody, NoteAsk } from './types'
 import './pane.css'
 
@@ -237,7 +238,6 @@ export default function CardPane(p: CardPaneProps): JSX.Element {
   const earlier = card.checks.slice(1)
   const notes = card.notes ?? []
   const memory = card.memory ?? []
-  const segments = (item.segments ?? []).filter(s => s && (s.at || s.who || s.detail || s.call))
   const age = ageLabel(check ? check.checked_at : item.created_at)
   const meta = [metaLine(item), age].filter(Boolean).join(' · ')
   const proof = check ? proofLine(check.proof) : null
@@ -300,21 +300,7 @@ export default function CardPane(p: CardPaneProps): JSX.Element {
         </section>
       )}
 
-      {segments.length > 0 && (
-        <section className="itp-sec" aria-label="Moments weighed">
-          <h3>Moments weighed</h3>
-          <ul className="itp-checks">
-            {segments.map((s, i) => (
-              <li key={i}>
-                <p>
-                  {has(s.at) && <span className="itp-at">{s.at}</span>} {has(s.who) && <b>{s.who}</b>} {s.detail}
-                </p>
-                {has(s.call) && <p className="itp-quiet">{s.call}</p>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <SourceNotes key={item.id} item={item} videoUrl={item.kind === 'youtube' ? linkOut(item) : null} />
 
       {notes.length + memory.length > 0 && (
         <section className="itp-sec" aria-label="Notes">

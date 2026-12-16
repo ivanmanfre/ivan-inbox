@@ -97,3 +97,13 @@
 
 /* Dark: the quiet grey is under 4.5 on the pane surface, so the small text steps up one grey. */
 html.inbox-native-dark :is(.itp-meta,.itp-quiet,.itp-at,.itp-watch-t i,.itp-field b,.itp-sec h3 i,.itp-chip.is-none){color:var(--t2)}
+
+/* Intel observations keep their source order as the reader narrows the list. */
+.itp-filters{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.itp-filters select{flex:1 1 144px;min-width:0;max-width:100%;height:34px;padding:0 6px;border-radius:var(--r1);border:1px solid var(--line2);background:var(--p1);color:var(--t1);font:500 13px var(--f);text-overflow:ellipsis}
+.itp-phone .itp-filters select{height:44px;font-size:16px}
+.itp-checks h4{margin:2px 0 4px;font:600 14px/1.35 var(--f);color:var(--t1)}
+.itp-checks a.itp-at{color:var(--t2);text-underline-offset:3px}
+.itp-phone .itp-checks a.itp-at{display:inline-block;padding:11px 0;margin:-11px 0;min-width:44px}
+.itp-limits{border-left:2px solid var(--warn);padding-left:10px;font-size:12.5px;color:var(--t2)}
+.itp-limits b{font-weight:600;color:var(--t1)}

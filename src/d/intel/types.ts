@@ -195,7 +195,26 @@ export type NoteRef = {
 
 export type MemoryRef = { path: string; title: string; updated_at: string }
 
-export type Segment = { at?: string; who?: string; detail?: string; call?: string }
+export type NoteValue = 'implement' | 'test' | 'know' | 'remember'
+export type Segment = {
+  at?: string; who?: string; detail?: string; call?: string; offset?: number
+  topic?: string; value?: NoteValue
+}
+
+export type ReviewScope = {
+  medium?: string
+  available_chars?: number
+  read_chars?: number
+  notes?: number
+  topics?: number
+  topics_read?: number
+  topics_with_notes?: number
+  completeness?: 'complete' | 'partial' | 'unavailable' | 'not_run'
+  completeness_notes?: number
+  visuals?: 'sampled' | 'unavailable'
+  visual_frames?: number
+  limitations?: string[]
+}
 
 export type CardItem = IntelRow & {
   /** Null on a Kyle card. The app never links a Kyle card out. */
@@ -205,6 +224,7 @@ export type CardItem = IntelRow & {
   watch_from_sec: number | null
   found_via: string
   segments: Segment[] | null
+  review_scope?: ReviewScope | null
 }
 
 /** intel_card_v1(p_id). item is null when the id is unknown. checks are newest first. */

@@ -34,7 +34,7 @@ type Desk = { counts: Record<string, number>; totals: Record<string, number>; cl
 type Lib = { total: number; rows: Row[]; facets: { status: Record<string, number>; bucket: Record<string, number> } }
 type Rec = { recorded: number; refused: { item_id: string; why: string }[]; counts: Record<string, number> }
 type Card = {
-  item: (Row & { url: string | null; kind: string }) | null
+  item: (Row & { url: string | null; kind: string; segments?: unknown[]; review_scope?: object }) | null
   checks: { status: string; pass: { source: string } }[]
   notes: { kind: string; body: string | null }[]
   memory: { title: string }[]
@@ -295,6 +295,29 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     await actAs('authenticated', OP)
     ok('the fix file applies again after its rollback', (await desk()).counts.new === 1 && (await appSelect()) === 0)
     expect(failed(from)).toEqual([])
+  }, 60_000)
+
+  it('passes through all source notes and only the approved coverage fields to operators', async () => {
+    const migration = readFileSync('db/316_intel_review_scope.sql', 'utf8')
+    await db.exec(migration)
+    await db.exec(migration)
+    await actAs('authenticated', '22222222-2222-2222-2222-222222222222')
+    expect(await err('select intel_card_v1($1)', [id(1)])).toContain('operator_denied')
+    await actAs('authenticated', OP)
+    expect((await card(1)).item?.review_scope).toBeNull()
+    const segments = Array.from({length: 48}, (_, i) => ({ topic: 'Topic ' + i, value: 'know', detail: 'Point ' + i }))
+    const scope = {
+      medium: 'transcript', available_chars: 12000, read_chars: 11000, notes: 48,
+      topics: 50, topics_read: 49, topics_with_notes: 48, completeness: 'partial',
+      visuals: 'sampled', visual_frames: 8, completeness_notes: 3, limitations: ['One topic missing.'],
+    }
+    await db.query('update intel_items set meta=$2::jsonb where id=$1', [
+      id(1), JSON.stringify({segments, review_scope: {...scope, private: 'hidden'}}),
+    ])
+    const detail = await card(1)
+    expect(detail.item?.segments).toEqual(segments)
+    expect(detail.item?.review_scope).toEqual(scope)
+    expect(JSON.stringify(await desk())).not.toContain('review_scope')
   }, 60_000)
 
   it('keeps old writers working, rolls back to 24 columns with every row, and applies again', async () => {

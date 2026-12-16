@@ -432,3 +432,66 @@ describe('Note reader', () => {
     await waitFor(() => expect(screen.queryByText('The note did not load.')).toBeNull())
   })
 })
+
+describe('Intel source notes', () => {
+  it('shows review coverage, sampled frames, and every observation beyond the old limits', async () => {
+    const segments = Array.from({ length: 49 }, (_, i) => ({
+      at: i === 48 ? '1:04:09' : '02:30', detail: 'Finding ' + i,
+      topic: i < 40 ? 'Selling' : 'Hiring', value: 'know' as const,
+    }))
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), segments, review_scope: {
+      medium: 'transcript', available_chars: 20000, read_chars: 19000, topics: 3, topics_read: 2,
+      topics_with_notes: 2, visuals: 'sampled', visual_frames: 12, completeness: 'partial', completeness_notes: 5,
+      limitations: ['Final chapter unavailable.'],
+    } } })
+    const sec = within(await screen.findByRole('region', {name:'Source notes'}))
+    expect(sec.getByText(/19,000 of 20,000 supplied transcript characters reviewed/)).toBeTruthy()
+    expect(sec.getByText(/2 of 3 topics reviewed/)).toBeTruthy()
+    expect(sec.getByText(/2 topics with notes/)).toBeTruthy()
+    expect(sec.getByText(/5 extra notes from the second review/)).toBeTruthy()
+    expect(sec.getByText(/12 sampled video frames checked/)).toBeTruthy()
+    expect(sec.getByText('Final chapter unavailable.')).toBeTruthy()
+    expect(sec.getAllByRole('listitem')).toHaveLength(49)
+    expect(sec.getByRole('link', {name: '1:04:09'}).getAttribute('href')).toContain('t=3849s')
+    expect(sec.getByRole('heading', {name:'Hiring'})).toBeTruthy()
+    fireEvent.change(sec.getByLabelText('Filter by topic'), {target:{value:'1'}})
+    expect(sec.getAllByRole('listitem')).toHaveLength(9)
+    expect(sec.getByText('Finding 48')).toBeTruthy()
+    expect(sec.queryByText('Finding 1')).toBeNull()
+  })
+
+  it('filters by value and keeps older, unclassified notes available', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), segments: [
+      {topic:'Sales', value:'implement', detail:'Use a fit screen.'},
+      {topic:'Sales', value:'test', detail:'Compare trial length.'},
+      {topic:'Costs', value:'know', detail:'Costs varied.'},
+      {topic:'Costs', value:'remember', detail:'Review after renewal.'},
+      {detail:'Older note.'},
+    ] } }, {layout:'phone'})
+    const sec = within(await screen.findByRole('region', {name:'Source notes'}))
+    const select = sec.getByLabelText('Filter by value')
+    for (const [label, expected] of [['Worth implementing','Use a fit screen.'],['Worth testing','Compare trial length.'],
+      ['Worth knowing','Costs varied.'],['Worth remembering','Review after renewal.'],['Unclassified','Older note.']]) {
+      const option = within(select).getByRole('option', {name:label}) as HTMLOptionElement
+      fireEvent.change(select,{target:{value:option.value}})
+      expect(sec.getAllByRole('listitem')).toHaveLength(1)
+      expect(sec.getByText(expected)).toBeTruthy()
+    }
+    fireEvent.change(sec.getByLabelText('Filter by topic'), {target:{value:'0'}})
+    expect(sec.getByText('No notes match these filters.')).toBeTruthy()
+    fireEvent.change(select,{target:{value:''}})
+    expect(sec.getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  it('shows limitations even when the extractor could not save a note', async () => {
+    mount({ ...cardVideo, item: { ...itemOf(cardVideo), segments: null, review_scope: {
+      completeness: 'unavailable', visuals: 'unavailable', notes: 2, limitations: ['Transcript was cut off.'],
+    } } })
+    const sec = within(await screen.findByRole('region', {name:'Source notes'}))
+    expect(sec.getByText('Completeness check unavailable')).toBeTruthy()
+    expect(sec.getByText('Video frames were unavailable.')).toBeTruthy()
+    expect(sec.getByText('Transcript was cut off.')).toBeTruthy()
+    expect(sec.getByText('No source notes were saved.')).toBeTruthy()
+    expect(sec.getByText('The review recorded 2 notes. This card contains 0.')).toBeTruthy()
+  })
+})
