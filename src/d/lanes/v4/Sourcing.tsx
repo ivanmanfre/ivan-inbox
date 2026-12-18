@@ -10,6 +10,8 @@ export type Summary = {
   client:string, at:string, expires:string, next:string, action:string, reason:string, mode:string, warning:boolean,
   sent:number, goal:number, ceiling:number, gap:number, need:number, seats:Seat[], sources:Record<string,number>,
   quality:Quality[], quality_at:string, exception_until?:string, daily:number, weekly:number, monthly:number, fixed?:number,
+  forecast?:{low?:number,high?:number,basis:string,active:number,weeks:number,uncertain:boolean}
+  ordinary_review?:string[], weekday_target?:number, warm_remaining?:number, backup_reliance?:boolean, shadow_room?:number, peak?:number
   stock:{warm:number,backups?:number,pending:number,provider?:string},
   spend:{day:number, week:number, month:number, held?:number, old?:number, outside?:number, label?:string, breakdown?:Record<string,number>}
 }
@@ -19,7 +21,7 @@ const rate = (x:number,n:number) => n ? (100*x/n).toFixed(1)+'% ('+x+'/'+n+')' :
 const stale = (row:Summary, now:number) => !(Date.parse(row.expires)>now) || Date.parse(row.at)>now+60000
 
 export function SourcingRows({rows,now,failed,onSpend}:{rows:Summary[],now:number,failed:boolean,onSpend?:()=>void}) {
-  const attention = rows.filter(r=>failed || stale(r,now) || r.warning || r.spend?.old || r.exception_until)
+  const attention = rows.filter(r=>failed || stale(r,now) || r.warning || r.spend?.old || r.backup_reliance || r.exception_until)
   return <details className="dl4-sourcing dl4-panel">
     <summary>Sourcing <span className={attention.length || failed ? 'attention' : ''}>
       {failed ? 'Update unavailable' : !rows.length ? 'No recent snapshot' : attention.length ?
@@ -35,16 +37,21 @@ export function SourcingRows({rows,now,failed,onSpend}:{rows:Summary[],now:numbe
           <div><small>Warm gap</small><b>{r.gap}</b></div>
         </div>
         <div className="src-track"><i style={{width:100*r.sent/Math.max(r.goal,1)+'%'}}/><i style={{width:100*(r.ceiling-r.sent)/Math.max(r.goal,1)+'%'}}/></div>
+        {r.forecast && <p>{r.forecast.uncertain ? 'Too little history for a range' :
+          <b>Weekly range {r.forecast.low}–{r.forecast.high}</b>} · {r.forecast.basis} · {r.forecast.active} of {r.forecast.weeks} prior weeks active</p>}
+        {r.warm_remaining!=null && <p>Weekday target {r.weekday_target} · {r.warm_remaining} short of an all-post week{r.backup_reliance && <span className="attention"> · Backups above 10%</span>}</p>}
         <p><b>{r.action}</b> · {r.reason} · next {time(r.next)}</p>
         <p>Pending {r.stock.pending} · Backups {r.stock.backups ?? '—'}{r.stock.provider && ' · '+r.stock.provider.replaceAll('_',' ')}</p>
         <p>Day {cash(r.spend.day)} · 7 days {cash(r.spend.week)} · 30 days {cash(r.spend.month)}</p>
         {r.spend.label && <small>{r.spend.label}</small>}
         {r.client==='risedtc' && <p className={r.spend.old?'attention':''}>Settled amounts above · {cash(r.spend.held)} reserved · {r.spend.old} old holds · fixed costs {cash(r.fixed)}</p>}
+        {r.client==='risedtc' && r.shadow_room!=null && <p>24h including holds {cash(r.spend.day+(r.spend.held??0))} · Ordinary room, at most {cash(r.shadow_room)}</p>}
         {r.exception_until && <p className="attention">Extra allowance until {time(r.exception_until)}</p>}
         <details><summary>Senders, sources and outcomes</summary>
           {r.seats.map(s=><p key={s.seat}><b>{senders[s.seat]}</b> {s.sent}/{s.goal} · ceiling {s.ceiling} · {!s.enabled || s.pause_until ? 'Paused' : s.needed_today+' needed today to reach ceiling'}</p>)}
           <p>Sent this week · {Object.entries(r.sources).map(([k,v])=>k.replaceAll('_',' ')+' '+v).join(' · ') || 'None'}</p>
-          {r.daily!=null && <p>{r.mode==='observation'?'Proposed limits':'Limits'} · {cash(r.daily)} daily · {cash(r.weekly)} weekly · {cash(r.monthly)} monthly</p>}
+          {r.daily!=null && <p>{r.mode==='observation'?'Proposed limits':'Limits'} · {cash(r.daily)} daily · {cash(r.weekly)} weekly{r.monthly!=null && <> · {cash(r.monthly)} over 30 days</>}{r.peak!=null && r.peak>r.daily && <> · {cash(r.peak)} exceptional day</>}</p>}
+          {!!r.ordinary_review?.length && <p>Before activation · {r.ordinary_review.join(' · ')}</p>}
           {r.spend.breakdown && <p>30-day costs · {Object.entries(r.spend.breakdown).map(([k,v])=>k+' '+cash(v)).join(' · ')}</p>}
           <small>Mature 30-day cohorts · {new Date(r.quality_at).toLocaleDateString()}</small>
           {r.quality.map(q=><p key={q.src}>{q.src} · Connected 7d {rate(q.c7,q.n7)} · Positive 21d {rate(q.p21,q.n21)} · Booked 60d {rate(q.b60,q.n60)}</p>)}

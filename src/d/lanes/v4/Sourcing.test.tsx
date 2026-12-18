@@ -38,3 +38,17 @@ it('shows only the chosen group, including after switching',async()=>{
  expect(screen.queryByText('156 / 240')).toBeNull()
  expect(screen.getByText('425 / 570')).toBeTruthy()
 })
+it('separates converted arrivals, capacity, proposed spend and blocked activation',()=>{
+ const forecast={basis:'Converted post arrivals + warm ready',active:7,weeks:8,low:171,high:202,uncertain:false}
+ render(<SourcingRows rows={[{...row,forecast,shadow_room:0,peak:40,ordinary_review:['Unresolved charges']}]} now={now} failed={false}/>)
+ expect(screen.getByText('Weekly range 171–202')).toBeTruthy()
+ expect(screen.getByText(/24h including holds \$32.70/)).toBeTruthy()
+ expect(screen.getByText(/Before activation · Unresolved charges/)).toBeTruthy()
+ expect(screen.getByText(/\$40.00 exceptional day/)).toBeTruthy()
+})
+it('suppresses an uncertain forecast',()=>{
+ const forecast={basis:'Historical sends by seat',active:2,weeks:8,uncertain:true}
+ render(<SourcingRows rows={[{...row,forecast}]} now={now} failed={false}/>)
+ expect(screen.queryByText(/Weekly range/)).toBeNull()
+ expect(screen.getByText(/Too little history/)).toBeTruthy()
+})
