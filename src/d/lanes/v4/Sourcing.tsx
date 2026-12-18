@@ -13,7 +13,9 @@ export type Summary = {
   forecast?:{low?:number,high?:number,basis:string,active:number,weeks:number,uncertain:boolean}
   ordinary_review?:string[], weekday_target?:number, warm_remaining?:number, backup_reliance?:boolean, shadow_room?:number, peak?:number
   stock:{warm:number,backups?:number,pending:number,provider?:string},
-  spend:{day:number, week:number, month:number, held?:number, old?:number, outside?:number, label?:string, breakdown?:Record<string,number>}
+  checks?:{weekdays:number, weekend:boolean}, exceptions?:boolean, enforce?:boolean,
+  quality_pass?:boolean, route_ready?:boolean, batch_feasible?:boolean, free_exhausted?:boolean
+  spend:{legacy_usd?:number,legacy_count?:number,day:number, week:number, month:number, held?:number, old?:number, outside?:number, label?:string, breakdown?:Record<string,number>}
 }
 const time = (stamp:string) => new Date(stamp).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })
 const cash = (n?:number) => Number.isFinite(n) ? '$'+n!.toFixed(2) : '—'
@@ -52,6 +54,12 @@ export function SourcingRows({rows,now,failed,onSpend}:{rows:Summary[],now:numbe
           <p>Sent this week · {Object.entries(r.sources).map(([k,v])=>k.replaceAll('_',' ')+' '+v).join(' · ') || 'None'}</p>
           {r.daily!=null && <p>{r.mode==='observation'?'Proposed limits':'Limits'} · {cash(r.daily)} daily · {cash(r.weekly)} weekly{r.monthly!=null && <> · {cash(r.monthly)} over 30 days</>}{r.peak!=null && r.peak>r.daily && <> · {cash(r.peak)} exceptional day</>}</p>}
           {!!r.ordinary_review?.length && <p>Before activation · {r.ordinary_review.join(' · ')}</p>}
+          {r.client==='risedtc' && r.checks && <>
+            <p>Observation · {Math.min(r.checks.weekdays,3)}/3 weekdays · {r.checks.weekend?'Weekend complete':'Full weekend pending'}</p>
+            <p>Exceptional spending {r.exceptions?'enabled':'off'} · {r.quality_pass && r.route_ready?'Quality and cost verified':'Quality and cost evidence pending'} · {r.free_exhausted?'Free sources checked':'Free sources pending'} · {r.batch_feasible?'Batch verified':'Batch check pending'}</p>
+            {r.spend.legacy_usd!=null && r.spend.legacy_usd>0 && <p>Historical estimate · {cash(r.spend.legacy_usd)} across {r.spend.legacy_count} old requests at maximum cost. Outside the last 30 days.</p>}
+            {r.spend.outside!=null && <p>Included in 30 days · {cash(r.spend.outside)} outside the main reservation system</p>}
+          </>}
           {r.spend.breakdown && <p>30-day costs · {Object.entries(r.spend.breakdown).map(([k,v])=>k+' '+cash(v)).join(' · ')}</p>}
           <small>Mature 30-day cohorts · {new Date(r.quality_at).toLocaleDateString()}</small>
           {r.quality.map(q=><p key={q.src}>{q.src} · Connected 7d {rate(q.c7,q.n7)} · Positive 21d {rate(q.p21,q.n21)} · Booked 60d {rate(q.b60,q.n60)}</p>)}

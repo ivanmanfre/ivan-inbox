@@ -52,3 +52,12 @@ it('suppresses an uncertain forecast',()=>{
  expect(screen.queryByText(/Weekly range/)).toBeNull()
  expect(screen.getByText(/Too little history/)).toBeTruthy()
 })
+it('separates the historical provision from live holds and exposes remaining checks',()=>{
+ render(<SourcingRows rows={[{...row,checks:{weekdays:2,weekend:true},exceptions:false,
+   spend:{...row.spend,held:1.75,old:0,legacy_count:11,legacy_usd:5.60,outside:71.17}}]} now={now} failed={false}/>)
+ expect(screen.getByText(/Historical estimate · \$5.60 across 11/)).toBeTruthy()
+ expect(screen.getByText(/\$1.75 reserved · 0 old holds/)).toBeTruthy()
+ expect(screen.getByText(/2\/3 weekdays · Weekend complete/)).toBeTruthy()
+ expect(screen.getByText(/Exceptional spending off/)).toBeTruthy()
+ expect(screen.getByText(/Included in 30 days · \$71.17/)).toBeTruthy()
+})
