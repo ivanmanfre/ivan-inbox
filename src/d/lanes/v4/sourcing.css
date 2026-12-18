@@ -14,3 +14,10 @@
 .src-track{display:flex;background:var(--line);height:5px;border-radius:4px;overflow:hidden;margin-bottom:12px}
 .src-track i{background:var(--accent,var(--t1))}
 .src-track i+i{opacity:.3}
+.src-authors input{background:transparent;color:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;max-width:100%}
+.src-scroll{max-height:380px;overflow:auto;max-width:100%}
+.src-scroll table{border-spacing:0;font:inherit;width:100%;text-align:right}
+.src-scroll :is(td,th){border-bottom:1px solid var(--line);padding:6px;white-space:nowrap}
+.src-scroll th:first-child{text-align:left;position:sticky;left:0;max-width:155px;white-space:normal;overflow-wrap:anywhere;background:var(--panel,var(--bg,#181818))}
+.src-scroll thead th{position:sticky;top:0;background:var(--panel,var(--bg,#181818));z-index:1}
+.src-scroll thead th:first-child{z-index:2}

@@ -74,3 +74,22 @@ it('shows matched receipts separately from retained supplier estimates and expir
   expect(screen.queryByText(/receipts matched/)).toBeNull()
  }
 })
+
+it('loads RISE author results only when opened and keeps unproductive authors searchable',async()=>{
+ const base={profiles:100,failed:0,draws:1,qualified:4,ready:1,sent:2,accepted:1,booked:0,size_held:1,missing:1}
+ vi.mocked(supabase.rpc).mockClear().mockResolvedValueOnce({data:{since:row.at,last:row.at,unattributed:1,rows:[
+  {...base,slug:'test-founder'},{...base,slug:'empty-reads',profiles:0,ready:0,sent:0,qualified:0,accepted:0,missing:0,size_held:0}
+ ]},error:null} as never)
+ render(<SourcingRows rows={[row]} now={now} failed={false}/>)
+ expect(supabase.rpc).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByText('Author yield and store checks'))
+ expect(await screen.findByText('3.00%')).toBeTruthy()
+ expect(supabase.rpc).toHaveBeenCalledWith('operator_rise_yield_v1')
+ fireEvent.change(screen.getByRole('searchbox',{hidden:true}),{target:{value:'EMPTY'}})
+ expect(screen.getByText('empty-reads')).toBeTruthy()
+ expect(screen.queryByText('test-founder')).toBeNull()
+})
+it('keeps author detail off other accounts',()=>{
+ render(<SourcingRows rows={[{...row,client:'ivan'}]} now={now} failed={false}/>)
+ expect(screen.queryByText('Author yield and store checks')).toBeNull()
+})

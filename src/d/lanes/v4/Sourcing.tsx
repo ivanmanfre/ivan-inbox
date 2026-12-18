@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../../lib/supabase'
 import './sourcing.css'
+import { AuthorYield } from './AuthorYield'
 
 const names: Record<string,string> = { risedtc:'RISE', swishdm:'SwishDM', ivan:'Ivan’s team' }
 const senders: Record<string,string> = { risedtc:'Mattan', swishdm:'Jonathan', swishdm_zeke:'Zeke', ivan:'Ivan', anna:'Anna', leah:'Leah' }
@@ -55,6 +56,7 @@ export function SourcingRows({rows,now,failed,onSpend}:{rows:Summary[],now:numbe
         {r.client==='risedtc' && <p className={r.spend.old?'attention':''}>Tracked costs above · {cash(r.spend.held)} reserved · {r.spend.old} old holds · fixed costs {cash(r.fixed)}</p>}
         {r.client==='risedtc' && r.shadow_room!=null && <p>24h including holds {cash(r.spend.day+(r.spend.held??0))} · Ordinary room, at most {cash(r.shadow_room)}</p>}
         {r.exception_until && <p className="attention">Extra allowance until {time(r.exception_until)}</p>}
+        {r.client==='risedtc' && <AuthorYield/>}
         <details><summary>Senders, sources and outcomes</summary>
           {r.seats.map(s=><p key={s.seat}><b>{senders[s.seat]}</b> {s.sent}/{s.goal} · ceiling {s.ceiling} · {!s.enabled || s.pause_until ? 'Paused' : s.needed_today+' needed today to reach ceiling'}</p>)}
           <p>Sent this week · {Object.entries(r.sources).map(([k,v])=>k.replaceAll('_',' ')+' '+v).join(' · ') || 'None'}</p>
