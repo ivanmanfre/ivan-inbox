@@ -13,6 +13,7 @@
      - Live Motion Studio right in the header to dial animation intensity,
        speed, spring feel, live pulse, and rolling numbers in real time.
    ========================================================================== */
+import { Sourcing } from './Sourcing'
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useLanes } from '../../../hooks/useLanes'
@@ -327,6 +328,9 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
             phone={layout === 'phone'}
           />
         )}
+
+        {!setupKey && (inOverview || groupAll || sharedSeat || isStudioSeat(seat)) && gpick.group !== 'arch' &&
+          <Sourcing scope={inOverview ? 'all' : grouped ? gpick.group : 'ivan'} />}
 
         <AnimatePresence mode="wait" initial={false}>
           <motion.div

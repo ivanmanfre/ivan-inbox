@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { Sourcing, SourcingRows, type Summary } from './Sourcing'
+import { supabase } from '../../../lib/supabase'
+vi.mock('../../../lib/supabase', () => ({ supabase: {rpc:vi.fn()} }))
+afterEach(cleanup)
+const now=Date.now()
+const row:Summary={
+ client:'risedtc', at:new Date(now).toISOString(), next:new Date(now+300000).toISOString(),
+ expires:new Date(now+660000).toISOString(),mode:'observation',action:'drain',reason:'Screen pending leads',
+ sent:156,goal:240,ceiling:240,warning:true,need:48,gap:48,stock:{warm:0,backups:34,pending:27},
+ sources:{Posts:120,Backups:24,Partners:12},quality:[],quality_at:new Date().toISOString(),
+ seats:[{seat:'risedtc',enabled:true,sent:156,goal:240,ceiling:240,needed_today:0}],
+ spend:{day:23.4,held:9.3,old:23,week:179,month:740},daily:30,weekly:230,monthly:1000
+}
+it('defaults to collapsed, keeps backup count out of warm stock and opens costs',()=>{
+ const onSpend=vi.fn()
+ const {container}=render(<SourcingRows rows={[row]} now={now} failed={false} onSpend={onSpend}/>)
+ expect(container.querySelector('details')?.open).toBe(false)
+ fireEvent.click(screen.getByText('Sourcing'))
+ expect(screen.getByText('0 / 48')).toBeTruthy()
+ expect(screen.getByText(/Backups 34/)).toBeTruthy()
+ fireEvent.click(screen.getByText(/Spend & Cost/))
+ expect(onSpend).toHaveBeenCalledOnce()
+})
+it('suppresses expired figures',()=>{
+ render(<SourcingRows rows={[row]} now={now+700000} failed={false}/>)
+ expect(screen.queryByText('156 / 240')).toBeNull()
+ expect(screen.getByText(/unavailable or stale/)).toBeTruthy()
+})
+it('shows only the chosen group, including after switching',async()=>{
+ vi.mocked(supabase.rpc).mockResolvedValueOnce({data:[row,{...row,client:'ivan',sent:425,goal:570,ceiling:540}],error:null} as never)
+ const {rerender}=render(<Sourcing scope="risedtc"/>)
+ expect(await screen.findByText('156 / 240')).toBeTruthy()
+ expect(screen.queryByText('425 / 570')).toBeNull()
+ rerender(<Sourcing scope="ivan"/>)
+ expect(screen.queryByText('156 / 240')).toBeNull()
+ expect(screen.getByText('425 / 570')).toBeTruthy()
+})

@@ -1,0 +1,16 @@
+.dl4-sourcing{margin:12px 0;padding:12px 16px;font:400 13px/1.5 var(--f);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dl4-sourcing summary{cursor:pointer;font-weight:600;min-height:24px;line-height:24px}
+.dl4-sourcing summary span,.dl4-sourcing header span,.dl4-sourcing small{font-weight:400;font-size:12px;color:var(--t2)}
+.dl4-sourcing summary span{margin-left:12px}
+.dl4-sourcing summary .attention,.dl4-sourcing .attention{color:var(--warn)}
+.dl4-sourcing article{border-top:1px solid var(--line);margin-top:12px;padding:14px 0 2px}
+.dl4-sourcing header{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:16px}
+.dl4-sourcing p{margin:5px 0;color:var(--t2)}
+.dl4-sourcing p b{text-transform:capitalize;color:var(--t1)}
+.dl4-sourcing details{margin-top:8px}
+.dl4-sourcing button{color:inherit;background:transparent;border:0;text-decoration:underline;padding:10px 0;cursor:pointer}
+.src-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:10px;margin:12px 0}
+.src-metrics b{display:block;font-size:18px;font-weight:550}
+.src-track{display:flex;background:var(--line);height:5px;border-radius:4px;overflow:hidden;margin-bottom:12px}
+.src-track i{background:var(--accent,var(--t1))}
+.src-track i+i{opacity:.3}

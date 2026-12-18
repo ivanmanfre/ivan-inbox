@@ -12,6 +12,7 @@
          3. Ops & Controls    (Caps & Control + Inbound + Channels + Send log + Problems)
          4. Spend & Cost      (Spend trend + Provider cost allocation)
    ========================================================================== */
+import { Sourcing } from './Sourcing'
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { SEAT_NAME, type Seat } from '../../seats'
@@ -216,6 +217,7 @@ export function SeatView4({
         >
           {tab === 'pulse' && (
             <>
+              {harvestClient && <Sourcing scope={harvestClient} onSpend={() => setTab('spend')} />}
               <SeatInsights analysis={analysis} seatName={SEAT_NAME[seat]} />
               <div className="dl4-first">
                 <Supply seat={seat} d={ctx.d} s={s} now={ctx.now} retry={retry} harvest={harvest} />
