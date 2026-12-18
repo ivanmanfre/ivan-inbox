@@ -61,3 +61,16 @@ it('separates the historical provision from live holds and exposes remaining che
  expect(screen.getByText(/Exceptional spending off/)).toBeTruthy()
  expect(screen.getByText(/Included in 30 days · \$71.17/)).toBeTruthy()
 })
+it('shows matched receipts separately from retained supplier estimates and expires the check',()=>{
+ const verification={checked:row.at,ok:true,closed:34940,historical_pending:21,historical_held:0.1084}
+ const r={...row,warning:false,spend:{...row.spend,old:0},checks:{weekdays:0,weekend:false},verification}
+ const {rerender}=render(<SourcingRows rows={[r]} now={now} failed={false}/>)
+ expect(screen.getByText(/34940 Apify receipts matched/)).toBeTruthy()
+ expect(screen.getByText(/Included in reserves · \$0.11 for 21/)).toBeTruthy()
+ for (const v of [{...verification,ok:false},{...verification,checked:new Date(now-700000).toISOString()}]){
+  rerender(<SourcingRows rows={[{...r,verification:v}]} now={now} failed={false}/>)
+  expect(screen.getByText(/Variable costs unverified/)).toBeTruthy()
+  expect(screen.getByText(/RISE · check/)).toBeTruthy()
+  expect(screen.queryByText(/receipts matched/)).toBeNull()
+ }
+})
