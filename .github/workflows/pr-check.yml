@@ -1,0 +1,40 @@
+name: PR Check
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Lint (src)
+        run: npx oxlint src
+      - name: Changed unit tests
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx vitest run --changed "origin/${{ github.base_ref }}" --passWithNoTests
+          else
+            npx vitest run --changed HEAD~1 --passWithNoTests
+          fi
+      - name: Typecheck & build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY || 'placeholder-vapid-key' }}
