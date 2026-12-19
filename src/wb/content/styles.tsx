@@ -44,7 +44,7 @@ function stripMarkdown(line: string): string {
 // First ~2 meaningful non-heading lines of the prompt body, at most 180 characters.
 // Heading, rule, and repeated storage-scope boilerplate lines are DROPPED so
 // every card leads with its actual editorial style guidance.
-const SCOPE_LINE = /^(?:scope:|shared storage does not authorize|cross-client reuse|client scope:)/i
+const SCOPE_LINE = /^(?:scope:|shared storage does not authorize|cross-client reuse|client scope:|the first fenced block is the complete template|keep supported substitutions intact|```)/i
 function blurbOf(body: string | null): string | null {
   if (!body) return null
   const lines = body.split('\n').map(l => l.trim())
