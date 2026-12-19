@@ -137,6 +137,18 @@ describe('the answer', () => {
     expect(a.unit).toContain('posts read')
     expect(a.line).toContain('none carried an offer')
   })
+
+  it('shows collected post count when offer tagging has not run yet (judged=0, roster_posts>0)', () => {
+    const base = readout()
+    const m = readout({
+      offers: { ...base.offers, roster_offers: 0, ranked_count: 0, ranked: [], top_by_comments: null },
+      coverage: { judged: 0, unjudged: 655, total: 655 },
+    })
+    const a = answer(m)
+    expect(a.figure).toBe('655')
+    expect(a.unit).toContain('offer tagging pending')
+    expect(a.line).toContain('328 posts')
+  })
 })
 
 describe('the ask ledger', () => {

@@ -573,8 +573,9 @@ button.a-ct-chip-t:active{ transform:scale(.98) }
 /* ==========================================================================
    10 · S06 STYLES — the roster. A read-only run of cards, one per prompt.
    ========================================================================== */
-.a-st-list{ display:flex; flex-direction:column; gap:var(--ds-section-gap); min-width:0 }
-.a-st-card .ds-section-body{ display:flex; flex-direction:column; gap:var(--ds-s4) }
+.a-st-list{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,21rem),1fr)); gap:var(--ds-s4); align-items:stretch; min-width:0 }
+.a-st-card{ height:100% }
+.a-st-card .ds-section-body{ display:flex; flex-direction:column; gap:var(--ds-s3); height:100% }
 .a-st-t{
   font-size:var(--ds-fs-title); line-height:var(--ds-lh-title);
   font-weight:var(--ds-fw-semi); letter-spacing:var(--ds-tr-title);
@@ -610,6 +611,7 @@ button.a-ct-chip-t:active{ transform:scale(.98) }
    there is something to save.
    ========================================================================== */
 .a-strat{ padding-bottom:var(--ds-s11) }
+.a-strat-compact-bar{ flex-wrap:wrap; row-gap:var(--ds-s2) }
 .a-strat-card{ min-width:0 }
 .a-strat-card[data-blank] .ds-card{ background:var(--ds-canvas) }
 .a-strat-card .ds-card-head{ align-items:center; gap:var(--ds-s3) }

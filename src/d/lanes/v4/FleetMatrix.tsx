@@ -15,6 +15,7 @@ import { acceptPct, arrow, posterPct, recentPct, recentShift } from '../acceptSh
 import type { HarvestClientKey, HarvestStatusMap, ReadyMeta, StudioLight } from '../useLanesLive'
 import { HarvestPill } from './HarvestLogs'
 import { SpringNumber, type LanesMotionEngine } from './lanesMotion'
+import { RampTimeline } from './RampTimeline'
 import type { SeatCardModel } from './SeatGroups'
 
 export type FleetTelemetry = {
@@ -416,6 +417,15 @@ export function FleetMatrix({
           )
         })}
       </div>
+
+      {/* uistacks #3: Compact Per-Seat Send-Window & 7d Ramp Timeline */}
+      <RampTimeline
+        groups={groups}
+        models={models}
+        telemetry={telemetry}
+        now={now}
+        onOpenSeat={onOpenSeat}
+      />
     </div>
   )
 }

@@ -206,4 +206,15 @@ describe('the calendar shows what it says', () => {
     const a = await screen.findByRole('link', { name: /Rise panel/ })
     expect(a.getAttribute('href')).toBe('https://ivanmanfredi.com/client/risedtc-com?k=tok#calendar')
   })
+  it('"Week" view renders a 7-day Monday-first column board with scheduled cards', () => {
+    const post = row('wk-1', { status: 'scheduled', scheduled_at: '2026-10-15T09:00:00Z' })
+    const { data, items } = setup({ ivan: [post] })
+    renderInFrame(<Calendar {...props} data={data} items={items} phone={false} pick="ivan" />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Week' }))
+    const cols = [...document.querySelectorAll<HTMLElement>('.cv5-week-grid .cv5-week-col')]
+    expect(cols).toHaveLength(7)
+    expect(cols[0].dataset.calDay).toBe('2026-10-12')
+    expect(cols[6].dataset.calDay).toBe('2026-10-18')
+    expect(document.querySelector('.cv5-week-col[data-cal-day="2026-10-15"] [data-cal-id="wk-1"]')).toBeTruthy()
+  })
 })

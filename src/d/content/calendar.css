@@ -201,7 +201,7 @@ html.cal-dragging,html.cal-dragging *{cursor:grabbing!important;user-select:none
   :root[data-skin-on~='content.calendar'] .cv2-cal .cv2-mc-pic .cv2-mc-main{grid-template-columns:30px minmax(0,1fr);column-gap:6px}
   :root[data-skin-on~='content.calendar'] .cv2-cal .cv2-mc-img{display:block}
 }
-:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-mc-t{--mc-lines:3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--mc-lines);overflow:hidden;font:var(--ds-fw-em,550) 12px/14px var(--ds-font);color:var(--ds-text);overflow-wrap:normal;word-break:normal;padding-right:9px}
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-mc-t{--mc-lines:2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--mc-lines);overflow:hidden;font:var(--ds-fw-em,550) 12px/14px var(--ds-font);color:var(--ds-text);overflow-wrap:normal;word-break:normal;padding-right:9px}
 /* One line of hook: cut at the edge with an ellipsis, never a word broken over lines ("thousand s") or a lone "I…" (2026-10-15). */
 :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day:is(.cv2-n2,.cv2-n3) .cv2-mc-t{display:block;white-space:nowrap;text-overflow:ellipsis}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day:is(.cv2-n2,.cv2-n3) .cv2-mc-t{--mc-lines:1}
@@ -211,18 +211,18 @@ html.cal-dragging,html.cal-dragging *{cursor:grabbing!important;user-select:none
 :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-tags-c .cv2-tag:not(.cv2-tag-board):not(.cv2-tag-removed):not(.cv2-tag-seat){display:none}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n3 .cv2-tags-c{display:none}
 :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-mc-time{display:none}
-@container (min-height:126px){
+@container (min-height:132px){
+  :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n1 .cv2-mc-t{--mc-lines:3}
+}
+@container (min-height:152px){
   :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n1 .cv2-mc-t{--mc-lines:4}
 }
-@container (min-height:146px){
-  :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n1 .cv2-mc-t{--mc-lines:5}
-}
-@container (min-height:150px){
+@container (min-height:154px){
   :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-mc-time{display:inline}
   :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-mc-t{--mc-lines:2;display:-webkit-box;white-space:normal}
 }
-@container (min-height:160px){
-  :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n1 .cv2-mc-t{--mc-lines:6}
+@container (min-height:172px){
+  :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n1 .cv2-mc-t{--mc-lines:5}
 }
 @container (min-height:190px){
   :root[data-skin-on~='content.calendar'] .cv2-cal .cal-day.cv2-n2 .cv2-tags-c .cv2-tag:is(.cv2-tag-fmt,.cv2-tag-aim){display:inline-flex}
@@ -429,7 +429,150 @@ html.cal-dragging .cv2-mc-acts{opacity:0!important}
 }
 .cv5-buf-search:focus { border-color: var(--line2); background: var(--ds-surface-1); }
 
-/* Tighter, crisper calendar cards */
-.cv2-month .cv2-mc { gap: 4px; padding: 7px 8px; }
-.cv2-month .cv2-tags { gap: 3px; }
+/* Tighter, crisper calendar cards (no double padding that clipped bottom tags) */
+.cv2-month .cv2-mc { gap: 0; padding: 0; flex: 0 1 auto; max-height: 100%; }
+.cv2-month .cv2-mc .cv2-mc-main { padding: 5px 6px; gap: 3px; }
+.cv2-month .cv2-mc .cv2-tags { gap: 3px; flex-wrap: nowrap; overflow: hidden; }
 .cv2-month .cv2-tag { font-size: 10px; padding: 1px 5px; }
+
+/* ==========================================================================
+   Week Column Board (uistacks #2): 7-day focused view with full vertical
+   cards, Today highlight, slim empty weekends & native drag-to-reschedule.
+   ========================================================================== */
+.cv5-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  height: 100%;
+  min-height: 0;
+}
+.cv5-week-grid.cv5-week-slim {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) 36px 36px;
+}
+.cv5-week-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 7px;
+  border-right: 1px solid var(--ds-line);
+  overflow: hidden;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.cv5-week-col:last-child { border-right: 0; }
+.cv5-week-col.cv2-we:not(.today):not(.sel) { background: rgba(19, 18, 16, .018); }
+.cv5-week-grid.cv5-week-slim .cv5-week-col.cv2-we {
+  opacity: .58;
+  padding: 8px 3px;
+  align-items: center;
+}
+.cv5-week-col.today {
+  background: color-mix(in srgb, var(--ds-accent-soft, rgba(200,54,27,.07)) 42%, transparent);
+}
+.cv5-week-col.sel {
+  box-shadow: inset 0 0 0 1px var(--ds-line-strong);
+}
+.cv5-week-col.cal-hot {
+  background: var(--ds-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--ds-text);
+}
+.cv5-week-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ds-line);
+  flex: none;
+  min-width: 0;
+}
+.cv5-week-grid.cv5-week-slim .cv5-week-col.cv2-we .cv5-week-head {
+  flex-direction: column;
+  gap: 3px;
+  border-bottom: 0;
+}
+.cv5-week-dow {
+  font: 600 11px/1 var(--ds-font);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ds-text-3);
+}
+.cv5-week-col.today .cv5-week-dow { color: var(--ds-accent); }
+.cv5-week-col.today .cal-dn {
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-weight: 600;
+}
+.cv5-week-tod {
+  font-style: normal;
+  font: 600 10px/1 var(--ds-font);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+}
+.cv5-week-count {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font: 600 11px/1 var(--ds-font);
+  font-variant-numeric: tabular-nums;
+  background: var(--ds-surface-2);
+  color: var(--ds-text-2);
+}
+.cv5-week-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: 1px;
+}
+.cv5-week-cards .cv2-cc-wide {
+  padding: 7px;
+  border-radius: 10px;
+  background: var(--ds-surface-1);
+  box-shadow: 0 0 0 1px var(--ds-line);
+}
+.cv5-week-cards .cv2-cc-wide:hover {
+  box-shadow: 0 0 0 1px var(--ds-line-strong), 0 3px 10px rgba(19, 18, 16, .08);
+}
+.cv5-week-cards .cv2-cc-wide .cv2-cc-main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cv5-week-cards .cv2-cc-wide .cv2-cc-pic {
+  width: 100%;
+  height: 76px;
+  grid-row: auto;
+}
+.cv5-week-cards .cv2-cc-wide .cv2-cc-t {
+  -webkit-line-clamp: 4;
+  font-size: 12px;
+  line-height: 16px;
+}
+.cv5-week-empty {
+  margin: auto 0;
+  padding: 14px 8px;
+  border-radius: 9px;
+  border: 1px dashed var(--ds-line);
+  text-align: center;
+  font: 400 11.5px/16px var(--ds-font);
+  color: var(--ds-text-3);
+}
+.cv5-week-col.cv2-gapday .cv5-week-empty {
+  border-color: rgba(217, 119, 6, .4);
+  color: var(--ds-sev-attention-ui, var(--warn));
+  background: var(--ds-sev-attention-soft);
+}

@@ -31,7 +31,7 @@ import './phone-ox-cal.css'
 import { coverageOf } from './v2/coverage'
 import { otherSeatOf } from './calTags'
 import { directionWords, policyOf, useDirection, type DirectionState } from './ContentBrain'
-import { BufferDock, CoverageBar, DayList, MonthCard, WallV2, type CardActs } from './v2/CalendarV2'
+import { BufferDock, CalCard, CoverageBar, DayList, MonthCard, WallV2, type CardActs } from './v2/CalendarV2'
 import { SeatAv, Seg } from './v2/ui'
 import { usePanelLink } from './panelLink'
 
@@ -45,7 +45,7 @@ import { usePanelLink } from './panelLink'
 // Move, a confirm only when the date makes a client's publisher post it, and
 // Undo on every move. A post that must not move says why when lifted.
 
-type View = 'month' | 'lines'
+type View = 'month' | 'week' | 'lines'
 /** The wall's weekdays with their weekends: whole Monday-to-Sunday weeks. */
 function withWeekends(ws: WallDay[]): WallDay[] {
   if (!ws.length) return ws
@@ -111,7 +111,11 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   const confirm = useDConfirm()
   const toast = useToast()
   // Desktop "All" opens on the lines wall; a single client, and every phone, opens on the month.
-  const firstView = (p: Pick): View => (store.get(viewKey(p)) as View | null) ?? (p === 'all' && !phone ? 'lines' : 'month')
+  const firstView = (p: Pick): View => {
+    const saved = store.get(viewKey(p)) as View | null
+    const valid = saved && (saved !== 'week' || (v2 && !phone)) ? saved : null
+    return valid ?? (p === 'all' && !phone ? 'lines' : 'month')
+  }
   const panel = usePanelLink()
   const [view, setViewState] = useState<View>(() => firstView(pick))
   useEffect(() => { setViewState(firstView(pick)) }, [pick]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -186,6 +190,15 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
     const start = first.getTime() - first.getUTCDay() * DAY_MS
     return Array.from({ length: 14 }, (_, i) => new Date(start + i * DAY_MS).toISOString().slice(0, 10))
   }, [grid2, lineDays])
+  // Focused 7-day Week column board (uistacks #2): Monday-first week with full vertical cards & drag-to-reschedule.
+  const isWeek = v2 && !phone && view === 'week'
+  const weekKeys = useMemo(() => {
+    if (!isWeek) return [] as string[]
+    const anchor = new Date(`${warsawDay(now + off * 7 * DAY_MS)}T12:00:00Z`)
+    const dowMon = (anchor.getUTCDay() + 6) % 7
+    const start = anchor.getTime() - dowMon * DAY_MS
+    return Array.from({ length: 7 }, (_, i) => new Date(start + i * DAY_MS).toISOString().slice(0, 10))
+  }, [isWeek, now, off])
   // Each seat's own weekly target, from its direction (the Content Brain reads the same): never a made-up 3.
   // Skip churned arch from live direction reads.
   const ivanDir = useDirection('ivan')
@@ -206,9 +219,12 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   }, [rows])
   const cov = useMemo(() => coverageOf(items, now, targets, it => otherSeatIds.has(it.source === 'draft' ? it.id : it.draftId ?? '')), [items, now, targets.ivan, targets.risedtc, targets.arch, targets.swishdm, otherSeatIds]) // eslint-disable-line react-hooks/exhaustive-deps
   const label = view === 'month' ? monthLabel(ym.year, ym.month)
+    : isWeek ? `${dayLabel(weekKeys[0])} – ${dayLabel(weekKeys[6])}`
     : grid2 ? `${dayLabel(grid2Keys[0])} – ${dayLabel(grid2Keys[13])}`
     : `${dayLabel(lineDays[0].key)} – ${dayLabel(lineDays[lineDays.length - 1].key)}`
-  const day = sel ?? (view === 'month' ? openDay(keys, inMonth, days, todayKey) : (lineDays.some(d => d.key === todayKey) ? todayKey : lineDays[0].key))
+  const day = sel ?? (view === 'month' ? openDay(keys, inMonth, days, todayKey)
+    : isWeek ? (weekKeys.includes(todayKey) ? todayKey : weekKeys[0])
+    : (lineDays.some(d => d.key === todayKey) ? todayKey : lineDays[0].key))
 
   // ---- motion: the track follows the finger, then springs ------------------
   const track = useRef<HTMLDivElement>(null)
@@ -370,6 +386,7 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
       const t = e.target instanceof Element ? e.target : null
       if (e.metaKey || e.ctrlKey || e.altKey || t?.closest('input,textarea,select,[contenteditable="true"],[role="dialog"]') || document.querySelector('.d-confirm, .d-sheet, .cv2-menu:not([hidden])')) return
       if (e.key === 'm' || e.key === 'M') setView('month')
+      else if ((e.key === 'w' || e.key === 'W') && !phone) setView('week')
       else if (e.key === 'l' || e.key === 'L') setView('lines')
       else if (/^[1-4]$/.test(e.key)) choose(PICKS[Number(e.key) - 1])
     }
@@ -379,11 +396,11 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
 
   // Desktop month: the grid and the side rail fill the window; the rail scrolls inside itself (useCalFit).
   // Above every return (a hook after an early return blanked a whole screen once).
-  const size = useCalFit(root, bodyEl, v2 && !phone && (view === 'month' || grid2), [view, pick, phone, grid2])
+  const size = useCalFit(root, bodyEl, v2 && !phone && (view === 'month' || isWeek || grid2), [view, pick, phone, isWeek, grid2])
   // A narrow calendar docks No date yet to the bottom of the window. The grid stops above the dock
   // (audit 2026-10-15, 1024 x 768: the dock covered the whole last week, a Fri 30 post with it): the
   // stage gets the room from its top to the dock's pinned top, written as --cal-stage.
-  const docked = v2 && !phone && (view === 'month' || grid2) && size === 'narrow'
+  const docked = v2 && !phone && (view === 'month' || isWeek || grid2) && size === 'narrow'
   useLayoutEffect(() => {
     const el = root.current
     if (!el || !docked) { el?.style.removeProperty('--cal-stage'); return }
@@ -425,24 +442,30 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
 
   if (v2) {
     const acts: CardActs = { onOpen: openPost, onMove: (id, lane) => openWhen(id, lane), onTime: (id, lane) => openWhen(id, lane, 'time'), onClear: (id, lane) => { void removeDate(id, lane) }, onArm, onChanged }
-    const fit = !phone && (view === 'month' || grid2)
+    const fit = !phone && (view === 'month' || isWeek || grid2)
     const asGrid = view === 'month' || grid2
     const gridKeys = view === 'month' ? keys : grid2Keys
     const gridIn = view === 'month' ? inMonth : new Set(grid2Keys)
     // A narrow calendar (a small window, or the draft window open beside it): the buffer docks to the bottom, always on screen.
     const dockBottom = (view === 'lines' && !grid2) || phone || size === 'narrow'
-    const weBusy = asGrid && gridKeys.some((k, i) => (i % 7 === 0 || i % 7 === 6) && !!days.get(k)?.length)
-    const weSlim = asGrid && !phone && !weBusy && !showWeekends
+    const weBusy = asGrid
+      ? gridKeys.some((k, i) => (i % 7 === 0 || i % 7 === 6) && !!days.get(k)?.length)
+      : isWeek
+        ? weekKeys.some((k, i) => (i === 5 || i === 6) && !!days.get(k)?.length)
+        : false
+    const weSlim = (asGrid || isWeek) && !phone && !weBusy && !showWeekends
     const lanes = lanesOf(pick)
     const nextWeek = new Set(lanes.flatMap(l => (data.seats[l].loadedAt ? cov.seats[l].gaps : [])))
     const riseLine = (pick === 'all' || pick === 'risedtc') ? warsawDay(now + 14 * DAY_MS) : null
     const queueCount = loose.length + lms.length
+    const prevLabel = view === 'month' ? 'Previous month' : isWeek ? 'Previous week' : 'Previous two weeks'
+    const nextLabel = view === 'month' ? 'Next month' : isWeek ? 'Next week' : 'Next two weeks'
     return (
       <section ref={root} className={`cal cv2 cv2-cal${phone ? ' cal-phone' : ''} cal-${view}${fit ? ' cv2-fit' : ''}`} data-cal-size={phone ? undefined : size} data-motion={motion} aria-label="Content calendar" data-cv2="calendar">
         <header className="cv2-bar cv2-cal-bar">
           <Seg label="Client" verb="cal-pick" value={pick} onChange={id => choose(id as Pick)} options={PICKS.map(p => ({ id: p, label: p === 'all' ? 'All' : <><SeatAv lane={p} />{PICK_NAME[p]}</> }))} />
-          <Seg label="View" verb="cal-view" size="sm" value={view} onChange={id => setView(id as View)} options={[{ id: 'month', label: 'Month', title: 'M' }, { id: 'lines', label: '2 weeks', title: 'L' }]} />
-          {!phone && asGrid && !weBusy && (
+          <Seg label="View" verb="cal-view" size="sm" value={view} onChange={id => setView(id as View)} options={phone ? [{ id: 'month', label: 'Month', title: 'M' }, { id: 'lines', label: '2 weeks', title: 'L' }] : [{ id: 'week', label: 'Week', title: 'W' }, { id: 'lines', label: '2 weeks', title: 'L' }, { id: 'month', label: 'Month', title: 'M' }]} />
+          {!phone && (asGrid || isWeek) && !weBusy && (
             <button
               type="button"
               className={`cv5-wknd-btn${showWeekends ? ' cv5-wknd-on' : ''}`}
@@ -463,15 +486,15 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
           <MotionStudio engine={motionEngine} onReplay={() => setReplayKey(k => k + 1)} title="Adjust Content animations" />
           {pick !== 'all' && panel(pick) && <a className="cv2-k cv2-panel" href={panelCal(panel(pick)!)} target="_blank" rel="noreferrer" data-verb="open-panel" title={`Open ${PICK_NAME[pick]}'s panel`}>{PICK_NAME[pick]} panel ↗</a>}
           <div className="cv2-calnav">
-            <button type="button" data-cal-page="-1" data-verb="cal-prev" aria-label={view === 'month' ? 'Previous month' : 'Previous two weeks'} onClick={() => page(-1)}>‹</button>
+            <button type="button" data-cal-page="-1" data-verb="cal-prev" aria-label={prevLabel} onClick={() => page(-1)}>‹</button>
             <b aria-live="polite">{label}</b>
-            <button type="button" data-cal-page="1" data-verb="cal-next" aria-label={view === 'month' ? 'Next month' : 'Next two weeks'} onClick={() => page(1)}>›</button>
+            <button type="button" data-cal-page="1" data-verb="cal-next" aria-label={nextLabel} onClick={() => page(1)}>›</button>
             <button type="button" className="cv2-today" data-verb="cal-today" disabled={off === 0} onClick={today}>Today</button>
           </div>
         </header>
         {!phone && <RunwayStrip snap={runway.snap} cov={cov} activePick={pick} onPick={choose} motionEngine={motionEngine} replayKey={replayKey} />}
         <CoverageBar cov={cov} lanes={lanes} phone={phone} loaded={l => !!data.seats[l].loadedAt} />
-        <div ref={bodyEl} className={`cv2-cal-body cv2-cal-${asGrid ? 'month' : view}`}>
+        <div ref={bodyEl} className={`cv2-cal-body cv2-cal-${asGrid || isWeek ? 'month' : view}`}>
           <div ref={stage} className="cal-stage cv2-stage">
             <div ref={track} className="cal-track">
               {asGrid ? (
@@ -491,12 +514,47 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
                     )
                   })}
                 </div>
+              ) : isWeek ? (
+                <div className={`cv5-week-grid${weSlim ? ' cv5-week-slim' : ''}`} role="group" aria-label={`${PICK_NAME[pick]}, week of ${label}`}>
+                  {weekKeys.map((k, i) => {
+                    const on = days.get(k) ?? []
+                    const isWe = i === 5 || i === 6
+                    const isTod = k === todayKey
+                    const isGap = !on.length && nextWeek.has(k)
+                    const dow = warsawDow(Date.parse(`${k}T12:00:00Z`))
+                    const cls = ['cal-day cv5-week-col', isTod ? 'today' : '', k === day ? 'sel' : '', k < todayKey ? 'past' : '', isWe ? 'cv2-we' : '', isGap ? 'cv2-gapday' : ''].filter(Boolean).join(' ')
+                    return (
+                      <div key={k} className={cls} data-cal-day={k} data-cal-lane={laneBound} onClick={() => tapDay(k)} title={dayLabel(k)}>
+                        <header className="cv5-week-head">
+                          <span className="cv5-week-dow">{weSlim && isWe ? dow[0] : dow}</span>
+                          <span className="cal-dn">{Number(k.slice(8))}</span>
+                          {isTod && <em className="cv5-week-tod">Today</em>}
+                          {!weSlim || !isWe ? (
+                            <>
+                              <XMarks items={xDays.get(k)} time />
+                              {on.length > 0 && <span className="cv5-week-count">{on.length}</span>}
+                            </>
+                          ) : null}
+                        </header>
+                        <div className="cv5-week-cards">
+                          {on.length === 0 ? (
+                            !weSlim || !isWe ? (
+                              <span className="cv5-week-empty">{isGap ? 'Open slot · drop post' : 'Drop here'}</span>
+                            ) : null
+                          ) : (
+                            on.map(e => <CalCard key={e.it.id} e={e} a={acts} wide />)
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               ) : phone
                 ? <PhoneWall xDays={xDays} data={data} items={items} days={lineDays} stuck={null} onOpen={onOpen} onMove={onMove} onArm={onArm} now={now} lanes={lanes} />
                 : <WallV2 xDays={xDays} data={data} items={items} days={lineDays} entryOf={(l, k) => (days.get(k) ?? []).filter(e => e.lane === l)} cov={cov} lanes={lanes} now={now} today={todayKey} a={acts} onDay={onDay} />}
             </div>
           </div>
-          {(asGrid || phone) && (
+          {(asGrid || isWeek || phone) && (
             <aside className="cv2-side cv5-side">
               {!phone && !dockBottom && (
                 <div className="cv5-side-tabs" role="tablist" aria-label="Calendar sidebar view">

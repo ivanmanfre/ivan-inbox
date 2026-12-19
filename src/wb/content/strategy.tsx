@@ -431,7 +431,43 @@ export function StrategyView({ lane, setLane, initialSection, initialLane }: {
     setView(next)
   }
 
-  const head = (
+  const embeddedInD = typeof location !== 'undefined' && D_STRATEGY_HASH.test(location.hash)
+  const head = embeddedInD ? (
+    <Bar className="a-strat-compact-bar">
+      <Segmented
+        label="Client"
+        markerId="a-strat-lane"
+        value={lane}
+        onChange={async k => {
+          if (st.saving) return
+          if (st.dirty || proposalDirty) {
+            const ok = await confirm({
+              title: 'You have unsaved edits on this lane.',
+              message: 'Switch lane and lose them?',
+              confirmText: 'Switch and lose them',
+              danger: true,
+            })
+            if (!ok) return
+          }
+          setProposalDirty(false)
+          setExactBrief(null)
+          setLane(k as ContentLane)
+        }}
+        options={clientOptions(lanes.lanes)}
+      />
+      <Segmented label="Strategy views" className="a-strategy-nav" markerId="a-strategy-view"
+        value={view} onChange={next => { if (isStrategyView(next)) void changeView(next) }} options={[
+          { id: 'this-week', label: 'This week' },
+          { id: 'research', label: 'Research' },
+          { id: 'results', label: 'Results' },
+          { id: 'direction', label: 'Client direction' },
+          { id: 'outreach', label: 'Outreach' },
+          { id: 'markets', label: 'Markets' },
+          { id: 'magnets', label: 'Lead magnets' },
+        ]} />
+      {st.dirty && <Badge tone="attention" variant="ring">Unsaved notes</Badge>}
+    </Bar>
+  ) : (
     <>
     <Head
       title="Strategy"

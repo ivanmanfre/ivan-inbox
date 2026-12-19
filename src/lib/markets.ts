@@ -253,6 +253,14 @@ export function answer(m: MarketReadout): { figure: string; unit: string; line: 
   const top = o.top_by_comments
 
   if (!o.roster_offers || !top) {
+    const collected = Number(p.roster_posts ?? 0) + Number(p.wider_posts ?? 0)
+    if (!m.coverage.judged && collected > 0) {
+      return {
+        figure: int(collected),
+        unit: 'posts collected in this market · offer tagging pending',
+        line: `${accountsWithPosts(p)} published ${int(p.roster_posts)} ${plu(p.roster_posts, 'post')} in this window; offer tagging has not run on them yet.`,
+      }
+    }
     return {
       figure: int(m.coverage.judged),
       unit: 'posts read from this market so far',

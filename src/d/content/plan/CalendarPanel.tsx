@@ -45,20 +45,44 @@ const weekName = (start: string, thisWeek: string, i: number) => (start === this
 
 function WeekStrip({ p }: { p: Panel }) {
   const line = quotaLine(p.quotas), target = weekTarget(p.quotas), claim = claimLine(p.quotas)
-  return <section className="cp17-sec" aria-label="The week">
-    <h3>The week</h3>
+  return <section className="cp17-sec cp17-timeline" aria-label="The week">
+    <div className="cp17-head-row">
+      <h3>The week</h3>
+      {target > 0 && <span className="cp17-target-pill">Target {target}/wk</span>}
+    </div>
     {line && <p className="cp17-line">{line}</p>}
     {claim && <p className="cp17-note">{claim}</p>}
-    <ul className="cp17-weeks">
+    <ul className="cp17-weeks cp17-tl-rows">
       {p.week_fill.map((w, i) => {
         const beliefs = Object.entries(w.by_belief).sort(([a], [b]) => Number(a) - Number(b))
         const open = target > 0 ? Math.max(0, target - w.slots) : null
-        return <li key={w.week_start} className="cp17-week">
-          <b>{weekName(w.week_start, p.this_week, i)}</b>
-          <span>{target > 0 ? `${w.slots} of ${target} filled` : `${w.slots} planned`}{open ? `, ${open} open` : ''}</span>
-          {beliefs.map(([b, n]) => <span key={b} className="cp17-chip">Belief {b}: {n}</span>)}
-          {w.no_belief > 0 && <span className="cp17-chip cp17-chip-open">{w.no_belief} with no belief yet</span>}
-          {w.copies > 0 && <span className="cp17-extra">{w.copies} {w.copies === 1 ? 'copy' : 'copies'} as extras</span>}
+        const totalSegs = target > 0 ? Math.max(target, w.slots) : Math.max(1, w.slots)
+        const fillPct = target > 0 ? Math.min(100, Math.round((w.slots / target) * 100)) : (w.slots > 0 ? 100 : 0)
+        const isCurrent = w.week_start === p.this_week
+        const isFull = target > 0 && w.slots >= target
+        return <li key={w.week_start} className={`cp17-week cp17-tl-row${isCurrent ? ' cp17-tl-now' : ''}${isFull ? ' cp17-tl-full' : ''}`}>
+          <div className="cp17-tl-top">
+            <b>{weekName(w.week_start, p.this_week, i)}</b>
+            <div className="cp17-tl-track" role="img" aria-label={`${w.slots} of ${target || w.slots} slots filled`}>
+              {Array.from({ length: totalSegs }, (_, idx) => (
+                <i
+                  key={idx}
+                  className={`cp17-tl-seg${idx < w.slots ? (isFull ? ' cp17-tl-seg-ok' : ' cp17-tl-seg-on') : ' cp17-tl-seg-open'}`}
+                />
+              ))}
+            </div>
+            <span className={`cp17-tl-stat${isFull ? ' cp17-tl-stat-ok' : ''}`}>
+              {target > 0 ? `${w.slots} of ${target} filled` : `${w.slots} planned`}{open ? `, ${open} open` : ''}
+            </span>
+            {target > 0 && <span className="cp17-tl-pct">{fillPct}%</span>}
+          </div>
+          {(beliefs.length > 0 || w.no_belief > 0 || w.copies > 0) && (
+            <div className="cp17-tl-meta">
+              {beliefs.map(([b, n]) => <span key={b} className="cp17-chip">Belief {b}: {n}</span>)}
+              {w.no_belief > 0 && <span className="cp17-chip cp17-chip-open">{w.no_belief} with no belief yet</span>}
+              {w.copies > 0 && <span className="cp17-extra">{w.copies} {w.copies === 1 ? 'copy' : 'copies'} as extras</span>}
+            </div>
+          )}
         </li>
       })}
     </ul>

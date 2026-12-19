@@ -46,6 +46,7 @@ import {
   fleetTelemetryOf, seatCardModel, type SeatCardModel,
 } from './SeatGroups'
 import { FleetMatrix, type FleetTelemetry } from './FleetMatrix'
+import { RampTimeline } from './RampTimeline'
 import { MotionStudio, useLanesMotion } from './lanesMotion'
 import { groupDef, isSeatKey, isSplitTenant, pickSeats, pickToStored, resolvePick, type GroupKey, type SeatKey, type SeatPick } from '../../seatGroups'
 import { useSeatGroups } from '../../useSeatGroups'
@@ -361,6 +362,18 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
             ) : groupAll ? (
               <>
                 <SeatCards seats={shown} models={models} activity={seatActivity.value} open={k => setGPick({ group: gpick.group, seat: k })} />
+                {(() => {
+                  const g = groupDef(sg.groups, gpick.group)
+                  return g ? (
+                    <RampTimeline
+                      groups={[g]}
+                      models={models}
+                      telemetry={telemetry}
+                      now={now}
+                      onOpenSeat={openFleetSeat}
+                    />
+                  ) : null
+                })()}
                 {gTenants.filter(t => !isStudioSeat(t)).map(t => (
                   <GroupSupply
                     key={t}

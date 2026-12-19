@@ -41,15 +41,16 @@ function stripMarkdown(line: string): string {
   return line.replace(/\*\*/g, '').replace(/__/g, '').replace(/`/g, '').trim()
 }
 
-// First ~2 non-heading lines of the prompt body, at most 180 characters.
-// Heading and rule lines are DROPPED whole (they are structure, not prose);
-// the strip above only cleans what survives that filter.
+// First ~2 meaningful non-heading lines of the prompt body, at most 180 characters.
+// Heading, rule, and repeated storage-scope boilerplate lines are DROPPED so
+// every card leads with its actual editorial style guidance.
+const SCOPE_LINE = /^(?:scope:|shared storage does not authorize|cross-client reuse|client scope:)/i
 function blurbOf(body: string | null): string | null {
   if (!body) return null
   const lines = body.split('\n').map(l => l.trim())
     .filter(l => l && !l.startsWith('#') && !l.startsWith('---'))
     .map(stripMarkdown)
-    .filter(Boolean)
+    .filter(l => l && !SCOPE_LINE.test(l))
   const s = lines.slice(0, 2).join(' ')
   return s ? (s.length > 180 ? `${s.slice(0, 179)}…` : s) : null
 }

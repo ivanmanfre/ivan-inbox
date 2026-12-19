@@ -295,8 +295,12 @@ export function SeatCard({ m, onOpen, activity, harvest, now }: {
       </header>
       {m.progressPct != null && (
         <div className="dl5-card-bar-wrap" aria-hidden="true">
-          <div className="dl5-track">
-            <div className={`dl5-fill dl5-fill-${m.state.tone === 'live' ? 'live' : m.state.tone === 'warn' ? 'warn' : 'dim'}`} style={{ width: `${m.progressPct}%` }} />
+          <div className="dl5-ticks" data-pct={m.progressPct}>
+            {Array.from({ length: 20 }, (_, idx) => {
+              const filled = m.progressPct! > 0 && idx < Math.max(1, Math.round((m.progressPct! / 100) * 20))
+              const tone = m.state.tone === 'live' ? 'live' : m.state.tone === 'warn' ? 'warn' : 'dim'
+              return <i key={idx} className={filled ? `dl5-tick dl5-tick-${tone}` : 'dl5-tick'} />
+            })}
           </div>
         </div>
       )}
