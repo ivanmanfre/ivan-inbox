@@ -53,6 +53,22 @@ function graphQuery(tenant: OrbitTenant, from: string, to: string): string {
   return `orbit:${tenant}:${from}:${to}`
 }
 
+// Reject malformed and wrong-scope reads before the graph reaches a render
+// or replaces a usable cached graph. Older cached responses need the same check.
+function matchesQuery(value: unknown, query: string): value is OrbitGraph {
+  if (!value || typeof value !== 'object') return false
+  const graph = value as Partial<OrbitGraph>
+  return !!graph.tenant && !!graph.from && !!graph.to && graphQuery(graph.tenant, graph.from, graph.to) === query
+    && !!graph.stats && typeof graph.stats === 'object'
+    && [graph.people, graph.posts, graph.content_edges, graph.lanes].every(rows =>
+      Array.isArray(rows) && rows.every(row => row != null && typeof row === 'object'))
+}
+
+function cachedGraph(query: string): OrbitGraph | null {
+  const saved = readSwr<unknown>(query)?.payload
+  return matchesQuery(saved, query) ? saved : null
+}
+
 async function fetchGraph(tenant: OrbitTenant, from: string, to: string): Promise<OrbitGraph> {
   if (fixtureRequested()) {
     const fx = await loadFixture(tenant)
@@ -61,7 +77,8 @@ async function fetchGraph(tenant: OrbitTenant, from: string, to: string): Promis
   const { data, error } = await supabase.rpc('signal_graph', { p_client: tenant, p_from: from, p_to: to })
   if (error) throw error
   if (!data) throw new Error('signal_graph returned nothing')
-  return data as OrbitGraph
+  if (!matchesQuery(data, graphQuery(tenant, from, to))) throw new Error('Orbit returned incomplete or mismatched data')
+  return data
 }
 
 export interface UseOrbitResult {
@@ -87,9 +104,9 @@ export function useOrbit(filters: OrbitFilters): UseOrbitResult {
   const paramsRef = useRef({ tenant, from, to, query })
   paramsRef.current = { tenant, from, to, query }
 
-  const [graph, setGraph] = useState<OrbitGraph | null>(() => readSwr<OrbitGraph>(query)?.payload ?? null)
+  const [graph, setGraph] = useState<OrbitGraph | null>(() => cachedGraph(query))
   const [prev, setPrev] = useState<OrbitGraph | null>(null)
-  const [loading, setLoading] = useState<boolean>(() => readSwr<OrbitGraph>(query) == null)
+  const [loading, setLoading] = useState<boolean>(graph == null)
   const [error, setError] = useState<string | null>(null)
   const [loadedAt, setLoadedAt] = useState<string | null>(null)
 
@@ -103,8 +120,8 @@ export function useOrbit(filters: OrbitFilters): UseOrbitResult {
     if (seededQuery.current === query) return
     seededQuery.current = query
     prevGraphRef.current = null
-    const seed = readSwr<OrbitGraph>(query)
-    setGraph(seed?.payload ?? null)
+    const seed = cachedGraph(query)
+    setGraph(seed)
     setPrev(null)
     setLoading(seed == null)
     setError(null)
@@ -172,5 +189,8 @@ export function useOrbit(filters: OrbitFilters): UseOrbitResult {
     }
   }, [topic])
 
+  if (seededQuery.current !== query) {
+    return { graph: null, prev: null, loading: true, error: null, loadedAt: null, refresh, retry }
+  }
   return { graph, prev, loading, error, loadedAt, refresh, retry }
 }

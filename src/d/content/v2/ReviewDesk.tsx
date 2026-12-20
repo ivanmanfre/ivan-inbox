@@ -140,7 +140,8 @@ export function deskModel(week: Week, now: number, pickId: string | null = null)
 
 const slotWord = (s: Slot) => `${warsawDow(s.at)} ${warsawDm(s.at).split(' ')[0]} · ${warsawHm(s.at)}`
 
-export function ReviewDesk({ week, total, read, show, setShow, now, openId, focusId, onOpen, onEdit, onChanged, firstDay, seatRows, rows, armed, armedFailed, held, boardRead, today = null }: {
+export function ReviewDesk({ week, total, read, show, setShow, now, openId, focusId, onOpen, onEdit, onChanged, firstDay, seatRows, rows, armed, armedFailed, held, boardRead, today = null, linkedDay }: {
+  linkedDay?: string
   /** The desk's cards (buildNow for this seat). */
   week: Week
   /** Every seat's work (buildNow without the filter): the seat counts. */
@@ -416,7 +417,7 @@ export function ReviewDesk({ week, total, read, show, setShow, now, openId, focu
         : !loading && stream.length === 0 && orphans.length === 0 ? (
           <div className="cv2-empty">
             <b>{`Nothing of ${who}waits for review.`}</b>
-            <span><a href={dHash('content', 'ideas', { lane: show })}>Ideas →</a><a href={dHash('content', 'calendar')}>Calendar →</a></span>
+            <span><a href={dHash('content', 'ideas', { lane: show, ...(linkedDay ? { day: linkedDay } : {}) })}>Ideas →</a><a href={dHash('content', 'calendar', { lane: show, ...(linkedDay ? { day: linkedDay } : {}) })}>Calendar →</a></span>
           </div>
         ) : (
           <>{sharedHold && <p className="cv2-ask cv2-ask-hold cv2-ask-shared">{sharedHoldWord && <b>{sharedHoldWord}. </b>}{sharedHold}</p>}

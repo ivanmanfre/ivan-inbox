@@ -286,8 +286,10 @@ export function Orbit({ head }: { head?: (h: OrbitHeadProps) => ReactNode } = {}
           /* Hosted in D: a failed first read is the failed state alone, never
              text drawn over an empty ring (it collided with the "You" node). */
           <div className="a-orbit-canvas-empty a-orbit-failed">
-            <EmptyState icon="alert" title={errorLine(error)} sub="No number is shown until the graph is read."
-              action={<Button variant="quiet" icon="refresh" onClick={retry}>Retry</Button>} />
+            {/* The hosted toolbar already provides Retry and keeps the chosen filters. */}
+            <EmptyState icon="alert" title={error === 'Orbit returned incomplete or mismatched data'
+              ? 'Orbit couldn’t verify the data for this client and date range.'
+              : errorLine(error)} />
           </div>
         ) : error ? (
           /* R4a · ONE SENTENCE, AND A WAY OUT. The title and the sub said the

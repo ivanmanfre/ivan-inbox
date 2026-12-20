@@ -66,7 +66,7 @@ export function OrbitHead(h: OrbitHeadProps) {
   const s = h.stats
   // No graph read yet = no numbers (never "0 people" while reading or after a failed read).
   const sub = !h.hasGraph
-    ? (h.error ? 'The graph could not be read. No number is shown until it is.' : stalled ? 'No answer from the graph in 12 s. Still trying.' : 'Reading the graph…')
+    ? (h.error ? 'Counts unavailable.' : stalled ? 'No answer from the graph in 12 s. Still trying.' : 'Reading the graph…')
     : `${s.people.toLocaleString('en-US')} people, ${s.reached.toLocaleString('en-US')} reached, ${s.replied.toLocaleString('en-US')} replied, ${s.booked.toLocaleString('en-US')} booked · ${status}`
   const nr = (b: 'icp_unasked' | 'judged_out' | 'unjudged') => () => h.setFilters(x => {
     const next = new Set(x.neverReached)
@@ -77,7 +77,7 @@ export function OrbitHead(h: OrbitHeadProps) {
     <div className="ob-head" data-orbit-head>
       <AnswerRow title={<>Orbit · {tenant} · {rangeWords(f)}</>} sub={sub} />
       <div className="ob-line" role="toolbar" aria-label="Orbit filters">
-        <span className="ob-g"><small>tenant</small>{TENANTS.map(([id, label]) => <Pick key={id} on={f.tenant === id} onClick={() => h.setTenant(id)}>{label}</Pick>)}</span>
+        <span className="ob-g"><small>client</small>{TENANTS.map(([id, label]) => <Pick key={id} on={f.tenant === id} onClick={() => h.setTenant(id)}>{label}</Pick>)}</span>
         <span className="ob-g"><small>range</small>{RANGES.map(([id, label]) => <Pick key={id} on={f.preset === id} onClick={() => h.setPreset(id)}>{label}</Pick>)}</span>
         <span className="ob-g"><small>filter</small><button type="button" className={`ob-k ob-open${filterWords(f) !== 'none' ? ' ob-on' : ''}`} aria-expanded={sheet === 'filter'} data-verb="orbit-filter" onClick={() => setSheet('filter')}>{filterWords(f)} ›</button></span>
         <span className="ob-g"><small>lane</small><button type="button" className={`ob-k ob-open${f.lanes.size ? ' ob-on' : ''}`} aria-expanded={sheet === 'lane'} data-verb="orbit-lane" onClick={() => setSheet('lane')}>{laneWords(h)} ›</button></span>

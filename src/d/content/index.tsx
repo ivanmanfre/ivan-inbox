@@ -204,7 +204,7 @@ export default function ContentPage({ layout, route, navigate }: PlaceProps) {
   const focusLane = focusAsk ? laneOfRow(steady.rows.find(r => r.id === focusAsk) ?? { client_id: 'none' }) : null
   useEffect(() => { if (deskOn && isLane(laneParam) && laneParam !== show) setShow(laneParam) }, [laneParam, deskOn]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (deskOn && focusLane && focusLane !== show && !pickFocus) setShow(focusLane) }, [focusAsk, focusLane, deskOn]) // eslint-disable-line react-hooks/exhaustive-deps
-  const pickSeat = (l: Lane) => { setShow(l); go({ lane: l }, 'now') }
+  const pickSeat = (l: Lane) => { setShow(l); go({ ...dateContext, lane: l }, 'now') }
   const review = reviewCounts(allNow, now)
   const reading = LANES.some(l => !data.seats[l].loadedAt && !data.seats[l].error) || LANES.some(l => magnets[l] === undefined)
   const magnetLanes = LANES.filter(l => (magnets[l] ?? 0) > 0)
@@ -242,19 +242,19 @@ export default function ContentPage({ layout, route, navigate }: PlaceProps) {
   const stackRead = LANES.every(l => !!data.seats[l].loadedAt) ? { ...weekRead, source: 'live' as const, rows, settled: true, error: null } : weekRead
   const nowBody = <>
     {lanesV4 && <TodayNotes />}
-    <div className="cn-now-tools"><a href={dHash('content', 'calendar')}>Calendar →</a><a href={dHash('content', 'now', { view: 'posts' })}>All posts</a></div>
+    <div className="cn-now-tools"><a href={dHash('content', 'calendar', { ...dateContext, who: show })}>Calendar →</a><a href={dHash('content', 'now', { ...dateContext, lane: seat, view: 'posts' })}>All posts</a></div>
     {data.failed > 0 && <p className="cn-now-failed" role="alert">Could not read every client. <button type="button" onClick={refresh}>Retry</button></p>}
     {magnetLanes.length > 0 && <div className="cn-magnet-summary" aria-label="Lead magnets awaiting review"><span>Lead magnets to review</span>{magnetLanes.map(l => <a key={l} href={dHash('content', 'magnets', { lane: l })}>{LANE_NAME[l]} · {magnets[l]} →</a>)}</div>}
     <WeekStack week={nowModel} read={stackRead} show={show} setShow={setShow} now={now} openId={draft} onOpen={openDraft} onChanged={refresh} firstDay={days[0].key} seatRows={l => rows.filter(r => laneOfRow(r) === l)} nowView />
-    <section className="cn-week-strip" aria-label="Upcoming week"><div className="cn-week-strip-head"><b>This week</b><a href={dHash('content', 'calendar')}>Calendar →</a></div><div className="cn-week-strip-days">{windowDays(now, 5).map(key => {
+    <section className="cn-week-strip" aria-label="Upcoming week"><div className="cn-week-strip-head"><b>This week</b><a href={dHash('content', 'calendar', { ...dateContext, who: show })}>Calendar →</a></div><div className="cn-week-strip-days">{windowDays(now, 5).map(key => {
       const n = LANES.reduce((v, l) => v + (items[l].get(key)?.length ?? 0), 0)
-      return <a key={key} href={dHash('content', 'calendar')}><b>{dayWord(key, now)}</b><small>{dayDate(key).replace(/^\w+ /, '')}</small><span>{reading ? '…' : `${n} post${n === 1 ? '' : 's'}`}</span></a>
+      return <a key={key} href={dHash('content', 'calendar', { who: 'all', day: key })}><b>{dayWord(key, now)}</b><small>{dayDate(key).replace(/^\w+ /, '')}</small><span>{reading ? '…' : `${n} post${n === 1 ? '' : 's'}`}</span></a>
     })}</div></section>
   </>
   const deskBody = <>
     {lanesV4 && <TodayNotes />}
     {data.failed > 0 && <div className="cv2-banner cv2-banner-bad" role="alert"><span>Could not read every client.</span><button type="button" onClick={refresh}>Retry</button></div>}
-    <ReviewDesk week={nowModel} total={allNow} read={stackRead} boardRead={data.seats[seat]} show={seat} setShow={pickSeat} now={now} openId={draft} focusId={q.get('focus') ?? (q.get('idea') ? reviewLanding(steady.rows, qLane, q.get('idea')!) : null)}
+    <ReviewDesk linkedDay={dateContext.day} week={nowModel} total={allNow} read={stackRead} boardRead={data.seats[seat]} show={seat} setShow={pickSeat} now={now} openId={draft} focusId={q.get('focus') ?? (q.get('idea') ? reviewLanding(steady.rows, qLane, q.get('idea')!) : null)}
       onOpen={openDraft} onEdit={(id, lane) => go({ ...context(), draft: id, lane, edit: '1' }, 'now')} onChanged={refresh}
       firstDay={days[0].key} seatRows={l => rows.filter(r => laneOfRow(r) === l)} rows={steady.rows} armed={data.armed} armedFailed={data.armedFailed} held={steady.held} today={seatPick} />
   </>

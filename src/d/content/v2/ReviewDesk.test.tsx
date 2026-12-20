@@ -46,7 +46,7 @@ function Harness({ rows = ROWS, onOpen = vi.fn(), onEdit = vi.fn(), focusId = nu
   const pending = usePendingDecisions()
   const week = buildNow(rows, { now: NOW, judged, pending, show, verdicts, includeBoard: true })
   const total = buildNow(rows, { now: NOW, judged, pending, verdicts, includeBoard: true })
-  return <ReviewDesk week={week} total={total} read={read(rows)} show={show} setShow={vi.fn()} now={NOW} openId={null} focusId={focusId}
+  return <ReviewDesk linkedDay="2026-10-01" week={week} total={total} read={read(rows)} show={show} setShow={vi.fn()} now={NOW} openId={null} focusId={focusId}
     onOpen={onOpen} onEdit={onEdit} onChanged={vi.fn()} firstDay="2026-09-28" seatRows={() => rows} rows={rows}
     armed={new Set()} armedFailed={false} boardRead={boardRead} />
 }
@@ -128,6 +128,15 @@ describe('client posts stay accessible after promotion', () => {
     expect(screen.getByRole('button', { name: /^Schedule to post/ })).toBeTruthy()
     expect(card('board')!.textContent).toContain('Change date')
     expect(lib.setBoardVisible).not.toHaveBeenCalled()
+  })
+
+  it('keeps the selected client and day when the review list is empty', () => {
+    renderInFrame(<Harness show="risedtc" rows={[]} />)
+    for (const label of ['Ideas →', 'Calendar →']) {
+      const href = screen.getByRole('link', { name: label }).getAttribute('href')!
+      expect(href).toContain('lane=risedtc')
+      expect(href).toContain('day=2026-10-01')
+    }
   })
 
   it('shows a board read failure and retries instead of claiming the board is empty', () => {

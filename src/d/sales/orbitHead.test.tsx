@@ -77,7 +77,7 @@ describe('OrbitHead', () => {
     cleanup()
     const p = props({ error: 'signal_graph 500', hasGraph: false, loadedAt: null, stats: zeros })
     renderInFrame(<OrbitHead {...p} />, { layout: 'phone' })
-    expect(screen.getByText('The graph could not be read. No number is shown until it is.')).toBeTruthy()
+    expect(screen.getByText('Counts unavailable.')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/\b0 (people|reached|replied|booked)/)
     fireEvent.click(document.querySelector('[data-verb="retry"]')!)
     expect(p.retry).toHaveBeenCalled()

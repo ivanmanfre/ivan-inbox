@@ -249,3 +249,16 @@
 /* The panel opens above an open Claude sheet (sheet z 45), never under it. */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-scrim-panel{z-index:47}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-pn{z-index:48}
+
+/* These compact controls can also appear inside the iOS web view. Give the
+   action itself the tap area, including its label, without overlapping another row. */
+:root.inbox-native-ios[data-layout='phone']:not(.brief-native) .d-app :is(
+  .hm4-split > a, .cn-result-section > a, .cv2-empty > span > a, .pl2-insights-unavailable button,
+  .cn-perf-chips button, .a-strat-read, .dl4-sourcing > summary, .dl5-client-title,
+  .dx-chips > button.dx-chip, .op4-chips > button.op4-chip, .dcl-quick .dcl-seg,
+  .it-tabs button, .it-page .d-btn, .sl-orbitback .d-ib, .d-failed .d-btn, .sl-orbithost .ob-k, .sl-orbithost .a-btn
+){box-sizing:border-box;min-height:44px;min-width:44px}
+:root.inbox-native-ios[data-layout='phone']:not(.brief-native) .d-app :is(.hm4-split > a,.cn-result-section > a,.cv2-empty > span > a){
+  display:inline-flex;align-items:center
+}
+:root.inbox-native-ios[data-layout='phone']:not(.brief-native) .d-app .dl4-sourcing > summary{padding-block:10px}
