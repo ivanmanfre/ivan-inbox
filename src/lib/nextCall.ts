@@ -79,7 +79,10 @@ export function guestEmails(attendees: string[] | null | undefined): Set<string>
 /** Pair the Calendly placeholder with its named Google invite. Cancellation
  * must be evaluated after pairing, so it removes the placeholder too. */
 export function reconcileCalendarEvents(events: CalendarEvent[]): CalendarEvent[] {
-  const real = events.filter(isRealBooking)
+  // Shared by Home and Sales, including cached calendars captured before these exclusions.
+  const real = events.filter(e => isRealBooking(e) && !e.is_all_day && (
+    !/^(?:\[Revenue Camp\]|(?:out of office|ooo)(?:$|\s*[-–—:]))/i.test(e.title?.trim() ?? '')
+    || guestEmails(e.attendees).size > 0))
   const discarded = new Set<string>()
   const merged = new Map<string, CalendarEvent>()
   for (const demo of real) {

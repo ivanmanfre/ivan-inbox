@@ -15,7 +15,7 @@
         (`inboundDaily`, `cameBack`, `engagers`, `warm`) ONLY when opened.
      5. Graceful fallback to direct reads if the bundle RPC is unavailable.
    ========================================================================== */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isContractError, parsePayload, type CcPayload } from '../../lib/campaignControl'
 import { fetchGovernor, fetchOutcomes, type GovernorRow, type OutcomeRow, type ReplacementRow } from '../../lib/kpis'
 import { fetchInbound, fetchInboundDaily, type InboundRow } from '../../lib/inbound'
@@ -262,7 +262,15 @@ export function useLanesLive(): LanesLiveState {
   const lastRealtimeTick = useRef(0)
   const ccGenRef = useRef<string | null>(null)
 
+  // These values only fill gaps in the memo. Making them fetch dependencies
+  // would restart the subscription and request a full bundle on every response.
+  const memoFallback = useRef({ harvest, interestPerf, ramps, seatActivity, readyMeta })
+  useLayoutEffect(() => {
+    memoFallback.current = { harvest, interestPerf, ramps, seatActivity, readyMeta }
+  }, [harvest, interestPerf, ramps, seatActivity, readyMeta])
+
   const applyBundle = useCallback((b: RawBundle) => {
+    const { harvest, interestPerf, ramps, seatActivity, readyMeta } = memoFallback.current
     const nowMs = parseTime(b.server_now) ?? Date.now()
     const cc = parseCc(b.cc)
     if (cc?.generated_at) ccGenRef.current = cc.generated_at
@@ -310,7 +318,7 @@ export function useLanesLive(): LanesLiveState {
         interestPerf: perf ? nextInterestPerf : interestPerf,
         ramps: Object.keys(rampsMap).length ? rampsMap : ramps,
         studioLight: nextStudio,
-        readyMeta: meta,
+        readyMeta: meta ?? readyMeta,
         harvest: b.harvest ?? harvest,
         cacheAt: oldestCache,
       }, { at: nowMs })
@@ -324,7 +332,7 @@ export function useLanesLive(): LanesLiveState {
     if (b.harvest && typeof b.harvest === 'object') setHarvest(b.harvest)
     setCacheAt(oldestCache)
     setAt(nowMs)
-  }, [harvest, interestPerf, ramps, seatActivity])
+  }, [])
 
   const fallbackDirect = useCallback(async () => {
     const settled = await Promise.allSettled([
@@ -452,7 +460,8 @@ export function useLanesLive(): LanesLiveState {
 
   useEffect(() => {
     liveRef.current = true
-    void fetchBundle(false)
+    let deferred = document.visibilityState === 'hidden'
+    if (!deferred) void fetchBundle(false)
 
     // Full bundle refresh every 3 min (aligned with pg_cron cache cadence).
     const bundleTimer = window.setInterval(() => {
@@ -460,7 +469,11 @@ export function useLanesLive(): LanesLiveState {
     }, 180_000)
 
     const onFocus = () => {
-      if (document.visibilityState !== 'hidden') void fetchTick(false)
+      if (document.visibilityState === 'hidden') return
+      if (deferred) {
+        deferred = false
+        void fetchBundle(false)
+      } else void fetchTick(false)
     }
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)

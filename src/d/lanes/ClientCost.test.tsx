@@ -41,6 +41,16 @@ it('keeps the active V4 fold lazy and renders every provider only after opening'
   expect(screen.queryByText('$1.25')).toBeNull()
 })
 
+it('does not assign shared or Ivan costs to a separate sender', async () => {
+  readCost.mockResolvedValue(populated())
+  render(<ClientCost seat="anna" />)
+  await screen.findByText('No separate provider costs for Anna.')
+  expect(screen.queryByText('$1.25')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'All clients' }))
+  expect(screen.getByText('No separate provider costs for Leah.')).toBeTruthy()
+  expect(screen.getByText('$1.25')).toBeTruthy()
+})
+
 it('shows all clients, shared supplier usage and account reconciliation once without adding producer credits', async () => {
   readCost.mockResolvedValue(populated())
   render(<ClientCost seat="ivan" />)

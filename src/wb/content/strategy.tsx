@@ -540,6 +540,9 @@ export function StrategyView({ lane, setLane, initialSection, initialLane }: {
       <Body innerRef={rowsRef} className="a-strat">
         <PullIndicator pull={ptr.pull} refreshing={ptr.refreshing} trigger={ptr.trigger} />
         <details className="a-strategy-disclosure"><summary>{['demos', 'recommendations', 'evidence', 'competitors', 'notes'].includes(view) ? `More · ${view === 'recommendations' ? 'Legacy suggestions' : view === 'evidence' ? 'Evidence archive' : view.charAt(0).toUpperCase() + view.slice(1)}` : 'More: demos, legacy analysis, competitors and private notes'}</summary><div className="a-research-actions"><Button size="sm" variant="quiet" onClick={() => void changeView('demos')}>Demos</Button><Button size="sm" variant="quiet" onClick={() => void changeView('recommendations')}>Legacy suggestions</Button><Button size="sm" variant="quiet" onClick={() => void changeView('evidence')}>Evidence archive</Button><Button size="sm" variant="quiet" onClick={() => void changeView('competitors')}>Competitors</Button><Button size="sm" variant="quiet" onClick={() => void changeView('notes')}>{st.dirty ? 'Notes, unsaved' : 'Notes'}</Button></div></details>
+        {view === 'demos' && <p className="a-ct-sub">Samples for reference only. These stay outside the publishing queue.</p>}
+        {view === 'recommendations' && <h2>Archived suggestions</h2>}
+        {view === 'magnets' && <p className="a-ct-sub">Published lead magnets and clicks. Open Lead magnets in Content to review drafts and files.</p>}
         {view === 'this-week' && <div className="a-strategy-panel"><EditorialThisWeekPanel key={`${lane}-${refreshTick}`} lane={lane} exactBrief={exactBrief} /></div>}
         {view === 'research' && <div className="a-strategy-panel"><ResearchPanel key={`${lane}-${refreshTick}`} lane={lane} /></div>}
         {view === 'results' && <div key={`${lane}-${refreshTick}`} className="a-strategy-results">
@@ -565,7 +568,7 @@ export function StrategyView({ lane, setLane, initialSection, initialLane }: {
         )}
         {view === 'outreach' && <div key={`${lane}-${refreshTick}`} className="a-strategy-panel"><OutreachBlock lane={lane} /></div>}
         {view === 'notes' && <>
-        <div className="a-ct-sub">Private editorial notes{st.updatedAt ? ` · saved ${relAge(st.updatedAt)}` : ''}. These notes are not connected to the generator. Review dated claims against Competitors and Results before using them.</div>
+        <div className="a-ct-sub">Private editorial notes · {st.saving ? 'Saving…' : st.dirty ? 'Unsaved changes' : st.updatedAt ? `Saved ${relAge(st.updatedAt)}` : 'No saved date'}. These notes are not connected to the generator. Review dated claims against Competitors and Results before using them.</div>
         {st.error ? <Failed what="This lane's notes" message={st.error} onRetry={st.refresh} loadedAt={null} /> : st.loading ? (
           <div className="a-ct-sub a-strat-hold">Loading…</div>
         ) : (

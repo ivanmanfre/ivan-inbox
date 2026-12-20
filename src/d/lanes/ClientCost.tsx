@@ -43,7 +43,7 @@ function ProviderRow({ row }: { row: ProviderCostRow }) {
 }
 
 function ProviderGroup({ title, rows }: { title: string; rows: ProviderCostRow[] }) {
-  return <section className="dl-cost-group"><h4>{title}</h4><div className="dl-cost-list">{rows.map(row => <ProviderRow key={row.provider} row={row} />)}</div></section>
+  return <section className="dl-cost-group"><h4>{title}</h4><div className="dl-cost-list">{rows.length === 0 && <p className="dl-cost-note">No separate provider costs for {title}.</p>}{rows.map(row => <ProviderRow key={row.provider} row={row} />)}</div></section>
 }
 
 function AccountRow({ account }: { account: ProviderAccount }) {

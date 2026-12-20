@@ -32,10 +32,10 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs > a::before{content:'';position:absolute;inset:4px 0;border-radius:18px;background:var(--b3-wash);z-index:-1;
   transition:background-color var(--po-d-sel) var(--po-ease),transform var(--po-d-press) var(--po-ease)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs > a:active::before{transform:scale(.96);background:var(--b3-wash-2)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs > a.cn-on{background:transparent;border:0;color:#fff}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs > a.cn-on{background:transparent;border:0;color:var(--ds-accent-ink,#fff)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs > a.cn-on::before{background:var(--ds-text)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs .cv2-tabn{min-width:20px;height:20px;padding:0 6px;border-radius:10px;font:650 12px/20px var(--ds-font);background:rgba(19,18,16,.09);color:var(--ds-text)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs a.cn-on .cv2-tabn{background:rgba(255,255,255,.22);color:#fff}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs a.cn-on .cv2-tabn{background:rgba(255,255,255,.22);color:var(--ds-accent-ink,#fff)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-tabs.cn-ptabs .cn-more-key{position:sticky;right:0;flex:none;width:auto;min-width:58px;height:44px;min-height:44px;margin-left:auto;padding:0 6px 0 14px;display:grid;place-items:center;
   font:600 22px/1 var(--ds-font);color:var(--ds-text-2);border:0;border-radius:0;
   background:linear-gradient(90deg,rgba(250,249,247,0),var(--ds-canvas) 16px)}
@@ -63,7 +63,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn :is(.cv2-brain,.cv2-ideas,.cv2-review,.cv2-lms) .cv2-seg{display:flex;width:100%;max-width:100%;flex:1 1 100%;height:44px;box-sizing:border-box;padding:0;gap:0;border-radius:12px;background:var(--b3-wash);box-shadow:inset 0 0 0 .5px rgba(19,18,16,.05);
   overflow-x:auto;scrollbar-width:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn :is(.cv2-brain,.cv2-ideas,.cv2-review,.cv2-lms) .cv2-seg::-webkit-scrollbar{display:none}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn :is(.cv2-brain,.cv2-ideas,.cv2-review,.cv2-lms) .cv2-seg::before{top:3px;bottom:3px;left:3px;width:max(0px,calc(var(--thumb-w,0px) - 6px));border-radius:9px;background:#fff;
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn :is(.cv2-brain,.cv2-ideas,.cv2-review,.cv2-lms) .cv2-seg::before{top:3px;bottom:3px;left:3px;width:max(0px,calc(var(--thumb-w,0px) - 6px));border-radius:9px;background:var(--po-raised,#fff);
   box-shadow:0 3px 8px rgba(19,18,16,.12),0 1px 1px rgba(19,18,16,.06),0 0 0 .5px rgba(19,18,16,.04)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn :is(.cv2-brain,.cv2-ideas,.cv2-review,.cv2-lms) .cv2-seg[data-ready]::before{transition:transform var(--po-d-content) var(--po-ease),width var(--po-d-content) var(--po-ease)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn :is(.cv2-brain,.cv2-ideas,.cv2-review,.cv2-lms) .cv2-seg button{flex:1 1 auto;justify-content:center;gap:6px;height:44px;min-height:44px;padding:0 10px;border-radius:9px;
@@ -199,7 +199,7 @@
 
 /* the card */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-grid{gap:14px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc{gap:10px;padding:4px 0 14px;border:0;border-radius:18px;background:#fff;box-shadow:0 0 0 .5px rgba(19,18,16,.08);overflow:hidden}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc{gap:10px;padding:4px 0 14px;border:0;border-radius:18px;background:var(--po-raised,#fff);box-shadow:0 0 0 .5px rgba(19,18,16,.08);overflow:hidden}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc > :not(.cv2-rc-post){margin:0 14px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc-open{box-shadow:0 0 0 2px var(--ds-accent-line),var(--b3-ring)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc-meta{height:auto;min-height:44px;flex-wrap:wrap;gap:0 8px;font:500 14px/20px var(--ds-font);align-items:center}
@@ -209,7 +209,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc-meta .cn-early-chip{min-height:44px;height:44px;padding:0 4px;border:0;border-radius:10px;background:transparent;color:var(--ds-text-2);font:500 13px/18px var(--ds-font);white-space:nowrap;box-shadow:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc-meta .cn-early-chip:active{background:var(--b3-wash)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc-meta .cv2-menu-wrap{margin-right:-8px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc .cv2-li{border-radius:0;box-shadow:none;border-block:.5px solid rgba(19,18,16,.08);background:#fff}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc .cv2-li{border-radius:0;box-shadow:none;border-block:.5px solid rgba(19,18,16,.08);background:var(--po-raised,#fff)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc .cv2-li-h{padding:12px 14px 0}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc .cv2-li-h > i{width:40px;height:40px;font-size:13px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cv2-review .cv2-rc .cv2-li-h b{font-size:15px}
@@ -285,9 +285,9 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more .cn-more-g{display:block}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more .cn-more-h{display:block;padding:0 16px 6px;font:600 13px/18px var(--ds-font);letter-spacing:0;text-transform:none;color:var(--ds-text-2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more a{display:grid;align-content:center;min-height:52px;padding:9px 16px;border:0;border-radius:0;gap:0;
-  background:rgba(255,255,255,.86);box-shadow:inset 0 0 0 .5px rgba(19,18,16,.06);transition:background-color var(--po-d-sel) var(--po-ease)}
+  background:var(--po-raised,rgba(255,255,255,.86));box-shadow:inset 0 0 0 .5px rgba(19,18,16,.06);transition:background-color var(--po-d-sel) var(--po-ease)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more a:active{background:rgba(236,234,229,.9);transition-duration:var(--po-d-press)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more .cn-more-g > a + a{background:linear-gradient(var(--b3-hair),var(--b3-hair)) 16px 0 / calc(100% - 16px) .5px no-repeat,rgba(255,255,255,.86)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more .cn-more-g > a + a{background:linear-gradient(var(--b3-hair),var(--b3-hair)) 16px 0 / calc(100% - 16px) .5px no-repeat,var(--po-raised,rgba(255,255,255,.86))}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more .cn-more-g > a:nth-child(2){border-radius:14px 14px 0 0}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more .cn-more-g > a:last-child{border-radius:0 0 14px 14px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more .cn-more-g > a:nth-child(2):last-child{border-radius:14px}
@@ -301,3 +301,10 @@
   :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn :is(.cv2-tile2,.cv2-lm,.cv2-seg button,.cv2-k,.cv2-showmore,.cn-ptabs > a::before):active{transform:none!important}
   :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-seg::before{transition:none!important}
 }
+
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn :is(.cv2-seg button,.cv2-banner button,.d-failed button){min-width:44px;min-height:44px}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn .cv2-seg{max-width:100%;overflow-x:auto}
+
+
+/* A missing metric is a short status, so it needn't use the display numeral size. */
+:root[data-layout='phone'] .d-app .a-lm-ledger .a-cell-v > .a-dim-2{display:block;font-size:1rem;line-height:1.3;letter-spacing:normal}

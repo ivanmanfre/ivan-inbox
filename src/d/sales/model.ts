@@ -95,8 +95,7 @@ export type Fortnight = { today: CallEvent[]; later: CallEvent[]; next: CallEven
 
 export function readFortnight(events: WeekEvent[], idx: PackIndex, calls: CallRow[], now: Date): Fortnight {
   // Reconcile here as well so an older saved calendar cannot bring back two rows.
-  const g = groupEvents(reconcileCalendarEvents(events).filter(e =>
-    (e.attendees ?? []).length > 0 || !/^\s*(?:\[Revenue Camp\]|out of office\s*$)/i.test(e.title ?? '')), now)
+  const g = groupEvents(reconcileCalendarEvents(events), now)
   const map = (k: keyof Fortnight) => g[k].map(e => readEvent(e, k, idx, calls, now))
   return { today: map('today'), later: map('later'), next: map('next'), earlier: map('earlier') }
 }

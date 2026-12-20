@@ -46,6 +46,13 @@ function setup(rows: Partial<Record<Lane, ContentDraft[]>>) {
 }
 const props = { now: NOW, setPick: vi.fn(), onOpen: vi.fn(), onMove: vi.fn(), onArm: vi.fn(), onDay: vi.fn(), onChanged: vi.fn(), v2: true }
 
+it('opens a linked calendar month on the requested client day', async () => {
+  const { data, items } = setup({ risedtc: [] })
+  renderInFrame(<Calendar {...props} data={data} items={items} phone pick="risedtc" linkedDay="2027-01-21" />)
+  expect(await screen.findByText('January 2027')).toBeTruthy()
+  expect(document.querySelector('[data-cal-day="2027-01-21"].sel')).toBeTruthy()
+})
+
 describe('drop refusals say why', () => {
   const mine = row('mine', { status: 'scheduled', scheduled_at: '2026-10-20T07:00:00Z' })
   const drag = (to: string | null) => {
@@ -127,11 +134,17 @@ describe('the On board tag and the post tags', () => {
   })
   it('Remove date that pulled a scheduled post of his says so, with no Undo (a put-back date would not queue it again)', async () => {
     writes.clearScheduleDate.mockResolvedValue({ pulled: true })
-    const { data, items } = setup({ risedtc: [dated] })
-    renderInFrame(<Calendar {...props} data={data} items={items} phone={false} pick="risedtc" />)
-    fireEvent.click(document.querySelector('.cv2-mc[data-cal-id="supp"] [data-verb="card-more"]')!)
-    const menu = [...document.querySelectorAll<HTMLElement>('.cv2-menu')].find(m => !m.hidden)!
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Remove date' }))
+    const mine = row('mine', { status: 'scheduled', scheduled_at: '2026-10-20T07:00:00Z' })
+    const { data, items } = setup({ ivan: [mine] })
+    renderInFrame(<Calendar {...props} data={data} items={items} phone={false} pick="ivan" linkedDay="2026-10-20" />)
+    const quick = document.querySelector('.cv2-day [data-verb="quick-clear"]')!
+    fireEvent.click(quick)
+    expect(await screen.findByText(/cancels the queued post/)).toBeTruthy()
+    expect(writes.clearScheduleDate).not.toHaveBeenCalled()
+    fireEvent.click(document.querySelector('.d-confirm [data-verb="cancel"]')!)
+    expect(writes.clearScheduleDate).not.toHaveBeenCalled()
+    fireEvent.click(quick)
+    fireEvent.click(document.querySelector('.d-confirm [data-verb="confirm"]')!)
     expect(await screen.findByText('Taken off the schedule.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   })

@@ -41,21 +41,21 @@ export function LayoutA({ own, roster, ownFail, rosterFail, weeks, thisYear, sho
 
   return (
     <>
-      <Ledger>
+      <Ledger className="a-lm-ledger">
         <Cell
           label="Lead magnets posted"
           value={own ? num(own.postedInWindow) : null}
-          emptyText="No read"
+          emptyText="Unavailable"
           note={own
             ? activeLine(own.rows.length, own.total, own.since, thisYear)
-            : 'The lead magnets read did not land'}
+            : 'Couldn’t load lead magnets'}
         />
         <Cell
           label="CTA clicks"
           value={own && own.rows.length ? num(own.clicks) : null}
-          emptyText={own ? 'No clicks yet' : 'No read'}
+          emptyText={own ? 'No clicks yet' : 'Unavailable'}
           note={!own
-            ? 'The lead magnets read did not land'
+            ? 'Couldn’t load lead magnets'
             : own.rows.length
               ? `over ${plural(own.rows.length, 'lead magnet')} since ${sinceLabel}`
               : `No lead magnet shows a post or a click since ${sinceLabel}`}
@@ -63,16 +63,16 @@ export function LayoutA({ own, roster, ownFail, rosterFail, weeks, thisYear, sho
         <Cell
           label="Gated posts on the roster"
           value={roster ? num(roster.roster.length) : null}
-          emptyText="No read"
-          note={roster ? gatedCounts(roster, thisYear) : 'The roster read did not land'}
+          emptyText="Unavailable"
+          note={roster ? gatedCounts(roster, thisYear) : 'Couldn’t load the list of authors'}
         />
         <Cell
           label="Best per 1k followers"
           value={bestRate === null ? null : bestRate.toFixed(1)}
-          emptyText={roster ? 'No sized author' : 'No read'}
+          emptyText={roster ? 'No follower data' : 'Unavailable'}
           note={roster
             ? `${best && bestRate !== null ? `${best.author}, ` : ''}${num(roster.sized)} of ${num(roster.roster.length)} carry a follower count`
-            : 'The roster read did not land'}
+            : 'Couldn’t load the list of authors'}
         />
       </Ledger>
 

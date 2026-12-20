@@ -30,6 +30,20 @@ function page(total: number): SourcePage {
 }
 const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent === label)!
 
+it('explains timeouts and retries a smaller page with the same source filter', async () => {
+  vi.mocked(readResearch).mockResolvedValueOnce(page(12))
+    .mockRejectedValueOnce(new Error('canceling statement due to statement timeout'))
+    .mockResolvedValueOnce(page(5))
+  await act(async () => root.render(<ResearchPanel lane="ivan" />))
+  const select = host.querySelector('select')!
+  await act(async () => { select.value = 'call'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+  expect(host.textContent).toContain('Research took too long')
+  expect(host.textContent).not.toContain('statement timeout')
+  await act(async () => button('Load 5 sources').click())
+  expect(vi.mocked(readResearch).mock.calls.at(-1)?.slice(2)).toEqual([{ kinds: ['call'] }, null, 5])
+  expect(host.textContent).toContain('5 records')
+})
+
 it('does not replace the selected research filter with a slower previous response', async () => {
   let oldResponse!: (p: SourcePage) => void
   vi.mocked(readResearch).mockResolvedValueOnce(page(100))

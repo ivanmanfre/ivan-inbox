@@ -2,7 +2,7 @@
    Sales on the iPhone at the Oxygen standard (goal run inbox-phone-oxygen-2026-10-09, B4).
    Scoped to the phone skin: desktop and Brief 4 layouts Off match nothing here.
    ========================================================================== */
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]){--sx-card:rgba(255,255,255,.84);--sx-hair:rgba(19,18,16,.08);--sx-card-shadow:0 0 0 .5px rgba(19,18,16,.07),0 1px 3px rgba(19,18,16,.05);--sx-pill:rgba(19,18,16,.07)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]){--sx-card:var(--po-raised,rgba(255,255,255,.84));--sx-hair:rgba(19,18,16,.08);--sx-card-shadow:0 0 0 .5px rgba(19,18,16,.07),0 1px 3px rgba(19,18,16,.05);--sx-pill:rgba(19,18,16,.07)}
 
 /* ---- answer = Title 1; Orbit = a 44 key in the nav bar ---- */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-phone{padding:0}
@@ -27,12 +27,13 @@
 /* ---- 14-day strip ---- */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-strip{padding:14px 8px 10px;border:0;border-radius:18px;background:var(--sx-card);box-shadow:var(--sx-card-shadow);margin-bottom:12px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-strip>.sl4-eyebrow{padding:0 4px;margin-bottom:2px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-weekdays{margin:6px 0 2px;font:500 12px/16px var(--f);color:var(--t3)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-weekdays{margin:6px 0 2px;font:500 13px/18px var(--f);color:var(--t2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days{gap:2px 0}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days button:disabled{opacity:1;color:var(--t2);-webkit-text-fill-color:currentColor}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days button{height:48px;min-height:44px;padding:4px 0;border:0;border-radius:12px;gap:3px;justify-content:center}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days b{font:500 16px/20px var(--f);font-variant-numeric:tabular-nums}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days button[data-today=true]{background:var(--ds-text);box-shadow:none;color:#fff}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days button[data-today=true] i{background:#fff}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days button[data-today=true]{opacity:1;background:var(--ds-text);box-shadow:none;color:var(--ds-accent-ink,#fff)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days button[data-today=true] i{background:var(--ds-accent-ink,#fff)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days button:active{background:var(--ds-wash-strong)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-days i{width:5px;height:5px}
 
@@ -85,16 +86,16 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-archive>*:not(summary){padding:4px 16px 14px}
 
 /* ---- calls on record ---- */
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-record-head{min-height:44px;margin-bottom:4px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-spark{grid-template-columns:repeat(8,12px);gap:4px;height:44px;align-items:end}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-spark>button{height:44px;width:12px;padding:0;display:flex;align-items:flex-end}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-record-head{min-height:44px;margin-bottom:4px;flex-direction:column;align-items:stretch;gap:6px}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-spark{grid-template-columns:repeat(8,minmax(44px,1fr));gap:0;height:44px;align-items:end;width:100%;overflow-x:auto;scrollbar-width:thin}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-spark>button{height:44px;width:100%;padding:0;display:flex;align-items:flex-end;justify-content:center}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-spark i{width:12px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-segments{display:flex;width:100%;margin:4px 0 8px;padding:2px;gap:0;border-radius:12px;background:rgba(118,118,128,.14);box-shadow:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-segments .ds-seg-item{flex:1;min-width:0;height:44px;min-height:44px;padding:0 4px;border-radius:10px;font:500 14px/20px var(--f);color:var(--t2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-segments .ds-seg-item[data-active=true]{color:var(--t1);font-weight:600}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-segments .ds-seg-item>span{white-space:nowrap}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-segments b{font:600 13px/18px var(--f);color:var(--t2);margin-left:2px;font-variant-numeric:tabular-nums}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-segments .ds-seg-marker{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(19,18,16,.14),0 0 0 .5px rgba(19,18,16,.05)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-segments .ds-seg-marker{background:var(--po-raised,#fff);border-radius:10px;box-shadow:0 1px 3px rgba(19,18,16,.14),0 0 0 .5px rgba(19,18,16,.05)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-cr{position:relative;min-height:72px;padding:14px 0;gap:2px;border-top:0;border-radius:0;background:transparent}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-cr::after{content:'';position:absolute;left:0;right:0;bottom:0;height:.5px;background:var(--sx-hair)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-cr:active{background:var(--ds-wash-strong)}
@@ -109,13 +110,13 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl-fold::before{display:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl-fold small{font:400 14px/20px var(--f);color:var(--t3)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl-warn{margin:0 0 12px;padding:12px 16px;border:0;border-radius:14px;background:var(--ds-sev-attention-soft);font:400 14px/20px var(--f);color:var(--t1);gap:8px 12px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl-warn button{min-height:44px;padding:0 18px;border-radius:999px;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(19,18,16,.1);font:600 15px/20px var(--f);text-decoration:none}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl-warn button{min-height:44px;padding:0 18px;border-radius:999px;background:var(--po-raised,rgba(255,255,255,.9));box-shadow:0 0 0 .5px rgba(19,18,16,.1);font:600 15px/20px var(--f);text-decoration:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl-quiet{padding:12px 4px;font:400 14px/20px var(--f);color:var(--t2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 .d-failed{margin:0 0 12px;padding:14px 16px;gap:12px;border:0;border-radius:18px;background:var(--ds-sev-attention-soft)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 .d-failed>.d-ico{width:22px;height:22px;color:var(--ds-sev-attention-ui)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 .d-failed p{font:600 15px/21px var(--f);color:var(--t1)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 .d-failed small{font:400 13px/18px var(--f);color:var(--t2)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 .d-failed .d-btn{min-height:44px;min-width:76px;padding:0 18px;border-radius:999px;border:0;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(19,18,16,.1);font:600 15px/20px var(--f);color:var(--t1);justify-content:center}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 .d-failed .d-btn{min-height:44px;min-width:76px;padding:0 18px;border-radius:999px;border:0;background:var(--po-raised,rgba(255,255,255,.9));box-shadow:0 0 0 .5px rgba(19,18,16,.1);font:600 15px/20px var(--f);color:var(--t1);justify-content:center}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 .d-skel{padding:8px 0}
 
 /* ---- an open call ---- */
@@ -145,3 +146,7 @@
 
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 :is(.sl4-cal-row .sl-jn,.sl4-docs a,.sl4-next .sl-join):active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4 :is(.sl-jn,.sl4-docs a,.sl-join):active{transform:none}}
+
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) :is(.sl5-icon-btn,.sl5-week-chip){min-width:44px;min-height:44px;font-size:14px}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl5-search{height:44px;min-width:0;font-size:16px}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .sl4-spark button:focus-visible{outline:2px solid var(--ds-focus);outline-offset:-2px}

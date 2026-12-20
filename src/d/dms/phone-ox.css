@@ -22,13 +22,13 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dm-needs-label{width:100%;flex:none;font:650 20px/28px var(--ds-font)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dm-needs-seat{display:inline-flex;align-items:center;gap:3px;min-height:30px;padding:3px 8px 3px 4px;border-radius:16px;background:rgba(19,18,16,.055);font:600 14px/20px var(--ds-font);white-space:nowrap}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dm-phone .d-pans .d-at h1 .dm-needs-seat .d-n{font:650 14px/20px var(--ds-font);color:var(--ds-text)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dm-needs-seat i{width:23px;height:23px;display:grid;place-items:center;border-radius:8px;background:var(--ds-text);color:#fff;font:650 12px/1 var(--ds-font)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dm-needs-seat i{width:23px;height:23px;display:grid;place-items:center;border-radius:8px;background:var(--ds-text);color:var(--ds-accent-ink,#fff);font:650 12px/1 var(--ds-font)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dm-needs-seat small{font:500 12px/18px var(--ds-font);color:var(--ds-text-2)}
 
 /* ---- seats: iOS segmented control, 44 tall, glass track ---- */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-seats{width:auto;height:44px;margin:0 var(--po-gutter) 12px;padding:0;border-radius:12px;background:var(--b1-wash);box-shadow:inset 0 0 0 .5px rgba(19,18,16,.05)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-seats-thumb{left:3px;top:3px;bottom:3px;width:calc(100% / var(--seat-count,4) - 6px);border-radius:9px;transform:translateX(calc(var(--i,0) * (100% + 6px)));transition:transform var(--po-d-content) var(--po-ease)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-seats-thumb > span{border-radius:9px;background:#fff;box-shadow:0 3px 8px rgba(19,18,16,.12),0 1px 1px rgba(19,18,16,.06),0 0 0 .5px rgba(19,18,16,.04)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-seats-thumb > span{border-radius:9px;background:var(--po-raised,#fff);box-shadow:0 3px 8px rgba(19,18,16,.12),0 1px 1px rgba(19,18,16,.06),0 0 0 .5px rgba(19,18,16,.04)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-seats .dm-sq{height:44px;min-height:44px;padding-left:2px;padding-right:2px;gap:2px;border-radius:9px;font:550 14px/20px var(--ds-font);color:var(--ds-text-2);transition:color var(--po-d-sel) var(--po-ease),transform var(--po-d-press) var(--po-ease)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-seats .dm-sq.dm-on{color:var(--ds-text);font-weight:650}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-seats .dm-sq.dm-on b{font-weight:650}
@@ -72,7 +72,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-folders.dm-folders-phone .dm-fd{position:relative;flex:none;height:44px;min-height:44px;padding:0 16px;border:0;border-radius:0;background:transparent;box-shadow:none;gap:6px;
   font:550 15px/20px var(--ds-font);color:var(--ds-text-2);isolation:isolate;transition:color var(--po-d-sel) var(--po-ease)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-folders.dm-folders-phone .dm-fd::before{content:'';position:absolute;inset:6px 2px;border-radius:16px;background:var(--b1-wash);z-index:-1;transition:background-color var(--po-d-sel) var(--po-ease),transform var(--po-d-press) var(--po-ease)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-folders.dm-folders-phone .dm-fd.dm-on{color:#fff;font-weight:650}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-folders.dm-folders-phone .dm-fd.dm-on{color:var(--ds-accent-ink,#fff);font-weight:650}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-folders.dm-folders-phone .dm-fd.dm-on::before{background:var(--ds-text)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-folders.dm-folders-phone .dm-fd:active::before{transform:scale(.96)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-folders .dm-fd .dm-fdot{width:8px;height:8px;border-radius:50%;background:var(--ds-signal);flex:none}
@@ -102,12 +102,12 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dm-list .dm-q.dx-row:active{background:var(--b1-wash);transform:scale(.985)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dm-list .dm-q.dx-row.dm-sel{background:var(--b1-wash);box-shadow:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dm-list .dm-q.dx-row.dm-checked{background:var(--ds-accent-soft)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dm-list .dm-secwrap[data-open='true']{margin:8px 16px 16px;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 0 0 .5px rgba(19,18,16,.07)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dm-list .dm-secwrap[data-open='true']{margin:8px 16px 16px;border-radius:18px;overflow:hidden;background:var(--po-raised,#fff);box-shadow:0 0 0 .5px rgba(19,18,16,.07)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dm-list .dm-secwrap[data-open='true'] .dm-sec{padding-left:14px;padding-right:14px;padding-top:12px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dm-list .dm-secwrap[data-open='true'] .dm-q.dx-row{padding-left:14px;padding-right:14px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dm-list .dm-secwrap[data-open='true'] .dm-q.dx-row::after{left:66px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-av{width:40px;height:40px;border-radius:12px;font:600 14px/1 var(--ds-font);letter-spacing:.01em;background:var(--ds-accent-soft);color:var(--ds-text)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-av-on{background:var(--ds-text);color:#fff;font-size:16px}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-av-on{background:var(--ds-text);color:var(--ds-accent-ink,#fff);font-size:16px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-row .dm-n{font:600 17px/22px var(--ds-font);letter-spacing:-.01em;color:var(--ds-text)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-row.dm-dim .dm-n{color:var(--ds-text-2);font-weight:500}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dx-phone .dx-row .dx-t{font:400 13px/18px var(--ds-font);color:var(--ds-text-3);font-variant-numeric:tabular-nums;padding-right:36px}
@@ -164,7 +164,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-meta > *{flex:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-meta > .dx-chip{height:28px;padding:0 10px;border-radius:14px;font:500 13px/28px var(--ds-font);background:var(--b1-wash);color:var(--ds-text-2);gap:6px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-meta > .dx-chip-info{background:var(--ds-info-soft);color:var(--ds-info-ui)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-chip-seat i{width:16px;height:16px;border-radius:5px;font:700 12px/16px var(--ds-font);background:var(--ds-text);color:#fff}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-chip-seat i{width:16px;height:16px;border-radius:5px;font:700 12px/16px var(--ds-font);background:var(--ds-text);color:var(--ds-accent-ink,#fff)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-meta > .dm-lad{height:28px;font:400 13px/28px var(--ds-font);color:var(--ds-text-2);padding-left:4px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-lad b{font:600 13px/28px var(--ds-font);margin-left:8px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-pane .dx-meta > .dm-filing,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-meta > .dm-filing{position:static;margin:0 0 0 2px;padding:0;background:none}
@@ -182,7 +182,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-b-who{font:500 13px/18px var(--ds-font);color:var(--ds-text-3);padding:0 6px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-b-out .dm-b-who{color:var(--ds-text-3)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-b-body{padding:10px 14px;border-radius:20px;font:400 15px/21px var(--ds-font)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-b-in .dm-b-body{background:rgba(255,255,255,.92);box-shadow:0 1px 2px rgba(19,18,16,.06),0 0 0 .5px rgba(19,18,16,.07)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-b-in .dm-b-body{background:var(--po-raised,rgba(255,255,255,.92));box-shadow:0 1px 2px rgba(19,18,16,.06),0 0 0 .5px rgba(19,18,16,.07)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-b-out .dm-b-body{background:rgba(19,18,16,.085);box-shadow:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-b.dm-h-pending .dm-b-body{background:transparent;border:1px dashed var(--ds-line-strong);box-shadow:none;opacity:.78}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-b.dm-h-held .dm-b-body{border:1px dashed var(--ds-sev-urgent-ui)}
@@ -193,7 +193,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-h-more{min-height:44px;height:44px;padding:0 16px;border-radius:22px;font:550 14px/20px var(--ds-font);background:var(--b1-wash);box-shadow:none;color:var(--ds-text-2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-email-reply,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-email-fwd{min-height:44px;padding:0 14px;border-radius:22px;font:550 14px/20px var(--ds-font);background:var(--b1-wash);box-shadow:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-src > summary{min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border-radius:22px;font:500 13px/18px var(--ds-font)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-typing .dm-b-body{background:rgba(255,255,255,.92)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-typing .dm-b-body{background:var(--po-raised,rgba(255,255,255,.92))}
 
 /* banners: the operational line stays; hint sentences are cut */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv :is(.dm-ban,.dm-rest){margin:14px 0 0;padding:14px 16px;border-radius:18px;font:400 14px/20px var(--ds-font)}
@@ -207,10 +207,10 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-conv .dm-linkbtn,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card .dm-linkbtn{min-height:44px;min-width:44px;font:600 13px/18px var(--ds-font)}
 
 /* the draft card: the editor */
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card{margin:14px 0 0;border-radius:18px;background:#fff;box-shadow:0 2px 10px -2px rgba(19,18,16,.1),0 0 0 .5px rgba(19,18,16,.08)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card{margin:14px 0 0;border-radius:18px;background:var(--po-raised,#fff);box-shadow:0 2px 10px -2px rgba(19,18,16,.1),0 0 0 .5px rgba(19,18,16,.08)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card-h{min-height:48px;padding:6px 16px;gap:10px;border-bottom:.5px solid var(--b1-hair)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card-t{font:500 13px/18px var(--ds-font);color:var(--ds-text-2)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card .dm-b-dl{padding:3px 9px;border-radius:12px;font:650 13px/18px var(--ds-font);background:var(--ds-text);color:#fff}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card .dm-b-dl{padding:3px 9px;border-radius:12px;font:650 13px/18px var(--ds-font);background:var(--ds-text);color:var(--ds-accent-ink,#fff)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card-stale .dm-b-dl{background:var(--ds-sev-attention-soft);color:var(--ds-sev-attention-ui)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card-pen{display:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-card .dm-save{font:500 13px/18px var(--ds-font)}
@@ -244,12 +244,12 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-keys .dm-k-warn{color:var(--ds-sev-urgent-ui)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-pane .dx-keys > :last-child:not(.dm-keys-s),:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-keys > .d-key{width:auto;min-width:104px;height:44px;border-radius:22px;padding:0;flex:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-pane :is(.dx-keys,.dm-comp) .d-key .d-face{border-radius:22px;padding:0 20px;font:600 16px/22px var(--ds-font);width:100%;min-height:44px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-pane :is(.dx-keys,.dm-comp) .d-key.d-key-p .d-face{background:var(--ds-text);color:#fff;box-shadow:0 6px 16px -6px rgba(19,18,16,.45),inset 0 1px 0 rgba(255,255,255,.14)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-pane :is(.dx-keys,.dm-comp) .d-key.d-key-p .d-face{background:var(--ds-text);color:var(--ds-accent-ink,#fff);box-shadow:0 6px 16px -6px rgba(19,18,16,.45),inset 0 1px 0 rgba(255,255,255,.14)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-pane :is(.dx-keys,.dm-comp) .d-key:not(.d-key-p) .d-face{background:var(--b1-wash);box-shadow:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-pane :is(.dx-keys,.dm-comp) .d-key:not(:disabled):active .d-face{transform:scale(.985)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-pane :is(.dx-keys,.dm-comp) .d-key:disabled{opacity:.4}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-dock .dm-comp{min-height:44px;padding:0 6px 0 16px;border-radius:20px;background:var(--b1-wash);box-shadow:none;gap:6px;align-items:center}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-dock .dm-comp:focus-within{background:#fff;box-shadow:0 0 0 1.5px rgba(19,18,16,.22)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-dock .dm-comp:focus-within{background:var(--po-raised,#fff);box-shadow:0 0 0 1.5px rgba(19,18,16,.22)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-dock .dm-comp textarea{font:400 16px/22px var(--ds-font);padding:11px 0;min-height:44px;box-sizing:border-box}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-dock .dm-comp-big{padding:4px 8px 8px 16px;align-items:stretch;flex-direction:column}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-dock .dm-comp-big textarea{min-height:88px}

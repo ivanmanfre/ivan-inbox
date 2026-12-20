@@ -12,6 +12,8 @@ it('shows the stats, best day and time, and every post ranked with its number ag
   const rows = [row('1', '2026-10-06T07:30:00Z', 300), row('2', '2026-10-13T07:30:00Z', 400), row('3', '2026-10-20T07:30:00Z', 500), row('4', '2026-10-30T07:30:00Z', 40), row('5', '2026-07-01T07:30:00Z', 100)]
   render(<PostPerformance lane="ivan" read={{ kind: 'ready', rows, followers: null, readAt: '' }} onRetry={() => {}} now={NOW} />)
   expect(screen.getByText('Typical post')).toBeTruthy()
+  expect(screen.getByText(/Arrows compare the last 90 days with the previous 90 days/)).toBeTruthy()
+  expect(screen.getByText(/Most impressions among fully tracked posts/).querySelector('a')?.textContent).toBe('Hook 3')
   expect(screen.getByText('Typical impressions by time (Warsaw)')).toBeTruthy()
   const titles = [...document.querySelectorAll('.cn-perf-title')].map(e => e.textContent)
   expect(titles).toEqual(['Hook 3', 'Hook 2', 'Hook 1', 'Hook 4'])

@@ -47,7 +47,7 @@ const LIVE_COPY: Partial<Record<VoiceErrorReason, string>> = {
 
 function stateLine(s: VoiceState, muted: boolean): string {
   switch (s.s) {
-    case 'ARMING': return 'Connecting. Keep talking, nothing is lost.'
+    case 'ARMING': return 'Wait for Listening before you speak, or choose Type.'
     case 'LISTENING': return muted ? 'Muted. Tap Unmute to talk again.' : 'Listening'
     case 'SPEAKING': return 'Claude is speaking. Talk to cut in.'
     case 'ERROR': return LIVE_COPY[s.reason] ?? VOICE_COPY[s.reason]

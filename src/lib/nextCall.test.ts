@@ -97,6 +97,20 @@ describe('reconcileCalendarEvents', () => {
   const demo = ev({ id: 'demo', title: 'Inbound On Steroids - Demo Call', attendees: ['person@example.com', 'im@ivanmanfredi.com'], referral_token: 'ref' })
   const named = ev({ id: 'named', title: 'Jamie Guest and Ivan Manfredi', attendees: ['PERSON@example.com'], meeting_url: 'https://meet.google.com/example' })
 
+  it('leaves availability blocks, test events and unattended webinars out of the call list', () => {
+    const rows = reconcileCalendarEvents([
+      ev({ title: 'Out of office', attendees: ['ivan@ivanmanfredi.com'] }),
+      ev({ title: 'OOO — travel' }),
+      ev({ title: '[Revenue Camp] Workshop', attendees: [] }),
+      ev({ title: 'Birthday', is_all_day: true }),
+      ev({ title: 'Test booking', is_test: true }),
+      named,
+    ])
+    expect(rows).toEqual([named])
+    const guest = ev({ title: 'Out of office', attendees: ['guest@example.com'] })
+    expect(reconcileCalendarEvents([guest])).toEqual([guest])
+  })
+
   it('keeps the named invite, call link and booking metadata', () => {
     const reconciled = reconcileCalendarEvents([demo, named])
     expect(reconciled).toEqual([expect.objectContaining({ id: 'named', referral_token: 'ref', meeting_url: named.meeting_url })])

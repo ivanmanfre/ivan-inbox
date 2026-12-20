@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { LANE_DEFAULT_HM, LANE_TZ, hmIn, laneTimeWord, notPastToday, zonedToUtc } from './laneTime'
+import { LANE_DEFAULT_HM, LANE_TZ, hmIn, dayIn, notPastToday, zonedToUtc } from './laneTime'
 import { monthLabel, monthWeeks } from '../../lib/calendarItems'
 import { clearScheduleDate, setScheduleDateAt } from '../../lib/content'
 import { supabase } from '../../lib/supabase'
@@ -8,7 +8,7 @@ import { WhenPopover } from './WhenEditor'
 import { dHash } from '../route'
 import { useDConfirm } from '../ui/confirm'
 import { useToast } from '../ui/toast'
-import { warsawDay, warsawDayTime, warsawDm, warsawDow } from '../ui/time'
+import { warsawDay, warsawDm, warsawDow } from '../ui/time'
 import { useCalGestures } from './calGestures'
 import { MISSED_DROP, plainWhy } from './calWhy'
 import { useCalFit } from './useCalFit'
@@ -19,7 +19,7 @@ import {
   DOT_WORD, PICKS, PICK_KEY, calendarDays, coverOf, lanesOf, looseOf, magnetLane, monthOf, openDay,
   type Entry, type Loose, type Magnet, type Pick,
 } from './calModel'
-import { DAY_MS, LANE_NAME, dayLabel, timeLine, wallDays, type Lane, type WallDay } from './model'
+import { DAY_MS, LANE_NAME, dayLabel, scheduleLabel, removeDatePrompt, timeLine, wallDays, type Lane, type WallDay } from './model'
 import type { PlanItem } from './planModel'
 import { PhoneWall } from './PhoneWall'
 import { Unpublish } from './Unpublish'
@@ -71,6 +71,7 @@ export type CalendarProps = {
   now: number
   phone: boolean
   pick: Pick
+  linkedDay?: string | null
   setPick: (p: Pick) => void
   onOpen: (id: string, lane: Lane) => void
   onMove: (id: string, lane: Lane) => void
@@ -104,7 +105,7 @@ function weeklyOf(lane: Lane, dir: DirectionState): number | null {
   return directionWords(policy).weekly
 }
 
-export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMove, onArm, onDay, onChanged, v2 = false }: CalendarProps) {
+export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, onOpen, onMove, onArm, onDay, onChanged, v2 = false }: CalendarProps) {
   const allX = useXDays()
   // Ivan's X articles (x_calendar reads only his) mark only a calendar that shows his seat: never Rise's or Arch's (audit 2026-10-15).
   const xDays = lanesOf(pick).includes('ivan') ? allX : NO_X
@@ -118,7 +119,11 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   }
   const panel = usePanelLink()
   const [view, setViewState] = useState<View>(() => firstView(pick))
-  useEffect(() => { setViewState(firstView(pick)) }, [pick]) // eslint-disable-line react-hooks/exhaustive-deps
+  const jumpRequested = useRef(false)
+  useEffect(() => {
+    if (!jumpRequested.current) setViewState(firstView(pick))
+    jumpRequested.current = false
+  }, [pick]) // eslint-disable-line react-hooks/exhaustive-deps
   const setView = (v: View) => { store.set(viewKey(pick), v); setViewState(v); setOff(0); setSel(null) }
   const choose = (p: Pick) => { store.set(PICK_KEY, p); setPick(p) }
   const [off, setOff] = useState(0)
@@ -217,6 +222,18 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
     return out
   }, [rows])
   const cov = useMemo(() => coverageOf(items, now, targets, it => otherSeatIds.has(it.source === 'draft' ? it.id : it.draftId ?? '')), [items, now, targets.ivan, targets.risedtc, targets.arch, targets.swishdm, otherSeatIds]) // eslint-disable-line react-hooks/exhaustive-deps
+  const firstGap = (lane: Lane) => {
+    const seat = data.seats[lane]
+    if (!seat.loadedAt || seat.error) return null
+    const rw = runway.snap?.lanes.find(x => x.lane === lane)
+    if (!rw) return cov.seats[lane].known ? cov.seats[lane].gaps[0] ?? null : null
+    if (rw.next_week_gap <= 0) return null
+    // A calendar gap must be a day without a qualifying date, including board reviews.
+    const dated = new Set(seat.rows.filter(r => !otherSeatIds.has(r.id) && r.scheduled_at && !r.published_at
+      && ['scheduled', 'approved', 'review'].includes(r.status) && (lane === 'ivan' || r.board_visible))
+      .map(r => warsawDay(r.scheduled_at!)))
+    return cov.days.find(k => !dated.has(k)) ?? null
+  }
   const label = view === 'month' ? monthLabel(ym.year, ym.month)
     : isWeek ? `${dayLabel(weekKeys[0])} – ${dayLabel(weekKeys[6])}`
     : grid2 ? `${dayLabel(grid2Keys[0])} – ${dayLabel(grid2Keys[13])}`
@@ -253,7 +270,7 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
     const r = rows[lane].find(x => x.id === id)
     if (!r) { toast.show({ id: 'cal-drop', message: 'Not moved: this post is no longer in the list (it changed meanwhile). Refresh and try again.', tone: 'failed' }); return }
     const prev = r.scheduled_at
-    if ((prev ? warsawDay(prev) : null) === to) return
+    if ((prev ? dayIn(prev, LANE_TZ[lane]) : null) === to) return
     // The time of day is kept in the lane's own clock (RISE in PT), so a clock change never shifts it.
     const tz = LANE_TZ[lane]
     const kept = zonedToUtc(to, prev ? hmIn(prev, tz) : LANE_DEFAULT_HM[lane], tz)
@@ -262,7 +279,8 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
       // Brief 4 desktop: the confirm is the date-and-time card at the cell, the time editable, Enter schedules.
       const cell = v2 && !phone ? root.current?.querySelector<HTMLElement>(`[data-cal-day="${to}"][data-cal-lane="${lane}"], .cal-day[data-cal-day="${to}"]`) : null
       if (cell) { setWhen({ id, lane, anchor: cell.getBoundingClientRect(), day: to, focus: 'time' }); return }
-      const copy = moveConfirmCopy(r, dayLabel(to), laneTimeWord(when, lane))
+      const label = scheduleLabel(when, lane)
+      const copy = moveConfirmCopy(r, label.day, label.time)
       if (!await confirm({ title: copy.title, message: copy.message, confirmText: copy.confirmText, verb: 'confirm' })) return
     }
     setMoved(m => new Map(m).set(id, to))
@@ -272,11 +290,11 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
       const landed = warsawDay(stored)
       if (landed !== to) setMoved(m => new Map(m).set(id, landed))
       toast.show({
-        message: `Moved to ${dayLabel(landed)} · ${laneTimeWord(stored, lane)}.`,
-        sub: landed !== to ? `The database stored ${dayLabel(landed)}.`
+        message: `Moved to ${scheduleLabel(stored, lane).label}.`,
+        sub: Date.parse(stored) !== Date.parse(when) ? 'Showing the saved date and time.'
           : when !== kept ? `${hmIn(kept, tz)} already went by today, so it posts in an hour.` : LANE_NAME[lane],
         action: { label: 'Undo', verb: 'undo', run: () => { void undo(id, lane, prev) } },
-        ...(v2 && !phone ? { also: { label: 'Change time', verb: 'change-time', run: () => openWhen(id, lane, 'time', landed) } } : {}),
+        ...(v2 && !phone ? { also: { label: 'Change time', verb: 'change-time', run: () => openWhen(id, lane, 'time', dayIn(stored, tz)) } } : {}),
       })
       onChanged()
     } catch (e) {
@@ -290,7 +308,7 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
     try {
       if (prev) await setScheduleDateAt(id, prev)
       else await clearScheduleDate(id)
-      toast.show({ message: prev ? `Put back on ${warsawDayTime(prev)}.` : 'Put back with no date.', sub: LANE_NAME[lane] })
+      toast.show({ message: prev ? `Put back on ${scheduleLabel(prev, lane).label}.` : 'Put back with no date.', sub: LANE_NAME[lane] })
     } catch (e) {
       // The put-back was refused: the post is still on the day it was moved to, so let go of the held day.
       setMoved(m => { const n = new Map(m); n.delete(id); return n })
@@ -303,6 +321,8 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   const removeDate = async (id: string, lane: Lane) => {
     const r = rows[lane].find(x => x.id === id)
     if (!r?.scheduled_at || r.published_at) return
+    const prompt = removeDatePrompt(r, lane)
+    if (prompt && !await confirm(prompt)) return
     const prev = r.scheduled_at
     setMoved(m => new Map(m).set(id, ''))
     try {
@@ -342,7 +362,7 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
     const tz = LANE_TZ[lane]
     // A day picked by hand holds two posts if Ivan wants (db/20261022_hand_dated_same_day.sql).
     const at = notPastToday(zonedToUtc(day, r.scheduled_at ? hmIn(r.scheduled_at, tz) : LANE_DEFAULT_HM[lane], tz), tz)
-    return `${dayLabel(day)} · ${laneTimeWord(at, lane)}`
+    return scheduleLabel(at, lane).label
   }
 
   useCalGestures(root, {
@@ -430,6 +450,25 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   // 2026-10-15, tapping 19 Oct showed only the heading). After a tap, the day list scrolls up into view.
   const dayTapped = useRef(false)
   const tapDay = (k: string) => { setSel(k); setSideTab('day'); if (phone) dayTapped.current = true }
+  const jumpDay = (key: string) => {
+    const date = new Date(`${key}T12:00:00Z`)
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== key) return
+    const start = monthOf(now, 0)
+    setOff((date.getUTCFullYear() - start.year) * 12 + date.getUTCMonth() - start.month)
+    setViewState('month')
+    tapDay(key)
+  }
+  useEffect(() => {
+    if (linkedDay) jumpDay(linkedDay)
+  }, [linkedDay]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pickRunway = (lane: Lane) => {
+    const gap = firstGap(lane)
+    choose(lane)
+    if (gap) {
+      jumpRequested.current = pick !== lane
+      jumpDay(gap)
+    }
+  }
   useEffect(() => {
     if (!dayTapped.current) return
     dayTapped.current = false
@@ -484,8 +523,8 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
             <button type="button" className="cv2-today" data-verb="cal-today" disabled={off === 0} onClick={today}>Today</button>
           </div>
         </header>
-        {!phone && <RunwayStrip snap={runway.snap} cov={cov} activePick={pick} onPick={choose} motionEngine={motionEngine} replayKey={0} />}
-        {phone && <CoverageBar cov={cov} lanes={lanes} phone={phone} loaded={l => !!data.seats[l].loadedAt} runwaySnap={runway.snap} />}
+        {!phone && <RunwayStrip snap={runway.snap} cov={cov} activePick={pick} onPick={pickRunway} firstGap={firstGap} loaded={l => !!data.seats[l].loadedAt && !data.seats[l].error} motionEngine={motionEngine} replayKey={0} />}
+        {phone && <CoverageBar cov={cov} lanes={lanes} phone={phone} loaded={l => !!data.seats[l].loadedAt && !data.seats[l].error} runwaySnap={runway.snap} firstGap={firstGap} onGap={jumpDay} />}
         <div ref={bodyEl} className={`cv2-cal-body cv2-cal-${asGrid || isWeek ? 'month' : view}`}>
           <div ref={stage} className="cal-stage cv2-stage">
             <div ref={track} className="cal-track">

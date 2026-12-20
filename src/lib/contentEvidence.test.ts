@@ -78,6 +78,22 @@ describe('content evidence, complete/sparse/zero/stale fixtures, all three clien
 })
 
 describe('failed is never empty', () => {
+  it('rejects malformed or cross-client archive responses and accepts a valid retry', async () => {
+    vi.resetModules()
+    const rpc = vi.fn()
+    vi.doMock('./supabase', () => ({ supabase: { rpc } }))
+    try {
+      const { fetchContentEvidenceViews } = await import('./contentEvidence')
+      for (const data of [[], {}, { ...pack(), this_week: {} }, { ...pack(), results: { choices: [null] } }, fixturePack('swishdm', 'ready')]) {
+        rpc.mockResolvedValueOnce({ data, error: null })
+        const views = await fetchContentEvidenceViews('ivan')
+        expect(Object.values(views).every(view => view.state === 'failed')).toBe(true)
+      }
+      rpc.mockResolvedValueOnce({ data: fixturePack('ivan', 'ready'), error: null })
+      expect((await fetchContentEvidenceViews('ivan')).thisWeek.state).toBe('ready')
+    } finally { vi.doUnmock('./supabase') }
+  })
+
   it('a network failure yields state failed with a message, not an empty read', async () => {
     vi.resetModules()
     vi.doMock('./supabase', () => ({
@@ -142,18 +158,25 @@ describe('a rejected/thrown read fails, it never hangs (must-fix 1)', () => {
 
   it('a failed dynamic import of the fixture chunk also yields state failed, not a hang', async () => {
     vi.resetModules()
-    vi.doMock('./contentEvidence.fixtures', () => {
-      throw new Error('fixture chunk failed to load')
-    })
-    const mod = await import('./contentEvidence')
-    // Routes through the DEV fixture branch: vitest's own `import.meta.env.DEV`
-    // is true by default, and this file already runs under jsdom-compatible
-    // globals, so `window` exists.
-    window.history.pushState(null, '', '/?evidenceFixture=ready')
-    const r = await mod.fetchThisWeek('ivan')
-    expect(r.state).toBe('failed')
-    window.history.pushState(null, '', '/')
-    vi.doUnmock('./contentEvidence.fixtures')
+    // Earlier tests unmock the client. This fixture must never construct one or issue an RPC.
+    const rpc = vi.fn()
+    const loadFixture = vi.fn(() => { throw new Error('fixture chunk failed to load') })
+    vi.doMock('./supabase', () => ({ supabase: { rpc } }))
+    vi.doMock('./contentEvidence.fixtures', loadFixture)
+    const previousUrl = window.location.href
+    try {
+      const mod = await import('./contentEvidence')
+      window.history.replaceState(null, '', '/?evidenceFixture=ready')
+      const r = await mod.fetchThisWeek('ivan')
+      expect(loadFixture).toHaveBeenCalledOnce()
+      expect(r.state).toBe('failed')
+      expect(r.message).toBeTruthy()
+      expect(rpc).not.toHaveBeenCalled()
+    } finally {
+      window.history.replaceState(null, '', previousUrl)
+      vi.doUnmock('./contentEvidence.fixtures')
+      vi.doUnmock('./supabase')
+    }
   })
 })
 

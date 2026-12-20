@@ -50,8 +50,8 @@ export function contentRedirect(sub: string | null, query: URLSearchParams): str
 }
 export type Trio = Record<Lane, number | null | undefined>
 export type Gen = Record<Lane, { n: number; stalled: number }>
-export function SubNav({ on, attention = false, lane = 'ivan', section, v2 = false, counts, failed }: {
-  on: Sub; attention?: boolean; lane?: Lane; section?: string | null
+export function SubNav({ on, attention = false, lane = 'ivan', day, section, v2 = false, counts, failed }: {
+  on: Sub; attention?: boolean; lane?: Lane; day?: string | null; section?: string | null
   /** Brief 4 frame (SPEC-content §2.0): counts on the tabs, the ⋯ at the end of the tab row, no second row. */
   v2?: boolean
   counts?: Partial<Record<Sub, number | null>>
@@ -59,7 +59,7 @@ export function SubNav({ on, attention = false, lane = 'ivan', section, v2 = fal
   failed?: Partial<Record<Sub, boolean>>
 }) {
   const f = useFrame()
-  const context = { lane }
+  const context = { lane, ...(day ? { day } : {}) }
   const [more, setMore] = useState(false)
   // The Content Desk's key (desk_config.desk_enabled): one link beside the ⋯, nothing else moves.
   // A tab like the others (the open-tab pill glides to it), right after them.
@@ -106,7 +106,7 @@ export function SubNav({ on, attention = false, lane = 'ivan', section, v2 = fal
     {MORE.map(g => <div key={g.group} className="cn-more-g"><span className="cn-more-h">{g.group}</span>
       {g.items.map(i => <a key={i.label} href={dHash('content', i.sub, { ...context, ...(i.q ?? {}) })} onClick={() => setMore(false)}><b>{i.label}</b>{i.small && <small>{i.small}</small>}</a>)}
     </div>)}
-    <a href="#search" onClick={e => { e.preventDefault(); setMore(false); f.openPalette() }}><b>Search every post</b></a>
+    <a href={dHash('content', 'now', { ...context, view: 'posts', search: '1' })} onClick={() => setMore(false)}><b>Search posts</b></a>
   </div></Sheet>
   if (v2) return <>
     <nav ref={tabs} className={`cn-now-tabs cv2-tabs ${f.layout === 'phone' ? 'cn-ptabs' : 'cn-sub'}`} aria-label="Content places">

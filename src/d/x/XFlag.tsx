@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { xFlagItems, type XFlagItem } from '../../lib/xReview'
 import { dHash } from '../route'
 import { XLogo } from './glyphs'
@@ -40,10 +40,19 @@ function StatusLine({ i }: { i: XFlagItem }) {
   )
 }
 
-export function XFlag({ className }: { className?: string }) {
+export function XFlag({ className, detailed = false }: { className?: string; detailed?: boolean }) {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!detailed) return
+    const interval = window.setInterval(() => setTick(n => n + 1), 60_000)
+    return () => window.clearInterval(interval)
+  }, [detailed])
   const x = useXReview()
-  const items = useMemo(() => xFlagItems(x.list), [x.list])
+  const items = useMemo(() => xFlagItems(x.list), [x.list, tick])
   const waiting = items.filter(i => i.state === 'waiting')
+  const expiry = (id: string) => x.list?.quicks.find(k => k.id === id)?.expires_at
+  const time = (id: string) => Date.parse(expiry(id) || '') || Infinity
+  const ordered = detailed ? [...waiting].sort((a, b) => Number(a.kind === 'article') - Number(b.kind === 'article') || time(a.id) - time(b.id)) : waiting
   const rest = items.filter(i => i.state !== 'waiting')
   if (items.length === 0) return null
   return (
@@ -55,12 +64,18 @@ export function XFlag({ className }: { className?: string }) {
             <span className="xf-h">To review on X</span>
             <b className="xf-n" aria-label={`${waiting.length} waiting`}>{waiting.length}</b>
           </div>
-          {waiting.map(i => (
+          {ordered.map((i, index) => {
+            const expires = expiry(i.id)
+            const when = detailed && i.kind === 'quick' && expires && Number.isFinite(time(i.id))
+              ? new Date(expires).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : null
+            return <Fragment key={i.id}>
+            {detailed && i.kind === 'article' && ordered[index - 1]?.kind !== 'article' && <h3 style={{ margin: '12px 16px 4px', fontSize: 14 }}>Long-form articles</h3>}
             <a key={i.id} className={`xf-row${i.kind === 'quick' ? ' xf-row-quick' : ''}`} href={xReviewHref(i.id)} data-x-item={i.id}>
-              <span className="xf-row-t"><small>{KIND[i.kind]}{i.note ? ` · ${i.note}` : ''}</small><b>{i.title}</b></span>
+              <span className="xf-row-t"><small style={detailed ? { whiteSpace: 'normal' } : undefined}>{KIND[i.kind]}{when ? ` · ${i.note?.startsWith('moves') ? 'Rolls if unopened by' : 'Expires'} ${when}` : i.note ? ` · ${i.note}` : ''}</small><b>{detailed && i.kind === 'quick' ? i.title.split('\n')[0] : i.title}</b></span>
               <span className="xf-chev" aria-hidden="true">›</span>
             </a>
-          ))}
+          </Fragment>
+          })}
         </div>
       )}
       {rest.map(i => <StatusLine key={i.id} i={i} />)}

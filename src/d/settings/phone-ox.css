@@ -3,7 +3,7 @@
    iOS inset grouped list: white glass cells, radius 14, 52px rows, 16px labels, values and toggles at the right.
    Scoped to the phone skin: desktop and Brief 4 layouts Off match nothing here.
    ========================================================================== */
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]){--stx-card:rgba(255,255,255,.84);--stx-hair:rgba(19,18,16,.08);--stx-card-shadow:0 0 0 .5px rgba(19,18,16,.07),0 1px 3px rgba(19,18,16,.05);--stx-pill:rgba(19,18,16,.07)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]){--stx-card:var(--po-raised,rgba(255,255,255,.84));--stx-hair:rgba(19,18,16,.08);--stx-card-shadow:0 0 0 .5px rgba(19,18,16,.07),0 1px 3px rgba(19,18,16,.05);--stx-pill:rgba(19,18,16,.07)}
 
 /* "Settings" / "Money" heading only repeats the place name (the frame's large title) */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .ds4 > .d-pans,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .ds2-moneyplace > .d-pans{padding:0 var(--po-gutter) 8px}
@@ -32,7 +32,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .ds2-pair{padding:2px;border-radius:10px;background:rgba(118,118,128,.14);box-shadow:none;gap:0}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .ds2-pair .d-key{min-width:56px;height:44px;min-height:44px;border-radius:8px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .ds2-pair .d-key .d-face{padding:0 14px;border-radius:8px;font:500 15px/20px var(--f);justify-content:center;color:var(--t2)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .ds2-pair .d-key.ds2-pressed .d-face{background:#fff;color:var(--t1);font-weight:600;box-shadow:0 1px 3px rgba(19,18,16,.14),0 0 0 .5px rgba(19,18,16,.05)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .ds2-pair .d-key.ds2-pressed .d-face{background:var(--po-raised,#fff);color:var(--t1);font-weight:600;box-shadow:0 1px 3px rgba(19,18,16,.14),0 0 0 .5px rgba(19,18,16,.05)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .ds2-pair .d-key:active{transform:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .ds2-pair .d-key:not(.ds2-pressed):active .d-face{background:rgba(19,18,16,.06)}
 /* quiet right-hand chips: Open, Reset, Sign out */
@@ -61,7 +61,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .d-failed{margin:8px 0;padding:14px 16px;gap:12px;border:0;border-radius:14px;background:var(--ds-sev-attention-soft)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .d-failed p{font:600 15px/21px var(--f);color:var(--t1)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .d-failed small{font:400 13px/18px var(--f)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .d-failed .d-btn{min-height:44px;min-width:76px;padding:0 18px;border-radius:999px;border:0;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(19,18,16,.1);font:600 15px/20px var(--f);justify-content:center}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-phone .ds4 .d-failed .d-btn{min-height:44px;min-width:76px;padding:0 18px;border-radius:999px;border:0;background:var(--po-raised,rgba(255,255,255,.9));box-shadow:0 0 0 .5px rgba(19,18,16,.1);font:600 15px/20px var(--f);justify-content:center}
 
 /* ---- Money (inside Settings): its own scroll box, table scrolls inside its container only ---- */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app:has(.ds2-moneyplace) .po-bar .d-ptools .d-key{min-height:44px;height:44px;padding:0;border:0;background:transparent;box-shadow:none}

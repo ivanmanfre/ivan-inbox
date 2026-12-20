@@ -9,7 +9,7 @@
    Dark / Light switch in the sidebar footer and Settings.
    ========================================================================== */
 import { useSyncExternalStore } from 'react'
-import { isBriefNative } from './skin'
+import { isBriefNative, isInboxNative } from './skin'
 
 export type WebAppearance = 'dark' | 'light'
 
@@ -17,7 +17,10 @@ const KEY = 'inbox-appearance'
 const DARK_CLASS = 'inbox-native-dark'
 const subs = new Set<() => void>()
 
+const nativeAppearance = () => isInboxNative() || isBriefNative()
+
 export function readWebAppearance(): WebAppearance {
+  if (nativeAppearance()) return document.documentElement.classList.contains(DARK_CLASS) ? 'dark' : 'light'
   try {
     return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark'
   } catch {
@@ -27,7 +30,7 @@ export function readWebAppearance(): WebAppearance {
 
 export function applyWebAppearance(mode: WebAppearance = readWebAppearance()): WebAppearance {
   if (typeof document === 'undefined') return mode
-  if (isBriefNative()) return document.documentElement.classList.contains(DARK_CLASS) ? 'dark' : 'light'
+  if (nativeAppearance()) return readWebAppearance()
   const dark = mode === 'dark'
   document.documentElement.classList.toggle(DARK_CLASS, dark)
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
@@ -39,12 +42,14 @@ export function applyWebAppearance(mode: WebAppearance = readWebAppearance()): W
 }
 
 export function setWebAppearance(mode: WebAppearance): void {
+  if (nativeAppearance()) return
   try { localStorage.setItem(KEY, mode) } catch { /* private mode */ }
   applyWebAppearance(mode)
   subs.forEach(fn => fn())
 }
 
 export function toggleWebAppearance(): WebAppearance {
+  if (nativeAppearance()) return readWebAppearance()
   const next: WebAppearance = readWebAppearance() === 'dark' ? 'light' : 'dark'
   setWebAppearance(next)
   return next

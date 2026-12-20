@@ -166,8 +166,8 @@ export function Ideas({ banks, phone, lane, onLaneChange, v2 = false }: { banks:
   const newItems = fresh.filter(it => isNewArrival(it))
   const shortlisted = fresh.filter(it => settings[it.id]?.shortlisted)
   const viewItems = view === 'answer' ? waiting : view === 'new' ? newItems : view === 'shortlisted' ? shortlisted : fresh
-  const sources = [...new Set(fresh.map(ideaOrigin))].sort((a, b) => a.localeCompare(b))
-  const topics = [...new Set(fresh.map(topicOf))].sort((a, b) => a.localeCompare(b))
+  const sources = [...new Set((view === 'answer' ? waiting : fresh).map(ideaOrigin))].sort((a, b) => a.localeCompare(b))
+  const topics = [...new Set((view === 'answer' ? waiting : fresh).map(topicOf))].sort((a, b) => a.localeCompare(b))
   const search = query.trim().toLocaleLowerCase()
   const shown = viewItems.filter(it => (!source || ideaOrigin(it) === source) && (!topic || topicOf(it) === topic) && (!search || [it.title, ideaOrigin(it), topicOf(it), it.proof, it.angle, it.why, it.evidenceQuote].some(value => value?.toLocaleLowerCase().includes(search))))
   if (sort === 'newest') shown.sort((a,b) => (ideaAddedAt(b) || -Infinity) - (ideaAddedAt(a) || -Infinity))
@@ -176,6 +176,7 @@ export function Ideas({ banks, phone, lane, onLaneChange, v2 = false }: { banks:
   const bankIdeas = listed - sourcePosts
   const counts = `${listed} ${listed === 1 ? 'idea' : 'ideas'} · ${bankIdeas} bank ${bankIdeas === 1 ? 'idea' : 'ideas'} · ${sourcePosts} source ${sourcePosts === 1 ? 'post' : 'posts'}${waiting.length ? ` · ${waiting.length} need your answer` : ''}`
   const browsing = <div className="cn-idea-browser">
+    {seat === 'swishdm' && <p className="cn-idea-view-note">SwishDM draft generation is awaiting setup. Shortlist ideas now, then return to generate drafts when setup is complete.</p>}
     <div className="cn-idea-views" role="tablist" aria-label="Idea views">
       {([{key:'new',label:'New arrivals',count:newItems.length},{key:'shortlisted',label:'Shortlisted',count:organizationReady || organization[seat] ? shortlisted.length : '…'},{key:'all',label:'All ideas',count:fresh.length},...(waiting.length || view === 'answer' ? [{key:'answer' as const,label:'Needs your answer',count:waiting.length}] : [])] as const).map(v => <button key={v.key} type="button" role="tab" aria-selected={view === v.key} onClick={() => changeView(v.key)}>{v.label} <span>{v.count}</span></button>)}
     </div>
@@ -190,8 +191,8 @@ export function Ideas({ banks, phone, lane, onLaneChange, v2 = false }: { banks:
   </div>
   const emptyView = <div className="cn-idea-empty"><p>{query || source || topic ? 'No ideas match these filters.' : view === 'shortlisted' ? 'Your shortlist is empty.' : view === 'new' ? 'No arrivals in the last 14 days.' : view === 'answer' ? 'Nothing is waiting for your answer.' : 'No ideas waiting.'}</p>{view !== 'all' && <button type="button" onClick={() => changeView('all')}>Browse all ideas</button>}</div>
   const shortlistButton = (it: IdeaItem) => !it.saved && !it.generating && <button type="button" className="cn-idea-shortlist" aria-label={settings[it.id]?.shortlisted ? `Remove ${it.title} from shortlist` : `Shortlist ${it.title}`} title={settings[it.id]?.shortlisted ? 'Remove from shortlist' : 'Shortlist'} aria-pressed={!!settings[it.id]?.shortlisted} disabled={!organizationReady || !!curating} onClick={() => void curate(it,{shortlisted:!settings[it.id]?.shortlisted})}><Star size={17} aria-hidden="true" fill={settings[it.id]?.shortlisted ? 'currentColor' : 'none'} /></button>
-  const tags = (it: IdeaItem) => <><span className="cn-idea-topic" title={settings[it.id]?.topic ? 'Topic you selected' : 'Suggested topic'}>{topicOf(it)}</span><span>{ideaOrigin(it)}</span>{it.age ? <time title={Number.isFinite(ideaAddedAt(it)) ? new Date(ideaAddedAt(it)).toLocaleDateString() : undefined}>{it.age}</time> : <span>Age unknown</span>}</>
-  const answerCard = (it: IdeaItem) => <AnswerIdea key={it.id} it={it} disabled={!!busy} onDone={() => { toast.show({ message: 'Answer saved. The idea is back in the list.', sub: 'Nothing is drafted or scheduled from this.' }); b.refresh() }} />
+  const tags = (it: IdeaItem) => <>{it.score != null && Number.isFinite(it.score) && <span>Score {Number(it.score.toFixed(2))}</span>}<span className="cn-idea-topic" title={settings[it.id]?.topic ? 'Topic you selected' : 'Suggested topic'}>{topicOf(it)}</span><span>{ideaOrigin(it)}</span>{it.age ? <time title={Number.isFinite(ideaAddedAt(it)) ? new Date(ideaAddedAt(it)).toLocaleDateString() : undefined}>{it.age}</time> : <span>Age unknown</span>}</>
+  const answerCard = (it: IdeaItem, index: number) => <AnswerIdea key={[organizationUser, it.lane, it.id].join(":")} actor={organizationUser} position={index + 1} it={it} disabled={!!busy} onDone={() => { toast.show({ message: 'Answer saved. The idea is back in the list.', sub: 'Nothing is drafted or scheduled from this.' }); b.refresh() }} />
   const hidden = skipped[seat].filter(id => /^(x|linkedin):/.test(id))
   const restore = (lane: Lane, ids: string[]) => setSkipped(s => { const next = { ...s, [lane]: s[lane].filter(id => !ids.includes(id)) }; writeSwr('content-idea-skips-v1', next); return next })
   const current = rows.find(i => i.id === sel)
@@ -248,7 +249,7 @@ export function Ideas({ banks, phone, lane, onLaneChange, v2 = false }: { banks:
     const v2card = (it: IdeaItem, rank: number | null) => {
       const expanded = sel === it.id
       return <article key={it.id} className={`cv2-idea${it.saved ? ' cv2-idea-saved' : ''}${it.generating ? ' cv2-idea-gen' : ''}`} data-idea-id={it.id} style={{ '--i': Math.min(rank ?? 0, 10) } as React.CSSProperties}>
-        {rank != null && <span className="cv2-rank" aria-hidden="true">{rank}</span>}
+        {rank != null && <span className="cv2-rank" aria-label={`Queue position ${rank}`} title="Position in this list">{rank}</span>}
         <div className="cv2-idea-main">
           <button type="button" className="cv2-idea-open" data-verb="open" aria-expanded={expanded} onClick={() => setSel(expanded ? null : it.id)}>
             <span className="cv2-idea-t">{it.title}</span>
@@ -283,7 +284,7 @@ export function Ideas({ banks, phone, lane, onLaneChange, v2 = false }: { banks:
         {browsing}
         {selected.length > 0 && <h2 className="cv2-h">Ideas</h2>}
         {b.loading && !allFresh.length && !stalled ? <div className="cv2-ideas-list" aria-busy="true">{[0, 1, 2].map(i => <div key={i} className="cv2-ghost cv2-ghost-idea" />)}</div>
-          : shown.length > 0 ? <div className="cv2-ideas-list">{view === 'answer' ? shown.map(answerCard) : shown.map(it => v2card(it, fresh.indexOf(it) + 1))}</div> : !b.loading && !b.error && emptyView}
+          : shown.length > 0 ? <div className="cv2-ideas-list">{view === 'answer' ? shown.map(answerCard) : shown.map((it, i) => v2card(it, i + 1))}</div> : !b.loading && !b.error && emptyView}
       </section>
       <div className="cv2-foot">
         {hidden.length > 0 && <button type="button" className="cv2-link" onClick={() => restore(seat, hidden)}>Restore hidden ideas ({hidden.length})</button>}
@@ -310,24 +311,39 @@ export function Ideas({ banks, phone, lane, onLaneChange, v2 = false }: { banks:
 
 /** One idea that waits for a fact only Ivan has: his question, a box for the answer, Save.
  *  content_idea_answer_ivan stores it as Ivan's fact on the idea and the planner can use it again. */
-function AnswerIdea({ it, disabled, onDone }: { it: IdeaItem; disabled: boolean; onDone: () => void }) {
-  const [text, setText] = useState('')
+function AnswerIdea({ it, actor, position, disabled, onDone }: { it: IdeaItem; actor: string | null; position: number; disabled: boolean; onDone: () => void }) {
+  const key = `content-answer:${it.lane}:${it.id}`
+  const [text, setText] = useState(() => {
+    const saved = readSwr<string>(key, actor)?.payload
+    return typeof saved === 'string' ? saved : ''
+  })
+  const [local, setLocal] = useState(true)
+  const edit = (value: string) => {
+    setText(value)
+    setLocal(writeSwr(key, value, actor) === 'written')
+  }
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
   const save = async () => {
     if (saving || !/[^ \t\n\r\f\v]/.test(text)) return
     setSaving(true); setErr('')
-    const { data, error } = await supabase.rpc('content_idea_answer_ivan', { p_idea: it.id, p_answer: text })
-    setSaving(false)
-    const res = data as { ok?: boolean; error?: string } | null
-    if (error || !res?.ok) { setErr(error?.message || (res?.error === 'empty_answer' ? 'Write an answer first.' : 'The answer was not saved. Try again.')); return }
-    setText(''); onDone()
+    try {
+      const { data, error } = await supabase.rpc('content_idea_answer_ivan', { p_idea: it.id, p_answer: text })
+      const res = data as { ok?: boolean; error?: string } | null
+      if (error || !res?.ok) { setErr(error?.message || (res?.error === 'empty_answer' ? 'Write an answer first.' : 'The answer was not saved. Try again.')); return }
+      if (actor !== currentUserId()) return
+      if (readSwr<string>(key, actor)?.payload === text) writeSwr(key, '', actor)
+      setText(''); onDone()
+    } catch { setErr('Could not confirm the save. Check the idea before trying again.') }
+    finally { setSaving(false) }
   }
   return <article className="cv2-idea cn-idea-answer" data-idea-id={it.id}>
     <div className="cv2-idea-main">
       <span className="cv2-idea-t">{it.title}</span>
+      <small>Position {position}{it.score != null && Number.isFinite(it.score) ? ` · Score ${Number(it.score.toFixed(2))}` : ''}</small>
       <p className="cn-idea-question">{it.ivan?.needs_ivan_question || 'This idea needs a fact only you have.'}</p>
-      <textarea aria-label={`Your answer for ${it.title}`} rows={3} maxLength={1200} value={text} onChange={e => setText(e.target.value)} placeholder="Your answer, in your words" />
+      <textarea aria-label={`Your answer for ${it.title}`} rows={3} maxLength={1200} value={text} disabled={saving} onChange={e => edit(e.target.value)} placeholder="Your answer, in your words" />
+      {text && <small>{local ? 'Partial answer saved on this device.' : 'Local save unavailable. Keep this page open.'}</small>}
       {err && <p className="cn-say cn-bad" role="alert">{err}</p>}
     </div>
     <div className="cv2-idea-acts">

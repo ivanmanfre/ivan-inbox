@@ -280,7 +280,11 @@ export function FilterRow({
   // there is no demoted half to disclose separately, and the prominence split
   // survives only as the ORDER the fields are offered in.
   const inPanel = allFacets
-  const note = (activeN > 0 || idleCount || (total !== null && total > loaded))
+  const note = noun === 'drafts' ? (
+    <span className="a-ct-fcap">{shown} shown · {loaded} loaded · {total === null ? 'total unavailable' : total + ' total'}
+      {total !== null && total > loaded && ' · Search and filters cover loaded drafts only'}
+    </span>
+  ) : (activeN > 0 || idleCount || (total !== null && total > loaded))
     ? (
       <>
         {activeN > 0

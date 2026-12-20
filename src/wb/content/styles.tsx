@@ -19,7 +19,7 @@ import {
 import { useLanes } from '../../hooks/useLanes'
 import { clientOptions } from './laneChips'
 import {
-  cleanStyleTitle, previewKeyFor, previewsByStyle, styleBlurbOf, type StylePrompt,
+  cleanStyleTitle, previewKey, previewKeyFor, previewsByStyle, styleKeysOf, styleBlurbOf, type StylePrompt,
 } from '../../lib/styles'
 import {
   applyFilters, buildFacets, splitFacets, STYLE_PROMINENT, styleSpecs,
@@ -41,26 +41,30 @@ function drawableThumb(u: string): boolean {
   return !/^https?:\/\/(?:[a-z0-9-]+\.)*drive\.google\.com\/file\//i.test(u)
 }
 
-function StyleCard({ p, preview }: {
+function StyleCard({ p, preview, example }: {
+  example?: ContentDraft
   p: StylePrompt
   preview: { count: number; imageUrls: string[] } | undefined
 }) {
-  const thumbs = preview ? preview.imageUrls.filter(drawableThumb) : []
+  const thumbs = (example?.image_urls ?? []).filter(drawableThumb).slice(0, 1)
   const blurb = styleBlurbOf(p.body)
   return (
     <SectionCard
-      label={p.family}
+      label={p.family === 'image' ? 'Image' : 'Post structure'}
       tail={<span className="a-dim a-mono">{relTime(p.updated_at)}</span>}
       className="a-st-card"
     >
       <div className="a-st-t">{cleanStyleTitle(p.title)}</div>
-      {blurb && <div className="a-st-b">{blurb}</div>}
+      <details><summary>Details</summary><p className="a-ct-sub">{p.slug}</p>{blurb && <div className="a-st-b">{blurb}</div>}</details>
       {preview
         ? (
           <>
             <div className="a-ct-sub">
               {preview.count} published {preview.count === 1 ? 'post' : 'posts'}
             </div>
+            {example && <p className="a-st-b">{example.title || example.topic || example.post_body?.slice(0, 160) || 'Published post'}
+              {example.source_post_id?.startsWith('urn:li:') && <> · <a href={'https://www.linkedin.com/feed/update/' + example.source_post_id} target="_blank" rel="noreferrer">Open post</a></>}
+            </p>}
             {thumbs.length > 0 && (
               <div className="a-st-i">
                 {/* Second guard, because the first one only knows the shapes we
@@ -76,7 +80,7 @@ function StyleCard({ p, preview }: {
             )}
           </>
         )
-        : <div className="a-ct-sub">No published example in this lane yet.</div>}
+        : null}
     </SectionCard>
   )
 }
@@ -96,6 +100,23 @@ function StyleRoster({ roster, laneRows, lane, loading, error, refresh }: {
   const specs = styleSpecs(previews as Map<string, unknown>, previewKeyFor)
   const { prominent, demoted } = splitFacets(buildFacets(roster, specs), STYLE_PROMINENT)
   const shown = applyFilters(roster, specs, filters)
+  const latest = new Map<string, ContentDraft>()
+  for (const draft of laneRows) {
+    if (draft.status !== 'published') continue
+    const keys = styleKeysOf(draft)
+    for (const family of ['structure', 'image'] as const) {
+      for (const slug of keys[family]) {
+        const key = previewKey(family, slug)
+        const prior = latest.get(key)
+        if (!prior || (draft.published_at ?? draft.updated_at) > (prior.published_at ?? prior.updated_at)) latest.set(key, draft)
+      }
+    }
+  }
+  const proven = shown.filter(p => previews.has(previewKeyFor(p)))
+  const unproven = shown.filter(p => !previews.has(previewKeyFor(p)))
+  const cards = (rows: StylePrompt[]) => <div className="a-st-list">{rows.map(p => (
+    <StyleCard key={p.slug} p={p} preview={previews.get(previewKeyFor(p))} example={latest.get(previewKeyFor(p))} />
+  ))}</div>
 
   // Never a hardcoded fallback list: three historical hardcoded catalogues were
   // each wrong the day after they were written.
@@ -117,14 +138,10 @@ function StyleRoster({ roster, laneRows, lane, loading, error, refresh }: {
       {shown.length === 0
         ? <FilteredEmpty noun="styles" onClear={() => setFilters({})} />
         : (
-          <div className="a-st-list">
-            {shown.map(p => (
-              // previewKeyFor, never normalizeStyleKey: the families collide on
-              // 'before-after' and a family-blind key hands the image family's
-              // examples to the structure card.
-              <StyleCard key={p.slug} p={p} preview={previews.get(previewKeyFor(p))} />
-            ))}
-          </div>
+          <>
+            {proven.length > 0 && cards(proven)}
+            {unproven.length > 0 && <details><summary>Without a published example in the loaded posts ({unproven.length})</summary>{cards(unproven)}</details>}
+          </>
         )}
     </div>
   )

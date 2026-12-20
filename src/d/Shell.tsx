@@ -1,6 +1,6 @@
 import { hashNavigationAllowed } from '../lib/navigationGuard'
 import { Component, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { applySkin, subscribeSkin, isBriefNative } from '../ds/skin'
+import { applySkin, subscribeSkin, isBriefNative, isInboxNative } from '../ds/skin'
 import { createVisitLogger, sendVisit, shouldLog, surfaceOf } from '../lib/visits'
 import { useSkin } from '../ds/useSkin'
 import { ClaudeProvider } from './claude/ClaudeProvider'
@@ -211,7 +211,7 @@ export function Desktop({ setTitleSlot, setToolsSlot, sideMin, setSideMin, drawe
     <>
       <Side min={sideMin} setMin={setSideMin} />
       <main className="d-main">
-        <SeatHealthBanner />
+        {!(isInboxNative() && isBriefNative()) && <SeatHealthBanner />}
         <OfflineLine />
         <AnswerBar setTitleSlot={setTitleSlot} setToolsSlot={setToolsSlot} />
         <div className="d-bodyrow">

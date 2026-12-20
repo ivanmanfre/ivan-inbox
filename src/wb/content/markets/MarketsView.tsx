@@ -166,6 +166,16 @@ export function MarketsPanel({ read, onRetry }: { read: MarketRead | null; onRet
             <p className="a-mk-lede">{a.line}</p>
           </section>
 
+          <section className="a-mk-sec" aria-label="Market coverage">
+            <h3 className="a-mk-h">Evidence for {m.display_name}</h3>
+            <p className="a-mk-sub">{int(m.coverage.judged)} classified · {int(m.coverage.unjudged)} awaiting classification across the tracked accounts and wider market.</p>
+            {read?.kind === 'ready' && <p className="a-mk-sub">Last read {read.readAt.slice(0, 10)} · Processing date unavailable.</p>}
+            {m.offers.roster_judged === 0 && <p className="a-mk-sub">No tracked posts have been classified for offers yet. Hold off on offer comparisons.</p>}
+            {top3[0]?.post_ref && /^https?:\/\//i.test(top3[0].post_ref) && <p className="a-mk-sub">
+              <a className="a-mk-t-a" href={top3[0].post_ref} target="_blank" rel="noreferrer">Inspect {top3[0].author}’s leading offer</a> from {m.display_name}’s tracked accounts.
+            </p>}
+          </section>
+
           {/* 2. WHAT PULLS COMMENTS HERE. Three cards, market readings only: the
               own-side, outreach, gap and cross-client readings are about us and
               never belong on a screen about the market. */}
@@ -390,7 +400,7 @@ export function MarketsView({ lane }: { lane: string }) {
   const retry = useCallback(() => setTick(t => t + 1), [])
   return (
     <>
-      <MarketsPanel read={read} onRetry={retry} />
+      <MarketsPanel read={read?.kind === 'ready' && read.data.client_id !== lane ? null : read} onRetry={retry} />
     </>
   )
 }

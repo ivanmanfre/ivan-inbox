@@ -6,7 +6,7 @@
    Lime only on live state (judge): a saved preference is the pressed neutral key.
    ========================================================================== */
 import { isHiddenClient } from '../../lib/hiddenClients'
-import { lazy, Suspense, type ReactNode } from 'react'
+import { Component, lazy, Suspense, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { PlaceProps } from '../places'
 import { dHash } from '../route'
@@ -18,7 +18,7 @@ import { Failed, Skeleton } from '../ui/states'
 import { useRead, useRetryRead } from '../lanes/useRead'
 import { warsawDm } from '../ui/time'
 import { useDensity, useNativeMotion, usePush, useSound, useStoredTheme } from './prefs'
-import { isBriefNative } from '../../ds/skin'
+import { isBriefNative, isInboxNative } from '../../ds/skin'
 import { useWebAppearance } from '../../ds/appearance'
 import { fetchBoards, fetchDevices, fetchMoneyPlate } from './reads'
 import { hasMoneyCells, MoneyCells, Pair } from './parts'
@@ -29,7 +29,21 @@ import './v4/settings-v4.css'
 import './settings.css'
 import './phone-ox.css'
 
-const MoneyView = lazy(() => import('../../wb/money').then(m => ({ default: m.MoneyView })))
+const loadMoney = () => lazy(() => import('../../wb/money').then(m => ({ default: m.MoneyView })))
+
+// Keep navigation outside the legacy view failure boundary. A fresh lazy component
+// also retries a rejected chunk import, which React otherwise caches.
+class MoneyPanel extends Component {
+  state = { failed: false, view: loadMoney() }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(error: Error) { console.error('[settings] Money failed to render', error) }
+  render() {
+    if (this.state.failed) return <Failed what="Money" detail="Try loading the figures again or return to Settings."
+      onRetry={() => this.setState({ failed: false, view: loadMoney() })} />
+    const MoneyView = this.state.view
+    return <Suspense fallback={<Skeleton lines={6} label="Loading Money" />}><MoneyView /></Suspense>
+  }
+}
 
 function Row({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return <div className="ds2-row"><div className="ds2-t"><b>{title}</b>{sub != null && <small>{sub}</small>}</div>{children}</div>
@@ -45,7 +59,8 @@ function SettingsHome({ layout, navigate }: PlaceProps) {
   const nativeMotion = useNativeMotion()
   const [theme, resetTheme] = useStoredTheme()
   const appearance = useWebAppearance()
-  const brief = isBriefNative()
+  const inbox = isInboxNative()
+  const brief = inbox || isBriefNative()
   const confirm = useDConfirm()
   const toast = useToast()
   const [devices, retryDevices] = useRetryRead(fetchDevices, 'devices')
@@ -57,11 +72,14 @@ function SettingsHome({ layout, navigate }: PlaceProps) {
   // The device by its user agent, never by the window width: a narrow Mac window is still a Mac.
   const here = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iPhone' : /Macintosh/.test(navigator.userAgent) ? 'Mac' : 'device'
   const devs = devices.kind === 'ready' ? devices.data : null
-  const title = devs ? <>Pushes reach <N v={devs.length} /> {devs.length === 1 ? 'device' : 'devices'}.</> : <>Pushes reach <N v={null} /> devices.</>
+  const title = inbox ? 'Web notifications' : devs ? <>Pushes reach <N v={devs.length} /> {devs.length === 1 ? 'device' : 'devices'}.</> : <>Pushes reach <N v={null} /> devices.</>
   // One headline; a second line only when the device list could not be read.
   const sub = devices.kind === 'failed' ? 'The device list could not be read.' : undefined
   // Said only when something is off: blocked (with the fix) or unreadable.
-  const pushSub = push.blocked ?? (push.state === 'unknown' ? `Could not read whether push is on for this ${here}.` : null)
+  const pushTitle = inbox ? 'Work email alerts' : `Web push on this ${here}`
+  const pushSub = inbox
+    ? 'For important work email while Inbox is closed, turn on web push in the Inbox web app. On iPhone, add it to your Home Screen first. Manage app alerts from the bell.'
+    : push.blocked ?? (push.state === 'unknown' ? `Could not read whether push is on for this ${here}.` : 'Includes important work email while the web app is closed.')
   const board = (id: string) => (boards.kind === 'ready' ? boards.data.find(b => b.client_id === id) : undefined)
   const signOut = async () => {
     if (await confirm({ title: 'Sign out?', message: 'This signs the app out on this device. You sign back in with the 6-digit code or the email link.', confirmText: 'Sign out' })) {
@@ -73,14 +91,14 @@ function SettingsHome({ layout, navigate }: PlaceProps) {
 
   const notif = (
     <Plate title="Notifications">
-      <Row title={`Push on this ${here}`} sub={pushSub || push.error ? <>{pushSub}{push.error && <span className="ds2-err"> {push.error}</span>}</> : undefined}>
-        <Pair name="Push" value={push.state === 'on' ? 'on' : push.state === 'off' || push.state === 'denied' ? 'off' : null} disabled={Boolean(push.blocked) || push.busy}
-          options={[{ id: 'on', label: 'On', verb: 'push-on' }, { id: 'off', label: 'Off', verb: 'push-off' }]} onPick={v => push.set(v === 'on')} />
+      <Row title={pushTitle} sub={pushSub || push.error ? <>{pushSub}{push.error && <span className="ds2-err"> {push.error}</span>}</> : undefined}>
+        {!inbox && <Pair name="Push" value={push.state === 'on' ? 'on' : push.state === 'off' || push.state === 'denied' ? 'off' : null} disabled={Boolean(push.blocked) || push.busy}
+          options={[{ id: 'on', label: 'On', verb: 'push-on' }, { id: 'off', label: 'Off', verb: 'push-off' }]} onPick={v => push.set(v === 'on')} />}
       </Row>
       {devices.kind === 'loading' && <Skeleton lines={3} title={false} label="Reading devices" />}
       {devices.kind === 'failed' && <Failed what="the device list" detail={devices.message} onRetry={retryDevices} />}
-      {devs && <ol className="ds2-devs">{devs.map((x, i) => <li key={`${x.created_at}-${i}`}><i>{i + 1}</i><span>{x.device} <small>· {x.browser}</small></span><em>since {warsawDm(x.created_at)}</em></li>)}</ol>}
-      <Row title="New-reply sound">
+      {devs && <ol aria-label="Web push devices" className="ds2-devs">{devs.map((x, i) => <li key={`${x.created_at}-${i}`}><i>{i + 1}</i><span>{x.device} <small>· {x.browser}</small></span><em>since {warsawDm(x.created_at)}</em></li>)}</ol>}
+      <Row title="New-reply sound" sub="Plays when the web inbox is open.">
         <Pair name="New-reply sound" value={sound ? 'on' : 'off'} options={[{ id: 'on', label: 'On', verb: 'sound-on' }, { id: 'off', label: 'Off', verb: 'sound-off' }]} onPick={v => setSound(v === 'on')} />
       </Row>
     </Plate>
@@ -137,32 +155,35 @@ function SettingsHome({ layout, navigate }: PlaceProps) {
     const pickDensity = (d: typeof density) => { setDensity(d); native?.setView?.({ density: d }) }
     return <SettingsV4 head={<AnswerRow title="Settings" sub={sub} />} build={<>Build {typeof __BUILD__ === 'undefined' ? 'unknown' : __BUILD__}</>} groups={<>
       <Group label="Notifications" id="notifications">
-        <Row4 title={`Push on this ${here}`} sub={pushSub || push.error ? <>{pushSub}{push.error && <span className="ds2-err"> {push.error}</span>}</> : undefined}>
-          <Pair name="Push" value={push.state === 'on' ? 'on' : push.state === 'off' || push.state === 'denied' ? 'off' : null} disabled={Boolean(push.blocked) || push.busy}
-            options={[{ id: 'on', label: 'On', verb: 'push-on' }, { id: 'off', label: 'Off', verb: 'push-off' }]} onPick={v => push.set(v === 'on')} />
+        <Row4 title={pushTitle} sub={pushSub || push.error ? <>{pushSub}{push.error && <span className="ds2-err"> {push.error}</span>}</> : undefined}>
+          {!inbox && <Pair name="Push" value={push.state === 'on' ? 'on' : push.state === 'off' || push.state === 'denied' ? 'off' : null} disabled={Boolean(push.blocked) || push.busy}
+            options={[{ id: 'on', label: 'On', verb: 'push-on' }, { id: 'off', label: 'Off', verb: 'push-off' }]} onPick={v => push.set(v === 'on')} />}
         </Row4>
         {devices.kind === 'loading' && <div className="ds4-sub"><Skeleton lines={2} title={false} label="Reading devices" /></div>}
         {devices.kind === 'failed' && <div className="ds4-sub"><Failed what="the device list" detail={devices.message} onRetry={retryDevices} /></div>}
-        {devs && devs.length > 0 && <ol className="ds2-devs ds4-devs">{devs.map((x, i) => <li key={`${x.created_at}-${i}`}><i>{i + 1}</i><span>{x.device} <small>· {x.browser}</small></span><em>since {warsawDm(x.created_at)}</em></li>)}</ol>}
-        <Row4 title="New-reply sound">
+        {devs && devs.length > 0 && <ol aria-label="Web push devices" className="ds2-devs ds4-devs">{devs.map((x, i) => <li key={`${x.created_at}-${i}`}><i>{i + 1}</i><span>{x.device} <small>· {x.browser}</small></span><em>since {warsawDm(x.created_at)}</em></li>)}</ol>}
+        <Row4 title="New-reply sound" sub="Plays when the web inbox is open.">
           <Pair name="New-reply sound" value={sound ? 'on' : 'off'} options={[{ id: 'on', label: 'On', verb: 'sound-on' }, { id: 'off', label: 'Off', verb: 'sound-off' }]} onPick={v => setSound(v === 'on')} />
         </Row4>
       </Group>
-      <Group label="Appearance" id="appearance">
+      <Group label={brief ? "Web layout" : "Appearance"} id="appearance">
         {!brief && (
           <Row4 title="Appearance" sub="Studio Noir dark mode or Daylight paper.">
             <Pair name="Appearance" value={appearance.mode} options={[{ id: 'dark', label: 'Dark', verb: 'appearance-dark' }, { id: 'light', label: 'Light', verb: 'appearance-light' }]} onPick={v => appearance.setMode(v as 'dark' | 'light')} />
           </Row4>
         )}
-        <Row4 title="Density">
-          <Pair name="Density" value={density} options={[{ id: 'comfortable', label: 'Comfortable', verb: 'density-comfortable' }, { id: 'compact', label: 'Compact', verb: 'density-compact' }]} onPick={pickDensity} />
-        </Row4>
-        {brief && native?.setView && <Row4 title="Motion">
-          <Pair name="Motion" value={nativeMotion} options={[{ id: 'full', label: 'Full', verb: 'motion-full' }, { id: 'subtle', label: 'Subtle', verb: 'motion-subtle' }, { id: 'off', label: 'Off', verb: 'motion-off' }]} onPick={motion => native.setView?.({ motion })} />
-        </Row4>}
-        <Row4 title="Brief 4 layouts" sub="Off restores the earlier layout on this device. The page reloads.">
-          <Pair name="Brief 4 layouts" value={skinOnHere() ? 'on' : 'off'} options={[{ id: 'on', label: 'On', verb: 'skin-on' }, { id: 'off', label: 'Off', verb: 'skin-off' }]} onPick={v => setSkinHere(v === 'on')} />
-        </Row4>
+        <details className="ds4-advanced">
+          <summary className="ds4-row">Advanced</summary>
+          <Row4 title="Density">
+            <Pair name="Density" value={density} options={[{ id: 'comfortable', label: 'Comfortable', verb: 'density-comfortable' }, { id: 'compact', label: 'Compact', verb: 'density-compact' }]} onPick={pickDensity} />
+          </Row4>
+          {brief && native?.setView && <Row4 title="Motion">
+            <Pair name="Motion" value={nativeMotion} options={[{ id: 'full', label: 'Full', verb: 'motion-full' }, { id: 'subtle', label: 'Subtle', verb: 'motion-subtle' }, { id: 'off', label: 'Off', verb: 'motion-off' }]} onPick={motion => native.setView?.({ motion })} />
+          </Row4>}
+          <Row4 title="Brief 4 layouts" sub="Off restores the earlier layout on this device. The page reloads.">
+            <Pair name="Brief 4 layouts" value={skinOnHere() ? 'on' : 'off'} options={[{ id: 'on', label: 'On', verb: 'skin-on' }, { id: 'off', label: 'Off', verb: 'skin-off' }]} onPick={v => setSkinHere(v === 'on')} />
+          </Row4>
+        </details>
         {theme === 'light' && !brief && (
           <Row4 title="Theme" sub="This device still stores Light from the old app, which turns the Money and legacy panels light.">
             <Key size="small" verb="theme-reset" onClick={resetTheme}>Reset to dark</Key>
@@ -202,7 +223,7 @@ function MoneyPlace({ navigate }: PlaceProps) {
   return (
     <div className="ds2-root ds2-moneyplace">
       <AnswerRow title="Money" tools={<Key size="small" onClick={() => navigate(dHash('settings'))}>Back to Settings</Key>} />
-      <div className="ds2-moneyview"><Suspense fallback={<Skeleton lines={6} label="Loading Money" />}><MoneyView /></Suspense></div>
+      <div className="ds2-moneyview"><MoneyPanel /></div>
     </div>
   )
 }

@@ -57,6 +57,7 @@ describe('Retry-blank regression (mounted)', () => {
   afterEach(() => {
     act(() => { root.unmount() })
     container.remove()
+    vi.restoreAllMocks()
   })
 
   it('LeadMagnetsSection (Results): the ready half stays up while the failed half retries, then recovers', async () => {
@@ -94,6 +95,9 @@ describe('Retry-blank regression (mounted)', () => {
   })
 
   it('leadmagnets/LeadMagnetsView (dedicated view): the same guarantee holds on the other surface', async () => {
+    // The dedicated panel reads its clock on mount. Keep August’s fixture inside
+    // both roster windows so this exercises retry behavior on any calendar date.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-14T12:00:00Z'))
     harness.fetchGatedPosts.mockResolvedValue(readyGated('Roster Author'))
     let lmCalls = 0
     harness.fetchLeadMagnets.mockImplementation(() =>

@@ -23,7 +23,11 @@ vi.mock('../../lib/supabase', () => {
 const mrr = vi.hoisted(() => ({ rows: [] as unknown[] }))
 vi.mock('../../lib/money', async orig => ({ ...(await orig()), fetchMrrRows: async () => mrr.rows, fetchCashConfig: async () => ({ cashOnHandUsd: null, cashAsOfDate: null, observedAt: null }) }))
 
-vi.mock('../../wb/money', () => ({ MoneyView: () => <div data-testid="money-view">old money view</div> }))
+const moneyView = vi.hoisted(() => ({ broken: false }))
+vi.mock('../../wb/money', () => ({ MoneyView: () => {
+  if (moneyView.broken) throw new Error('test render failure')
+  return <div data-testid="money-view">old money view</div>
+} }))
 import { renderInFrame } from '../test-utils'
 import { parseDHash } from '../route'
 import { pushBlocked } from './prefs'
@@ -38,6 +42,33 @@ beforeEach(() => { mrr.rows = []; push.state = 'off'; push.enable.mockClear(); p
 afterEach(() => { cleanup(); localStorage.clear() })
 
 describe('Settings keys', () => {
+  it('keeps Money errors local with working retry and Back controls', async () => {
+    const { navigate } = props()
+    const toolsSlot = document.body.appendChild(document.createElement('div'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      moneyView.broken = true
+      renderInFrame(<SettingsPage {...props()} route={parseDHash('#exp/d/settings/money')} navigate={navigate} />, { frame: { toolsSlot } })
+      expect(await screen.findByText('Could not read Money.')).toBeTruthy()
+      moneyView.broken = false
+      fireEvent.click(screen.getByText('Retry'))
+      expect(await screen.findByTestId('money-view')).toBeTruthy()
+      fireEvent.click(screen.getByText('Back to Settings'))
+      expect(navigate).toHaveBeenCalledWith('#exp/d/settings')
+    } finally { moneyView.broken = false; log.mockRestore(); toolsSlot.remove() }
+  })
+
+  it('labels work email without offering a second push or theme control on iPhone', async () => {
+    document.documentElement.classList.add('inbox-native-ios')
+    try {
+      renderInFrame(<SettingsPage {...props()} layout="phone" />)
+      expect(await screen.findByText('Work email alerts')).toBeTruthy()
+      expect(screen.getByText(/Manage app alerts from the bell/)).toBeTruthy()
+      expect(document.querySelector('[data-verb="push-on"]')).toBeNull()
+      expect(document.querySelector('[data-verb="appearance-light"]')).toBeNull()
+    } finally { document.documentElement.classList.remove('inbox-native-ios') }
+  })
+
   it('Push On calls today\'s enablePush once, and the pressed key follows', async () => {
     renderInFrame(<SettingsPage {...props()} />)
     const on = await waitFor(() => { const k = document.querySelector('[data-verb="push-on"]') as HTMLButtonElement; expect(k.disabled).toBe(false); return k })

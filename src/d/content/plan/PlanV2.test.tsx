@@ -13,7 +13,7 @@ import archFx from './fixtures/arch.json'
 const api = vi.hoisted(() => ({ fetchPlan: vi.fn(), moveSlotWeek: vi.fn() }))
 vi.mock('../../../lib/contentPlan', async o => ({ ...await o<typeof import('../../../lib/contentPlan')>(), fetchPlan: api.fetchPlan, moveSlotWeek: api.moveSlotWeek }))
 vi.mock('../../../lib/contentPlanPanel', async o => ({ ...await o<typeof import('../../../lib/contentPlanPanel')>(), fetchCalendarPanel: () => Promise.reject(new Error('no panel in this test')) }))
-import { PlanV2 } from './PlanV2'
+import { PlanV2, firstOpenDay } from './PlanV2'
 
 const rise = () => structuredClone(riseFx) as unknown as PlanRead
 const ivan = () => structuredClone(ivanFx) as unknown as PlanRead
@@ -45,6 +45,15 @@ afterEach(() => {
 const cardOf = (re: RegExp) => screen.getAllByText(re).map(e => e.closest<HTMLElement>('.pl2-card')).find(Boolean)!
 
 describe('PlanV2', () => {
+  it('keeps a requested week and skips reserved days when offering a gap', () => {
+    const read = emptyRead()
+    read.done = [{ title: 'Post', day: '2026-10-19', format: null, pillar: null }]
+    expect(firstOpenDay(read, '2026-10-21')).toBe('2026-10-20')
+    read.weeks[1].open = 0
+    expect(firstOpenDay(read, '2026-10-21')).toBeNull()
+    expect(firstOpenDay(read, '2026-11-18')).toBeNull()
+  })
+
   it('shows held SwishDM drafts without a cadence or planner actions', async () => {
     const read = emptyRead()
     read.account = 'swishdm'

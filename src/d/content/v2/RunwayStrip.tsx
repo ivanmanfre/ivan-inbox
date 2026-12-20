@@ -30,13 +30,17 @@ export function RunwayStrip({
   cov,
   activePick,
   onPick,
+  firstGap,
+  loaded,
   motionEngine,
   replayKey,
 }: {
   snap: ContentRunwaySnapshot | null
   cov: Coverage
   activePick: Pick
-  onPick: (p: Pick) => void
+  onPick: (p: Lane) => void
+  firstGap: (lane: Lane) => string | null
+  loaded: (lane: Lane) => boolean
   motionEngine: MotionStudioEngine
   replayKey: number
 }) {
@@ -69,7 +73,11 @@ export function RunwayStrip({
           const active = activePick === r.lane
           const target = Math.max(1, r.target_week)
           const pct = Math.min(100, Math.round((r.next_week / target) * 100))
-          const hasGap = r.next_week_gap > 0
+          const live = !!snap?.lanes.length
+          const ready = live || loaded(r.lane)
+          const targetKnown = live || cov.seats[r.lane].known
+          const hasGap = ready && targetKnown && r.next_week_gap > 0
+          const gap = hasGap ? firstGap(r.lane) : null
           return (
             <motion.button
               key={r.lane}
@@ -77,6 +85,7 @@ export function RunwayStrip({
               className={`cv5-rw-card cv5-tone-${tone}${active ? ' cv5-rw-active' : ''}${hasGap ? ' cv5-rw-gap' : ''}`}
               onClick={() => onPick(r.lane)}
               aria-pressed={active}
+              title={live ? 'Next week counts dated posts in review, approved and scheduled, including client board dates.' : 'Showing scheduled posts from the loaded calendar.'}
               initial={motionEngine.effective === 'off' ? false : { opacity: 0, y: motionEngine.travel }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...motionEngine.spring, delay: motionEngine.stagger(i) }}
@@ -87,20 +96,20 @@ export function RunwayStrip({
                   <b>{r.label}</b>
                 </span>
                 <span className={`cv5-rw-pill${hasGap ? ' cv5-rw-pill-warn' : ' cv5-rw-pill-ok'}`}>
-                  <SpringNumber value={r.next_week} rollOn={motionEngine.rollOn} speed={motionEngine.prefs.speed} />/{target} next wk
-                  {hasGap ? ` · ${r.next_week_gap} gap` : ' · Full'}
+                  {ready ? <><SpringNumber value={r.next_week} rollOn={motionEngine.rollOn} speed={motionEngine.prefs.speed} />
+                    {targetKnown && `/${target}`} {live ? 'dated' : 'set'} next week</> : 'Dates unavailable'}
                 </span>
               </div>
               <div className="cv5-rw-track" aria-hidden="true">
                 <motion.div
                   className={`cv5-rw-fill cv5-fill-${tone}${hasGap ? ' cv5-fill-warn' : ''}`}
                   initial={false}
-                  animate={{ width: `${Math.max(6, pct)}%` }}
+                  animate={{ width: `${ready && targetKnown ? pct : 0}%` }}
                   transition={motionEngine.spring}
                 />
               </div>
               <div className="cv5-rw-meta">
-                <span>{r.runway_until ? `Until ${fmtRunway(r.runway_until)}` : 'Check runway'}</span>
+                <span>{gap ? `First gap · ${fmtRunway(gap)}` : r.runway_until ? `Until ${fmtRunway(r.runway_until)}` : ready ? 'Open calendar' : 'Check dates'}</span>
                 <span className="cv5-rw-counts">
                   {r.review_waiting > 0 && <em>{r.review_waiting} review</em>}
                   {r.lm_waiting > 0 && <em>{r.lm_waiting} LM</em>}

@@ -1,0 +1,8 @@
+.cn .cn-search {display:grid;gap:12px;padding:12px 16px;max-width:740px;margin-inline:auto;width:100%;box-sizing:border-box}
+.cn .cn-search :is(input,button,a){min-height:44px;font:500 16px/1.4 var(--f);text-align:left;border-radius:12px;padding:10px 12px;color:var(--t1);overflow-wrap:anywhere}
+.cn .cn-search input {width:100%;border:1px solid var(--line2);background:var(--p1)}
+.cn .cn-search button {background:var(--p2);display:grid;align-content:center;gap:4px}
+.cn .cn-search small {font:500 14px/1.4 var(--f);color:var(--t2)}
+.cn .cn-search [role=group] {display:flex;gap:6px;flex-wrap:wrap}
+.cn .cn-search button[aria-pressed=true] {background:var(--ds-text);color:var(--ds-accent-ink)}
+.cn .cn-search :focus-visible {outline:2px solid var(--ds-focus);outline-offset:2px}

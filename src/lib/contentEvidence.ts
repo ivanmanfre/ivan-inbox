@@ -454,6 +454,21 @@ export type FixtureUiState = (typeof FIXTURE_STATES)[number]
     `.then(...)` with no `.catch(...)`, so a rejection left `view` at `null`
     and the panel spun on "Reading…" forever. This is the one place in the
     module a rejection can occur and the one place it is caught. */
+// An empty response array, a partial RPC object or the wrong client must take
+// the same retry path as a failed read, before any of the four views render.
+function usableEvidence(data: unknown, lane: ContentLane): data is ContentEvidencePack {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false
+  const p = data as Partial<ContentEvidencePack>
+  const rows = (items: unknown) => Array.isArray(items) && items.every(x => x && typeof x === 'object' && !Array.isArray(x))
+  const strings = (items: unknown) => Array.isArray(items) && items.every(x => typeof x === 'string')
+  return p.client_id === lane && typeof p.freshness?.is_stale === 'boolean'
+    && typeof p.this_week?.coverage_line === 'string'
+    && rows(p.this_week.candidates) && strings(p.this_week.missing_inputs)
+    && rows(p.winners?.market) && rows(p.winners?.own)
+    && strings(p.inputs?.gaps) && typeof p.inputs?.study_state === 'string'
+    && rows(p.results?.choices) && rows(p.results?.prior_failures)
+}
+
 async function readPack(lane: ContentLane): Promise<{ ok: true; pack: ContentEvidencePack } | { ok: false; error: string }> {
   try {
     if (import.meta.env.DEV && typeof window !== 'undefined') {
@@ -469,8 +484,8 @@ async function readPack(lane: ContentLane): Promise<{ ok: true; pack: ContentEvi
       p_gate: CLIENT_OPS_GATE, p_client_id: lane,
     })
     if (error) return { ok: false, error: error.message || 'The evidence read failed.' }
-    if (!data || typeof data !== 'object') return { ok: false, error: 'The evidence read returned no usable payload.' }
-    return { ok: true, pack: data as ContentEvidencePack }
+    if (!usableEvidence(data, lane)) return { ok: false, error: 'The evidence archive returned incomplete data. Try reading it again.' }
+    return { ok: true, pack: data }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

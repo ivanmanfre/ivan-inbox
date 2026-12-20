@@ -5,6 +5,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Markdown } from '../claude/Markdown'
 import { dHash } from '../route'
+import { useFrameMaybe } from '../shell/frame'
+import { handOffToClaude } from '../ui/claudeHandoff'
+import { selectionSubject } from '../../exp/v2c/chat/paneContext'
+import { LANE_NAME, type Lane } from '../content/model'
 import { warsawDayWord, warsawDm, warsawDow, warsawHm } from '../ui/time'
 import { DeskComposer } from './Composer'
 import { useDesk, type DeskHandle } from './useDesk'
@@ -35,6 +39,42 @@ function Mark() {
 }
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Desk cards are Ivan's own posts. Never relabel a card with the page's client. A linked
+ * draft carries its explicit lane. Opening Assistant attaches only identifiers and status. */
+function DraftContext({ messages }: { messages: DeskMessage[] }) {
+  const frame = useFrameMaybe()
+  const query = frame?.route.query
+  const asked = query?.get('draft')
+  const client = query?.get('lane')
+  const lane: Lane = client && Object.hasOwn(LANE_NAME, client) ? client as Lane : 'ivan'
+  const cards = messages.slice().reverse().flatMap(m => m.meta.drafts ?? []).filter(card => !!card.id)
+  const [picked, setPicked] = useState('')
+  const choices = [...new Map(cards.map(d => [d.id!, d] as const)).values()]
+  const active = asked ?? (lane === 'ivan' ? choices.find(d => d.id === picked)?.id ?? choices[0]?.id : undefined)
+  const card = lane === 'ivan' ? choices.find(d => d.id === active) : null
+  if (!frame || !active) return null
+  const draft = dHash('content', 'now', { lane, draft: active })
+  const title = card?.first_line || 'Draft ' + active.slice(0, 8)
+  const attach = () => {
+    const subject = selectionSubject([{ id: active, kind: 'draft', lane: LANE_NAME[lane], label: card?.handle || 'Linked draft' }])
+    if (!subject) return
+    handOffToClaude({ subject, intent: 'ask' })
+    frame.setClaudeOpen(true)
+  }
+  return <details key={active} style={{ marginInline: 14, fontSize: 14, flex: 'none' }}>
+    <summary style={{ cursor: 'pointer', paddingBlock: 10, overflowWrap: 'anywhere' }}>
+      {LANE_NAME[lane]} · {asked || picked ? 'Selected draft' : 'Latest draft'} · {title.slice(0, 64)}{title.length > 64 ? '…' : ''}
+    </summary>
+    {!asked && choices.length > 1 && <select aria-label="Select a draft" value={active} onChange={e => setPicked(e.target.value)} style={{ maxWidth: '100%' }}>
+      {choices.map(d => <option key={d.id} value={d.id}>{d.first_line}</option>)}
+    </select>}
+    <p style={{ overflowWrap: 'anywhere' }}>{asked ? 'Content link' : 'Desk conversation'} · {LANE_NAME[lane]} · {title}</p>
+    <a className="dk-pill" href={draft}>Open draft</a>{' '}
+    <button className="dk-pill" type="button" onClick={attach}>Attach reference in Assistant</button>
+    <small style={{ display: 'block' }}>Only the draft reference and client are attached. You decide what to send.</small>
+  </details>
+}
 
 export function Desk({ layout, onBack }: { layout: 'phone' | 'desktop'; onBack?: () => void }) {
   const desk = useDesk()
@@ -98,7 +138,8 @@ export function Desk({ layout, onBack }: { layout: 'phone' | 'desktop'; onBack?:
       {/* Desktop has no head (the page names it), so a stale or offline read says so above the conversation. */}
       {layout === 'desktop' && (desk.readFailed || desk.fromCache) && <div className={`dk-status${desk.readFailed ? ' dk-status-off' : ''}`} role="status">{status}</div>}
       <DeskList desk={desk} locked={locked} />
-      <DeskComposer busy={locked} onSend={desk.send} prefill={desk.prefill} suggest={quiet ? STARTERS : undefined}
+      <DraftContext messages={desk.messages} />
+      <DeskComposer suggestLabels={['Check week', 'Plan next', 'Find ideas', 'See results']} busy={locked} onSend={desk.send} prefill={desk.prefill} suggest={quiet ? STARTERS : undefined}
         autoFocus={layout === 'desktop'} onUploading={setUploading} streaming={desk.streaming} stopping={desk.stopping} onStop={desk.stop} />
     </section>
   )

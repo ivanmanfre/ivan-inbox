@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callsByWeek, fortnightDays, nameFromTitle, otherPerson } from './model'
+import { callsByWeek, inCallWeek, fortnightDays, nameFromTitle, otherPerson } from './model'
 import { packIndex, readFortnight } from '../model'
 import type { CallRow } from '../../../lib/transcripts'
 const row: CallRow = { id:'a', title:'Meeting title', date:'2026-10-25T23:30:00Z', duration_minutes:31, participants:['Ivan Manfredi','Ada'], talk_stats:null, summary:null,action_items:null,topics:null,follow_up_draft:null,follow_up_sent:false,source:null,meeting_type:null,brief:null }
@@ -11,6 +11,17 @@ it('uses fourteen Warsaw civil days across DST and UTC midnight', () => {
   expect(days[13].day).toBe('2026-11-08')
   expect(days.filter(d=>d.today)).toHaveLength(1)
 })
+it.each([
+  ['2026-10-19', '2026-10-26', '2026-10-25T22:59:59Z', '2026-10-25T23:00:00Z'],
+  ['2026-03-23', '2026-03-30', '2026-03-29T21:59:59Z', '2026-03-29T22:00:00Z'],
+])('splits the week of %s at Monday midnight in Warsaw', (before, after, sunday, monday) => {
+  expect(inCallWeek(sunday, before)).toBe(true)
+  expect(inCallWeek(sunday, after)).toBe(false)
+  expect(inCallWeek(monday, before)).toBe(false)
+  expect(inCallWeek(monday, after)).toBe(true)
+  expect(inCallWeek(null, before)).toBe(false)
+})
+
 it('eight weekly buckets distinguish no duration from a failed archive', () => {
   const now = new Date('2026-10-26T10:00:00Z')
   expect(callsByWeek([],now,'failed')).toBeNull()

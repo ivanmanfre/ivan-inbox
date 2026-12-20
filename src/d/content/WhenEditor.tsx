@@ -4,10 +4,11 @@ import { clearScheduleDate, setScheduleDateAt, type ContentDraft } from '../../l
 import { plainWhy } from './calWhy'
 import { monthLabel } from '../../lib/calendarItems'
 import { moveConfirmCopy, movePublishesForClient } from '../../wb/content/moveConfirm'
+import { useDConfirm } from '../ui/confirm'
 import { useToast } from '../ui/toast'
 import { warsawDay, warsawHm } from '../ui/time'
-import { LANE_NAME, dayLabel, isScheduled, splitTitleTag, titleOf, type Lane } from './model'
-import { LANE_DEFAULT_HM, LANE_TZ, LANE_TZ_WORD, dayIn, hmIn, laneTimeWord, notPastToday, zonedToUtc } from './laneTime'
+import { LANE_NAME, scheduleLabel, removeDatePrompt, dayLabel, isScheduled, splitTitleTag, titleOf, type Lane } from './model'
+import { LANE_DEFAULT_HM, LANE_TZ, LANE_TZ_WORD, dayIn, hmIn, notPastToday, zonedToUtc } from './laneTime'
 import './when.css'
 import { addDays, hm12, isoDow, monthGrid, parseHm, quickDays, slots, stepHm } from './when'
 
@@ -46,6 +47,7 @@ const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 
 export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap = null, onClose, onDone, onPreview, onMoved, commitOnPick = false }: WhenProps) {
   const toast = useToast()
+  const confirm = useDConfirm()
   const tz = LANE_TZ[lane]
   const today = dayIn(new Date().toISOString(), tz)
   const from = r.scheduled_at ? dayIn(r.scheduled_at, tz) : null
@@ -71,10 +73,11 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
   const land = day
   const at = (d: string) => notPastToday(zonedToUtc(d, hm, tz), tz)
   const late = !!land && at(land) !== zonedToUtc(land, hm, tz)
-  const whenWord = land ? `${dayLabel(land)} · ${laneTimeWord(at(land), lane)}` : null
+  const label = land ? scheduleLabel(at(land), lane) : null
+  const whenWord = label ? `${label.day} · ${label.clock}` : null
   const unchanged = !!r.scheduled_at && !!land && Date.parse(at(land)) === Date.parse(r.scheduled_at)
   const client = movePublishesForClient(r)
-  const copy = moveConfirmCopy(r, land ? dayLabel(land) : 'the day you pick', land ? laneTimeWord(at(land), lane) : `${hm} ${LANE_TZ_WORD[lane]}`)
+  const copy = moveConfirmCopy(r, label?.day ?? 'the day you pick', label?.time ?? `${hm} ${LANE_TZ_WORD[lane]}`)
   const quick = quickDays({ from, today, gap })
   const weeks = useMemo(() => monthGrid(month.y, month.m), [month])
   const times = useMemo(() => slots([fromHm, usual, hm].filter((x): x is string => !!x)), [fromHm, usual, hm])
@@ -107,7 +110,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
     try {
       if (prev) await setScheduleDateAt(r.id, prev)
       else await clearScheduleDate(r.id)
-      toast.show({ id: `when-${r.id}`, message: prev ? `Put back on ${dayLabel(dayIn(prev, tz))} · ${laneTimeWord(prev, lane)}.` : 'Put back with no date.', sub: LANE_NAME[lane] })
+      toast.show({ id: `when-${r.id}`, message: prev ? `Put back on ${scheduleLabel(prev, lane).label}.` : 'Put back with no date.', sub: LANE_NAME[lane] })
     } catch (e) {
       onMoved?.(r.id, null)
       toast.show({ message: 'Could not put it back.', sub: plainWhy(e), tone: 'failed' })
@@ -127,7 +130,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
       onMoved?.(r.id, warsawDay(stored))
       toast.show({
         id: `when-${r.id}`,
-        message: `${prev ? 'Moved to' : 'Set for'} ${dayLabel(dayIn(stored, tz))} · ${laneTimeWord(stored, lane)}${lane === 'risedtc' ? ` (${warsawHm(stored)} Warsaw)` : ''}`,
+        message: `${prev ? 'Moved to' : 'Set for'} ${scheduleLabel(stored, lane).label}`,
         sub: `${LANE_NAME[lane]} · the time the database stored`,
         action: { label: 'Undo', verb: 'undo', run: () => { void undo(prev) } },
       })
@@ -139,6 +142,8 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
 
   const removeDate = async () => {
     if (busy || !r.scheduled_at) return
+    const prompt = removeDatePrompt(r, lane)
+    if (prompt && !await confirm(prompt)) return
     const prev = r.scheduled_at
     setBusy(true); setErr('')
     try {
@@ -190,8 +195,8 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
         <b>{whenWord ?? 'Pick a day'}</b>
         {late && <small className="wh-warn">{hm} already went by today, so it posts in an hour</small>}
         {land && land === day && taken.has(land) && <small className="wh-warn">Also on this day: {taken.get(land)}</small>}
-        {!land && r.scheduled_at && <small>Now {dayLabel(from!)} · {laneTimeWord(r.scheduled_at, lane)}</small>}
-        {land && land === day && lane === 'risedtc' && <small>{warsawHm(at(land))} Warsaw</small>}
+        {!land && r.scheduled_at && <small>Now {scheduleLabel(r.scheduled_at, lane).label}</small>}
+        {label?.warsaw ? <small>{label.warsaw}</small> : land && lane === 'risedtc' && <small>{warsawHm(at(land))} Warsaw</small>}
         {land && land === day && lane !== 'risedtc' && r.scheduled_at && !unchanged && <small>was {dayLabel(from!)} · {fromHm}</small>}
       </div>
 
@@ -240,7 +245,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
             return (
               <button key={k} type="button" role="option" aria-selected={day === k} tabIndex={day === k || (!day && k === today) ? 0 : -1} className={cls} disabled={busy || past} data-day={k}
                 title={k === from ? 'Where it is now' : t ? `Has: ${t}` : gap === k ? 'Empty weekday' : dayLabel(k)}
-                onClick={() => { pickDay(k); if (commitOnPick) void save(k) }} onDoubleClick={() => { pickDay(k); void save(k) }}>
+                onClick={() => { pickDay(k); if (commitOnPick && !client) void save(k) }} onDoubleClick={() => { pickDay(k); if (!client && !commitOnPick) void save(k) }}>
                 {Number(k.slice(8))}{t && <em aria-hidden="true" />}
               </button>
             )

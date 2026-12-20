@@ -50,7 +50,7 @@ it('retains signed mismatch and a stale Harvest receipt separately from fresh bo
   Object.assign(input.accounts[1], { supplier_usd: 1.5, source_observed_at: '2026-10-23T14:39:00Z', freshness: 'stale', flags: ['supplier_receipt_stale'] })
   Object.assign(input.rows.find(r => r.scope === 'ivan' && r.provider === 'harvestapi')!, { measures: { ...measures(), harvest_booked_usd: 0.004 }, freshness: 'fresh', coverage: 'partial' })
   reply = { data: input, error: null }
-  const result = await fetchClientProviderCosts(7)
+  const result = await fetchClientProviderCosts(7, Date.parse(input.generated_at))
   expect(result.accounts[2].days[0].credit_discrepancy).toBe(1)
   expect(result.accounts[2].days[0].complete_day).toBe(false)
   expect(result.accounts[1].supplier_usd).toBe(1.5)

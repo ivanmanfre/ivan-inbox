@@ -11,6 +11,7 @@ import { useToast } from '../ui/toast'
 import { warsawDayTime } from '../ui/time'
 import { useDayAnchor, useLiveNow } from './useLiveNow'
 import { scheduleGuarded } from './writes'
+import { PostSearch, type PostSearchState } from './PostSearch'
 import { DraftWindow } from './DraftWindow'
 import { Ideas, useIdeaBanks } from './Ideas'
 import { Skeleton } from '../ui/states'
@@ -71,7 +72,12 @@ const IDEAS_FIRST_MS = 12_000
 export default function ContentPage({ layout, route, navigate }: PlaceProps) {
   const lanesV4 = useSkin('lanes')
   const sub = subOf(route.sub, route.query)
-  const q = route.query
+  const q = useMemo(() => {
+    const params = new URLSearchParams(route.query)
+    const who = params.get('who')
+    if (!params.has('lane') && isLane(who)) params.set('lane', who)
+    return params
+  }, [route.query])
   // Today's post card (db/20261112_content_daily_card): while it waits, opening Content (or content/today) lands on
   // Review, Ivan's seat, the card's draft as the first row (Ivan 2026-11-13: one card alone was worse than the list).
   const today = useTodayCard()
@@ -96,6 +102,8 @@ export default function ContentPage({ layout, route, navigate }: PlaceProps) {
   const onNow = sub === 'now'
   const onCal = sub === 'calendar'
   const allPosts = onNow && view === 'posts'
+  const searching = allPosts && q.get('search') === '1'
+  const [search, setSearch] = useState<PostSearchState>({ query: '', all: false, limit: 30 })
   const magnetView = onNow && (view === 'magnets' || !!q.get('magnet'))
   const now = useLiveNow()
   const weekRead = useWeekRead(onNow || (sub === 'plan' && !!q.get('draft')), useDayAnchor(now))
@@ -143,8 +151,10 @@ export default function ContentPage({ layout, route, navigate }: PlaceProps) {
   const [show, setShowState] = useState<Show>(() => { try { return deskSeatOf(localStorage.getItem(SHOW_KEY)) } catch { return 'ivan' } })
   const setShow = (s: Show) => { setShowState(s); try { localStorage.setItem(SHOW_KEY, s) } catch { /* private mode */ } }
   const deskOn = cv2.review && onNow && !magnetView && !allPosts
-  // The calendar's client switch is its own (remembered) state, never ?lane=: opening a Rise post from "All" must not flip the calendar to Rise.
-  const [pick, setPick] = useState<Pick>(() => (isPick(q.get('who')) ? q.get('who') as Pick : savedPick()))
+  // A linked date names the calendar's client. A draft can have its own lane.
+  const who = q.get('who') ?? (!q.has('move') && !q.has('draft') ? q.get('lane') : null)
+  const [pick, setPick] = useState<Pick>(() => (isPick(who) ? who : savedPick()))
+  useEffect(() => { if (onCal && isPick(who)) setPick(who) }, [onCal, who])
   const focusAsk = cv2.review && onNow ? q.get('focus') : null
   // Review focused on the pick (the landing above) shows Ivan's seat without writing it over the remembered one: only
   // this tab's state follows, so opening the pick's post does not flip the seat back for a frame.
@@ -160,13 +170,14 @@ export default function ContentPage({ layout, route, navigate }: PlaceProps) {
   const draft = q.get('draft')
   const moveId = q.get('move')
   const go = useCallback((params: Record<string, string>, target = sub) => navigate(dHash('content', target, params)), [navigate, sub])
-  const context = () => ({ ...(view ? { view } : {}), ...(q.get('section') ? { section: q.get('section')! } : {}), ...(q.get('insights') === '1' ? { insights: '1' } : {}), ...(qLane !== 'ivan' ? { lane: qLane } : {}) })
-  const close = () => go(context())
+  const dateContext = { ...(q.has('day') && !moveId ? { day: q.get('day')! } : {}), ...(onCal ? { who: pick } : {}) }
+  const context = () => ({ ...dateContext, ...(searching ? { search: '1', who: q.get('who') ?? qLane } : {}), ...(view ? { view } : {}), ...(q.get('section') ? { section: q.get('section')! } : {}), ...(q.get('insights') === '1' ? { insights: '1' } : {}), ...(qLane !== 'ivan' ? { lane: qLane } : {}) })
+  const close = () => go({ ...context(), ...(searching ? { lane: q.get('who') ?? qLane } : {}) })
   const setLane = (lane: Lane) => go({ ...context(), lane, ...(draft ? { draft } : {}) })
   const openDraft = (id: string, lane: Lane) => go({ ...context(), draft: id, lane }, 'now')
   const openFromDailyPlan = (id: string, lane: Lane) => go({ draft: id, lane, ...(q.get('insights') === '1' ? { insights: '1' } : {}) }, 'plan')
-  const openFromPlan = (id: string, lane: Lane) => go({ draft: id, lane }, 'calendar')
-  const openFromList = (id: string, lane: ContentLane, ids: string[]) => { setListIds(ids); go({ draft: id, lane, view: 'posts' }, 'now') }
+  const openFromPlan = (id: string, lane: Lane) => go({ ...dateContext, draft: id, lane }, 'calendar')
+  const openFromList = (id: string, lane: ContentLane, ids: string[]) => { setListIds(ids); go({ ...context(), draft: id, lane, view: 'posts' }, 'now') }
   const days = useMemo(() => wallDays(now), [now])
   const items = useMemo(() => Object.fromEntries(LANES.map(l => [l, byDay(seatItems(data.seats[l].rows, l, data.queueRows, now))])) as Record<Lane, ReturnType<typeof byDay>>, [data.seats, data.queueRows, now])
   // Use the fast saved week until a full seat read has arrived; it never overrides a newer live seat.
@@ -218,13 +229,14 @@ export default function ContentPage({ layout, route, navigate }: PlaceProps) {
   const planIds = sub === 'plan' && draft ? rows.filter(r => waitsForReview(r) && laneOfRow(r) === qLane && !verdicts.has(r.id)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(r => r.id) : []
   const queueIds = sub === 'plan' && draft ? planIds : allPosts ? listIds : onCal ? [...items[qLane].values()].flat().filter(i => i.source === 'draft').sort((a, b) => a.at.localeCompare(b.at)).map(i => i.id) : deskQueue ?? nowModel.ids
   const titles = Object.fromEntries(rows.filter(r => queueIds.includes(r.id)).map(r => [r.id, titleOf(r)]))
-  const window_ = draft ? <DraftWindow id={draft} lane={qLane} queue={queueIds} onPick={id => onCal ? openFromPlan(id, qLane) : sub === 'plan' ? openFromDailyPlan(id, qLane) : openDraft(id, nowModel.lanes.get(id) ?? qLane)} onClose={close} refresh={refresh} days={days} armed={data.armed} armedFailed={data.armedFailed} titles={titles} startInEdit={cv2.review && q.get('edit') === '1'} /> : null
+  const draftLane = (id: string) => laneOfRow(rows.find(r => r.id === id) ?? { client_id: qLane }) ?? qLane
+  const window_ = draft ? <DraftWindow id={draft} lane={qLane} queue={queueIds} onPick={id => onCal ? openFromPlan(id, qLane) : sub === 'plan' ? openFromDailyPlan(id, qLane) : openDraft(id, nowModel.lanes.get(id) ?? draftLane(id))} onClose={close} refresh={refresh} days={days} armed={data.armed} armedFailed={data.armedFailed} titles={titles} startInEdit={q.get('edit') === '1'} /> : null
   const moveRow = moveId ? data.seats[qLane].rows.find(r => r.id === moveId) : null
   const move = moveRow ? <MovePanel key={`${moveId}:${q.get('day') ?? ''}`} r={moveRow} lane={qLane} first={days[0].key} seatRows={data.seats[qLane].rows} phone={phone} quickCommit initialPick={q.get('day')} onClose={() => go({ ...context(), ...(q.get('lane') ? { lane: q.get('lane')! } : {}), ...(draft ? { draft } : {}) })} onDone={refresh} /> : null
   const clearMagnet = () => { const p = new URLSearchParams(q); p.delete('magnet'); navigate(dHash('content', sub, p)) }
   const legacy = (s: 'errors' | 'magnets' | 'queue' | 'strategy' | 'styles' | 'results') => <Legacy sub={s} lane={legacyLane} setLane={l => go({ ...context(), lane: l })} openDraft={openFromList} openId={draft} magnet={q.get('magnet')} clearMagnet={clearMagnet} phone={phone} land={view === 'posts' && !q.get('tab') ? (qLane === 'ivan' ? 'all' : 'internal_review') : errorsLanding(data.seats[qLane].rows, qLane, now, data.blocks, q.get('tab') === 'generating' ? 'generating' : 'errors')} />
   const calendarBody = <>
-    <Calendar data={data} items={items} now={now} phone={phone} pick={pick} setPick={setPick} onOpen={openFromPlan} onMove={onMove} onArm={armIt} onDay={wallProps.onDay} onChanged={refresh} v2={cv2.calendar} magnetCount={magnetLanes.reduce((n, l) => n + (magnets[l] ?? 0), 0)} />
+    <Calendar linkedDay={!moveId ? q.get('day') : null} data={data} items={items} now={now} phone={phone} pick={pick} setPick={setPick} onOpen={openFromPlan} onMove={onMove} onArm={armIt} onDay={wallProps.onDay} onChanged={refresh} v2={cv2.calendar} magnetCount={magnetLanes.reduce((n, l) => n + (magnets[l] ?? 0), 0)} />
     {move}
   </>
   const stackRead = LANES.every(l => !!data.seats[l].loadedAt) ? { ...weekRead, source: 'live' as const, rows, settled: true, error: null } : weekRead
@@ -269,11 +281,11 @@ export default function ContentPage({ layout, route, navigate }: PlaceProps) {
   else if (onCal) body = phone && window_ ? window_ : <div className={`cn-split cn-cal-split${window_ ? ' cn-open' : ''}`}><div className="cn-left">{calendarBody}</div>{window_}</div>
   else {
     const desk = cv2.review && !magnetView && !allPosts
-    const left = magnetView ? <><div className="cn-now-tools"><a href={dHash('content', 'now')}>← Review</a></div>{legacy('magnets')}</> : allPosts ? <><div className="cn-now-tools"><a href={dHash('content', 'now')}>← Review</a></div>{legacy('errors')}</> : desk ? deskBody : nowBody
+    const left = searching ? <PostSearch data={data} lane={qLane} state={search} update={setSearch} open={openFromList} /> : magnetView ? <><div className="cn-now-tools"><a href={dHash('content', 'now', { lane: qLane })}>← Review</a></div>{legacy('magnets')}</> : allPosts ? <><div className="cn-now-tools"><a href={dHash('content', 'now', { lane: qLane })}>← Review</a></div>{legacy('errors')}</> : desk ? deskBody : nowBody
     body = phone && window_ ? window_ : <div className={`cn-split${window_ ? ' cn-open' : ''}${desk ? ' cv2-split' : ''}`} data-wide={desk ? (wide ? 'yes' : 'no') : undefined}><div className={`cn-left${allPosts ? ' cn-left-legacy' : ''}`}>{left}</div>{window_}</div>
   }
-  const title = sub === 'plan' ? 'Plan' : sub === 'brain' ? 'Patterns and benchmarks' : sub === 'ideas' ? 'Best ideas for your next post' : sub === 'results' ? 'Performance' : sub === 'strategy' ? (q.get('section') === 'direction' ? 'Strategy' : q.get('section') === 'this-week' ? 'Content brain' : 'Strategy') : sub === 'inputs' ? 'Outliers' : sub === 'x' ? 'X' : sub === 'magnets' ? 'Lead magnets' : sub === 'styles' ? 'Styles' : sub === 'desk' ? 'Content desk' : onCal ? 'Calendar' : allPosts ? 'All posts' : magnetView ? 'Lead magnets' : 'Review'
-  return <div ref={presentation} className={`cn${cv2.frame ? ' cv2-frame' : ''}`} data-cv2-sub={cv2.frame ? sub : undefined}>{!(phone && (title === SUB_LABEL[sub] || (cv2.frame && sub === 'ideas'))) && <AnswerRow title={title} />}<SubNav on={sub} attention={needs > 0} lane={qLane} section={q.get('section')} v2={cv2.frame} failed={{ x: xWaiting.failed }} counts={{ now: reading && !weekRead.settled ? null : review.all, x: xWaiting.failed ? undefined : xWaiting.n, magnets: LANES.some(l => magnets[l] === undefined) ? null : LANES.reduce((n, l) => n + (magnets[l] ?? 0), 0) }} />{body}
+  const title = sub === 'plan' ? 'Plan' : sub === 'brain' ? 'Patterns and benchmarks' : sub === 'ideas' ? 'Best ideas for your next post' : sub === 'results' ? 'Performance' : sub === 'strategy' ? (q.get('section') === 'direction' ? 'Strategy' : q.get('section') === 'this-week' ? 'Content brain' : 'Strategy') : sub === 'inputs' ? 'Outliers' : sub === 'x' ? 'X' : sub === 'magnets' ? 'Lead magnets' : sub === 'styles' ? 'Styles' : sub === 'desk' ? 'Content desk' : onCal ? 'Calendar' : searching ? 'Search posts' : allPosts ? 'All posts' : magnetView ? 'Lead magnets' : 'Review'
+  return <div ref={presentation} className={`cn${cv2.frame ? ' cv2-frame' : ''}`} data-cv2-sub={cv2.frame ? sub : undefined}>{!(phone && (title === SUB_LABEL[sub] || (cv2.frame && sub === 'ideas'))) && <AnswerRow title={title} />}<SubNav on={sub} attention={needs > 0} lane={onCal && pick !== 'all' ? pick : qLane} day={q.get('day')} section={q.get('section')} v2={cv2.frame} failed={{ x: xWaiting.failed }} counts={{ now: reading && !weekRead.settled ? null : review.all, x: xWaiting.failed ? undefined : xWaiting.n, magnets: LANES.some(l => magnets[l] === undefined) ? null : LANES.reduce((n, l) => n + (magnets[l] ?? 0), 0) }} />{body}
     {dayOpen && <DayPanel lane={dayOpen.lane} keys={dayOpen.keys} items={items[dayOpen.lane]} onClose={() => setDayOpen(null)} onOpen={openFromPlan} onMove={onMove} onArm={armIt} onChanged={refresh} />}
   </div>
 }

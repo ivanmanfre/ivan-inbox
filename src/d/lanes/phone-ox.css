@@ -2,7 +2,7 @@
    Lanes on the iPhone at the Oxygen standard (goal run inbox-phone-oxygen-2026-10-09, B4).
    Every rule is scoped to the phone skin; Settings > Brief 4 layouts > Off and desktop match nothing here.
    ========================================================================== */
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]){--lx-card:rgba(255,255,255,.84);--lx-hair:rgba(19,18,16,.08);--lx-card-shadow:0 0 0 .5px rgba(19,18,16,.07),0 1px 3px rgba(19,18,16,.05)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]){--lx-card:var(--po-raised,rgba(255,255,255,.84));--lx-hair:rgba(19,18,16,.08);--lx-card-shadow:0 0 0 .5px rgba(19,18,16,.07),0 1px 3px rgba(19,18,16,.05)}
 
 /* ---- page frame: the large title is the frame's, so the "Lanes" heading goes; the alert line stays ---- */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-phone{height:auto}
@@ -23,7 +23,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-strip .ds-seg-item,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-strip .ds-seg-item.ds-seg-item{min-height:44px;height:44px;padding:0 6px;border-radius:10px;align-items:center;justify-content:center;text-align:center;font:500 15px/20px var(--f);color:var(--t2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-strip .ds-seg-item[data-active=true]{color:var(--t1)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-strip .ds-seg-item>span:not(.ds-seg-marker){width:auto}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-strip .ds-seg-marker{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(19,18,16,.14),0 0 0 .5px rgba(19,18,16,.05)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-strip .ds-seg-marker{background:var(--po-raised,#fff);border-radius:10px;box-shadow:0 1px 3px rgba(19,18,16,.14),0 0 0 .5px rgba(19,18,16,.05)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-tab{display:flex;align-items:center;justify-content:center}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-phone .dl4-tab-head{flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:7px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-tab-head b{font:inherit;font-weight:600;letter-spacing:-.01em}
@@ -46,7 +46,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-filter .ds-seg{display:flex;width:100%;padding:2px;gap:0;border-radius:12px;background:rgba(118,118,128,.14);box-shadow:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-filter .ds-seg-item{flex:1;min-width:0;height:44px;min-height:44px;padding:0 6px;border-radius:10px;font:500 15px/20px var(--f);color:var(--t2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-filter .ds-seg-item[data-active=true]{color:var(--t1);font-weight:600}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-filter .ds-seg-marker{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(19,18,16,.14),0 0 0 .5px rgba(19,18,16,.05)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-filter .ds-seg-marker{background:var(--po-raised,#fff);border-radius:10px;box-shadow:0 1px 3px rgba(19,18,16,.14),0 0 0 .5px rgba(19,18,16,.05)}
 
 /* ---- cards ---- */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-kpi,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-panel,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .dl-rc{background:var(--lx-card);border:0;border-radius:18px;box-shadow:var(--lx-card-shadow);padding:16px}
@@ -152,7 +152,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .d-failed>.d-ico{width:22px;height:22px;flex:none;color:var(--ds-sev-attention-ui)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .d-failed p{font:600 15px/21px var(--f);color:var(--t1)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .d-failed small{font:400 13px/18px var(--f);color:var(--t2);margin-top:2px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .d-failed .d-btn,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .d-btn{min-width:76px;min-height:44px;padding:0 18px;border-radius:999px;font:600 15px/20px var(--f);background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(19,18,16,.1),0 1px 2px rgba(19,18,16,.06);color:var(--t1);display:inline-flex;align-items:center;justify-content:center}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .d-failed .d-btn,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .d-btn{min-width:76px;min-height:44px;padding:0 18px;border-radius:999px;font:600 15px/20px var(--f);background:var(--po-raised,rgba(255,255,255,.9));box-shadow:0 0 0 .5px rgba(19,18,16,.1),0 1px 2px rgba(19,18,16,.06);color:var(--t1);display:inline-flex;align-items:center;justify-content:center}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .d-offline{margin:0 0 12px;border-radius:14px;border:0;padding:12px 16px;font:400 14px/20px var(--f)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4 .dl-notice{margin:0 0 12px;padding:12px 16px;border:0;border-radius:14px;background:var(--ds-sev-attention-soft);font:400 13px/18px var(--f);color:var(--t1)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dl4-incident{border-radius:18px;padding:16px;gap:12px;font:400 14px/20px var(--f);margin-bottom:16px}

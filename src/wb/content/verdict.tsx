@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchVerdict, verdictParts, LOW_COVER_DAYS, type Verdict } from '../../lib/contentVerdict'
 import type { ContentLane } from '../../lib/content'
+import { isHiddenClient } from '../../lib/hiddenClients'
 
 // ---------------------------------------------------------------------------
 // THE VERDICT LINE on top of Posts (rebuild, blueprint v3, NEW).
@@ -50,10 +51,12 @@ export function VerdictLine({ lane, setLane, laneCounts }: {
     )
   }
   if (!v) return <p className="wb-ct-verdict a-dim" data-state="loading">Reading the schedule…</p>
+  // Historical rows remain accessible, but their client should not trigger a warning on another lane.
+  const relevant = (client: string) => client === lane || !isHiddenClient(client)
   const waiting = laneCounts
-    ? Object.values(laneCounts).reduce<number>((a, n) => a + (n ?? 0), 0)
+    ? Object.entries(laneCounts).reduce((a, [client, n]) => a + (relevant(client) ? (n ?? 0) : 0), 0)
     : undefined
-  const parts = verdictParts(v, waiting)
+  const parts = verdictParts(v, waiting).filter(part => !part.lane || relevant(part.lane))
   const go = (l: ContentLane, errors?: boolean) => {
     if (errors) {
       // The Ivan lane reads its stored tab when it mounts, so a jump from a

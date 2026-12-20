@@ -1,3 +1,4 @@
+import { visibleOnly } from './hiddenClients'
 import { supabase } from './supabase'
 import { LANE_SHORT, localDay, type ContentLane } from './content'
 
@@ -10,13 +11,13 @@ import { LANE_SHORT, localDay, type ContentLane } from './content'
 // alone (check2-content row 60):
 //   · Ivan: his drafts at `scheduled` with a future time, plus pending rows in
 //     the publish queue (scheduled_posts has no client column, so it is his).
-//   · a client: a board-visible, unpublished row at review or scheduled with a
-//     date (clientScheduleArmed). That is what RISE's and ARCH's publishers pick.
-// A board with fewer than 3 days scheduled turns red.
+//   · clients: dates on their own board, including review and approval stages.
+// SwishDM is a planning buffer. A date alone is no promise of publication.
 // ---------------------------------------------------------------------------
 
 export type VerdictDraft = {
   client_id: string | null
+  seat?: string | null
   status: string
   board_visible: boolean | null
   scheduled_at: string | null
@@ -54,14 +55,15 @@ export function buildVerdict(
 ): Verdict {
   const future = (t: string | null): t is string => !!t && Date.parse(t) >= now
   const ivanDates = [
-    ...drafts.filter(d => d.client_id == null && d.status === 'scheduled' && !d.published_at && future(d.scheduled_at))
+    ...drafts.filter(d => (d.client_id == null || d.client_id === 'ivan') && (!d.seat || d.seat === 'ivan') && d.status === 'scheduled' && !d.published_at && future(d.scheduled_at))
       .map(d => d.scheduled_at as string),
     ...queue.filter(q => QUEUE_LIVE.has(q.status) && !q.posted_at && future(q.scheduled_at))
       .map(q => q.scheduled_at as string),
   ]
   const clientCovers = clients.map(c => cover(c, drafts
-    .filter(d => d.client_id === c && c !== 'swishdm' && d.board_visible === true && !d.published_at
-      && (d.status === 'review' || d.status === 'scheduled') && future(d.scheduled_at))
+    .filter(d => (d.client_id === c || (c === 'risedtc' && d.client_id === 'rise'))
+      && (!d.seat || d.seat === c) && d.board_visible === true && !d.published_at
+      && (d.status === 'review' || d.status === 'approved' || d.status === 'scheduled') && future(d.scheduled_at))
     .map(d => d.scheduled_at as string)))
   const stopped = queue.filter(q => QUEUE_STOPPED.has(q.status) && !q.posted_at)
   const since = stopped.map(q => q.scheduled_at).filter((t): t is string => !!t)
@@ -99,11 +101,12 @@ export function verdictParts(v: Verdict, waiting?: number, now: number = Date.no
   })
   for (const c of v.clients) {
     const name = LANE_SHORT[c.lane]
+    const where = c.lane === 'swishdm' ? 'in the buffer' : 'on the board'
     out.push({
       key: c.lane, lane: c.lane, tone: c.low ? 'urgent' : undefined,
       text: c.days === 0 || !c.last
-        ? `${name} has nothing scheduled on the board.`
-        : `${name} has ${c.days} day${c.days === 1 ? '' : 's'} on the board, to ${day(c.last)}.`,
+        ? `${name} has no upcoming dates ${where}.`
+        : `${name} has ${c.days} day${c.days === 1 ? '' : 's'} dated ${where}, to ${day(c.last)}.`,
     })
   }
   if (v.blocked.n > 0) {
@@ -126,10 +129,10 @@ export async function fetchVerdict(now: number = Date.now()): Promise<Verdict> {
   const iso = new Date(now).toISOString()
   const [d, q] = await Promise.all([
     supabase.from('carousel_drafts')
-      .select('client_id, status, board_visible, scheduled_at, published_at')
+      .select('client_id, seat:taxonomy->>seat, status, board_visible, scheduled_at, published_at')
       .gte('scheduled_at', iso)
       .is('published_at', null)
-      .in('status', ['review', 'scheduled'])
+      .in('status', ['review', 'approved', 'scheduled'])
       .limit(1000),
     supabase.from('scheduled_posts')
       .select('status, scheduled_at, posted_at, error_message')
@@ -139,5 +142,5 @@ export async function fetchVerdict(now: number = Date.now()): Promise<Verdict> {
   ])
   if (d.error) throw d.error
   if (q.error) throw q.error
-  return buildVerdict((d.data ?? []) as VerdictDraft[], (q.data ?? []) as VerdictQueue[], undefined, now)
+  return buildVerdict((d.data ?? []) as VerdictDraft[], (q.data ?? []) as VerdictQueue[], visibleOnly<ContentLane>(['risedtc', 'arch', 'swishdm']), now)
 }

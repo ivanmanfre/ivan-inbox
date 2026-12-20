@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { CallRow } from '../../../lib/transcripts'
 import type { DRoute } from '../../route'
@@ -63,6 +63,18 @@ it('client recordings have their own tab, and older call links open in the corre
   render(<SalesPage layout="phone" route={route('seg=mine&call=client-copy')} navigate={() => {}} />)
   expect(document.querySelector('.sl-back')?.textContent).toContain('2 of 2, Clients')
   expect(document.querySelector('[data-open-call="client"]')).toBeTruthy()
+})
+
+it('preserves the phone search and selected Warsaw week when returning from a recording', () => {
+  const page = (q: string) => <SalesPage layout="phone" route={route(q)} navigate={() => {}} />
+  const view = render(page('seg=sales'))
+  fireEvent.change(document.querySelector('.sl5-search')!, { target: { value: 'Ada' } })
+  fireEvent.click(document.querySelector('[aria-label^="Week of 2026-11-09"]')!)
+  view.rerender(page('seg=sales&call=a'))
+  expect(document.querySelector('.sl-back')).toBeTruthy()
+  view.rerender(page('seg=sales'))
+  expect(document.querySelector<HTMLInputElement>('.sl5-search')?.value).toBe('Ada')
+  expect(document.querySelector('[aria-label^="Week of 2026-11-09"]')?.getAttribute('aria-pressed')).toBe('true')
 })
 
 it('the alternate Sales layout uses the same client archive', () => {

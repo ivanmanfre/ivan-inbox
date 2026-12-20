@@ -12,12 +12,17 @@ export function fortnightDays(f: Fortnight, now: Date) {
     return { day, today: day === today, weekend: i % 7 > 4, rows: events.filter(r => dayKey(r.ev.start_time) === day) }
   })
 }
+export function inCallWeek(iso: string | null | undefined, monday: string, end = addDay(monday, 7)): boolean {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return false
+  const day = dayKey(iso)
+  return day >= monday && day < end
+}
 export function callsByWeek(calls: CallRow[], now: Date, state: ReadState = 'ok') {
   if (state !== 'ok') return null
   const monday = dayKey(weekWindow(now).from)
   return Array.from({ length: 8 }, (_, i) => {
     const day = addDay(monday, (i - 7) * 7), end = addDay(day, 7)
-    const rows = calls.filter(c => c.date && dayKey(c.date) >= day && dayKey(c.date) < end)
+    const rows = calls.filter(c => inCallWeek(c.date, day, end))
     const lengths = rows.filter(c => c.duration_minutes != null)
     return { day, n: rows.length, avg: lengths.length ? Math.round(lengths.reduce((a, c) => a + c.duration_minutes!, 0) / lengths.length) : null, current: i === 7 }
   })

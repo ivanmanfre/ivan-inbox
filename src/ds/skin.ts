@@ -101,6 +101,11 @@ const subs = new Set<() => void>()
 
 const read = (st: Storage | undefined, k: string): string | null => { try { return st?.getItem(k) ?? null } catch { return null } }
 
+/** Inbox uses the same appearance bridge on iPhone and Mac, but only Mac gets desktop layout. */
+export function isInboxNative(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.classList.contains('inbox-native-ios')
+}
+
 export function isBriefNative(): boolean {
   if (typeof document === 'undefined') return false
   return document.documentElement.classList.contains('brief-native') || (typeof navigator !== 'undefined' && navigator.userAgent.includes('DailyBrief/'))

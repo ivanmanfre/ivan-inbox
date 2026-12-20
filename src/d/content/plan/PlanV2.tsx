@@ -121,6 +121,41 @@ function PlanInsights({ lane, read, failed, verdicts, onIdeaStock, onChanged }: 
   </div>
 }
 
+/** A plan identifies a number of missing slots, not a required weekday. Offer the earliest
+ * unused weekday in the requested week, keeping every actual or proposed date reserved. */
+export function firstOpenDay(read: PlanRead, requested?: string | null): string | null {
+  const relevant = read.weeks.filter(w => !requested || (requested >= w.start && requested < offsetDay(w.start, 7)))
+  const occupied = new Set([...read.done.map(x => x.day), ...read.weeks.flatMap(w => [...w.posts, ...w.planned].map(x => x.day))])
+  for (const week of relevant) {
+    if (!(week.open > 0) || week.planned.some(p => !p.day)) continue
+    for (let i = 0; i < 5; i++) {
+      const day = offsetDay(week.start, i)
+      if (day >= read.today && !occupied.has(day)) return day
+    }
+  }
+  return null
+}
+
+function offsetDay(day: string, n: number) {
+  const date = new Date(day + 'T12:00:00Z')
+  date.setUTCDate(date.getUTCDate() + n)
+  return date.toISOString().slice(0, 10)
+}
+
+function PreviousPlan({ read, at, requested }: { read: PlanRead; at: number; requested?: string | null }) {
+  const weeks = read.weeks.filter(w => !requested || (requested >= w.start && requested < offsetDay(w.start, 7)))
+  const minutes = Math.max(0, Math.floor((Date.now() - at) / 60000))
+  return <section className="pl2-ans" aria-label="Last successful plan">
+    <strong>Last plan · {minutes < 1 ? 'just now' : minutes + ' min ago'} · read only</strong>
+    {weeks.map(w => <details key={w.start} open={!!requested}>
+      <summary style={{ paddingBlock: 10 }}>Week of {planDay(w.start)} · {w.filled} planned · {w.open} open</summary>
+      {w.posts.map(p => <p key={p.draft_id || p.queue_id || p.at}>{planDay(p.day)} · {p.title}</p>)}
+      {w.planned.map(p => <p key={p.slot_id}>{p.day ? planDay(p.day) : 'No date'} · {p.topic}</p>)}
+    </details>)}
+    {!weeks.length && <p>This week was outside the last plan.</p>}
+  </section>
+}
+
 export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows, onRowsChanged }: {
   lane: Lane; setLane: (l: Lane) => void; verdicts?: Map<string, SavedVerdict>; showInsights?: boolean
   /** Ivan's seat rows (the Poland meter's waiting drafts); none on client seats. */
@@ -132,6 +167,9 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
   const phone = f?.layout === 'phone'
   const level = useMotionLevel()
   const [read, setRead] = useState<PlanRead | null>(null)
+  const [readAt, setReadAt] = useState(0)
+  const wanted = f?.route?.query.get('day') || f?.route?.query.get('week')
+  const requested = wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted) && Number.isFinite(Date.parse(wanted)) ? wanted : null
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
   const [view, setViewState] = useState<View>(savedView)
@@ -174,7 +212,7 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
     setError(null)
     setRead(r => (r?.account === lane ? r : null))
     void fetchPlan(lane, c.signal)
-      .then(r => { if (live && r.account === lane) setRead(r) })
+      .then(r => { if (live && r.account === lane) { setRead(r); setReadAt(Date.now()) } })
       .catch(e => { if (live) setError(e instanceof Error ? e.message : 'The plan could not load.') })
     return () => { live = false; c.abort() }
   }, [lane, tick])
@@ -182,6 +220,8 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
   const panel = useCalendarPanel(lane === 'ivan', tick)
   // A read from another seat never paints under this one.
   const r = read?.account === lane ? read : null
+  const gap = r && !error && r.state !== 'awaiting_cadence' ? firstOpenDay(r, requested) : null
+  const calendar = (day: string) => dHash('content', 'calendar', { lane, who: lane, day })
   const all = useMemo(() => (r ? itemsOf(r) : []), [r])
   const items = useMemo(() => (r ? upcoming(all, r.today) : []), [r, all])
   const answer = useMemo(() => (r ? answerOf(r) : null), [r])
@@ -336,7 +376,9 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
       {late && <span className="pl2-late">{late}</span>}
     </div>
     {r && <PlanDirection lane={lane} weeklyTarget={r.state === 'awaiting_cadence' ? null : r.target} />}
-    {error ? <Failed what="the plan" detail={error} onRetry={retry} />
+    {requested && <a className="pl2-review-link" href={calendar(requested)}>Requested date · {planDay(requested)} · {LANE_NAME[lane]} →</a>}
+    {error ? <><Failed what="the plan" detail={error} onRetry={retry} />
+      {r && <PreviousPlan read={r} at={readAt} requested={requested} />}</>
       : !r || !answer ? <Skeleton lines={6} label="Reading the plan" />
         : r.state === 'awaiting_cadence' ? <section className="pl2-ans" aria-label="SwishDM plan setup">
           <h2>Planning cadence awaits confirmation</h2>
@@ -355,6 +397,7 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
             </h2>
             {answer.parts.length > 0 && <p className="pl2-parts">{answer.parts.join(' · ')}</p>}
           </div>
+          {gap && <a className="pl2-review-link" href={calendar(gap)}>Open first available weekday · {planDay(gap)} · {LANE_NAME[lane]} →</a>}
           <Waiting key={`wait:${r.account}`} items={waiting} onOpen={openItem} />
           <a className="pl2-review-link" href={dHash('content', 'now', { lane })}>Open Review for all drafts →</a>
           {(warnings.length > 0 || stockOpen) && <div className="pl2-warnw">

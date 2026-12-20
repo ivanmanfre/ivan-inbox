@@ -12,8 +12,8 @@
 /* ---- filters: two iOS segmented controls, 44px, one row each ---- */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar{display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:12px;padding:0}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar .cv2-grow{display:none}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar .cv2-seg{display:flex;width:100%;height:48px;box-sizing:border-box;padding:2px;gap:0;border-radius:12px;background:rgba(19,18,16,.06);box-shadow:none}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar .cv2-seg::before{top:2px;bottom:2px;border-radius:9px;background:#fff;box-shadow:0 1px 2px rgba(19,18,16,.12),0 0 0 .5px rgba(19,18,16,.06)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar .cv2-seg{display:flex;width:100%;height:48px;box-sizing:border-box;padding:2px;gap:0;border-radius:12px;background:var(--b3-wash);box-shadow:none}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar .cv2-seg::before{top:2px;bottom:2px;border-radius:9px;background:var(--po-raised,#fff);box-shadow:0 1px 2px rgba(19,18,16,.12),0 0 0 .5px rgba(19,18,16,.06)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar .cv2-seg button{flex:1 1 0;min-width:0;height:44px;padding:0 6px;justify-content:center;gap:6px;border-radius:9px;font:550 15px/1 var(--ds-font);letter-spacing:-.005em;color:var(--ds-text-2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar .cv2-seg button[aria-selected='true']{color:var(--ds-text);font-weight:650}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cv2-cal-bar .cv2-seg button:active{transform:scale(.97)}
@@ -53,11 +53,11 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.sel{background:transparent;box-shadow:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-dn{flex:0 0 34px;width:34px;height:34px;margin:0 calc((100% - 34px) / 2);padding:0;box-sizing:border-box;display:grid;place-items:center;align-self:auto;border-radius:50%;
   font:500 17px/1 var(--ds-font);font-variant-numeric:tabular-nums;color:var(--ds-text);transition:background-color var(--po-d-sel,220ms) var(--po-ease,ease),color var(--po-d-sel,220ms) var(--po-ease,ease),transform var(--po-d-press,160ms) var(--po-ease,ease)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.out .cal-dn{color:var(--ds-text-3);opacity:.5}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.past:not(.today) .cal-dn{color:var(--ds-text-2)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.out .cal-dn{color:var(--ds-text-2);opacity:1}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.past:not(.today) .cal-dn{color:var(--ds-text-2);opacity:1}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.today .cal-dn{background:transparent;color:var(--ds-signal);font-weight:700}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.sel .cal-dn{background:var(--ds-text);color:#fff;font-weight:650}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.today.sel .cal-dn{background:var(--ds-signal);color:#fff}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.sel .cal-dn{background:var(--ds-text);color:var(--ds-accent-ink,#fff);font-weight:650}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day.today.sel .cal-dn{background:#BC381E;color:#fff}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-day:active .cal-dn{transform:scale(.92)}
 /* a post = a dot: filled = set or posted, hollow = not set yet, ringed red = did not go out */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .cal.cv2-cal.cal-phone .cal-chip{display:block;position:static;flex:none;width:7px;height:7px;min-height:0;padding:0;margin:0;border:0;border-radius:50%;overflow:hidden;background:var(--lc,var(--ds-text-3));pointer-events:none;grid-template-columns:none;cursor:default}

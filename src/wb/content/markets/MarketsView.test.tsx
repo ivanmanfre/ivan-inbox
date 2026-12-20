@@ -227,3 +227,11 @@ describe('the Markets screen', () => {
     expect(t).not.toMatch(/your turn|needs you/i)
   })
 })
+
+it('separates awaiting classification from findings and identifies the read time', () => {
+  const view = text(renderToStaticMarkup(<MarketsPanel read={ready(readout())} />))
+  expect(view).toContain('314 classified')
+  expect(view).toContain('341 awaiting classification')
+  expect(view).toContain('Last read 2026-09-18')
+  expect(view).toContain('Processing date unavailable')
+})

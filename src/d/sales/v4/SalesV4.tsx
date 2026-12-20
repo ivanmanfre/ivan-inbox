@@ -8,7 +8,7 @@ import { useReportFailed } from '../../shell/health'
 import { AnswerRow } from '../../ui/AnswerRow'
 import { DIcon } from '../../ui/icons'
 import { Failed, Skeleton } from '../../ui/states'
-import { CallsOnRecord } from './Calls'
+import { CallsOnRecord, useArchiveFilters } from './Calls'
 import { Window } from './Window'
 import { Schedule } from './Schedule'
 import { SalesPulseStrip } from './SalesPulseStrip'
@@ -46,13 +46,14 @@ function relativeSync(at: number | null, nowMs: number): string {
 // mounts only on the Sales screen itself. (Hooks stay unconditional inside each component.)
 export default function SalesPage(props: PlaceProps) {
   const { layout, route, navigate } = props
+  const filters = useArchiveFilters()
   if (route.sub === 'orbit') return <OrbitHost navigate={navigate} layout={layout} />
   if (route.sub === 'email') return <EmailListsPage navigate={navigate} layout={layout} />
   if (route.sub === 'results') return <CallResultsPage navigate={navigate} />
-  return <SalesMain {...props} />
+  return <SalesMain {...props} filters={filters} />
 }
 
-function SalesMain({ layout, route, navigate }: PlaceProps) {
+function SalesMain({ layout, route, navigate, filters }: PlaceProps & { filters: ReturnType<typeof useArchiveFilters> }) {
   const motionEngine = useMotionStudio()
   const motion = motionEngine.dsLevel
   const data = useSalesData()
@@ -68,7 +69,7 @@ function SalesMain({ layout, route, navigate }: PlaceProps) {
   const { lists, byId } = useMemo(() => buildArchive(data.calls), [data.calls])
   const want = route.query.get('call')
   const wanted = want ? byId.get(want) ?? null : null
-  const seg = archiveTab(route.query.get('seg'), wanted)
+  const seg = archiveTab(route.query.get('seg') ?? (want ? null : filters.segment.current), wanted)
   const queue = lists[seg]
   const sendsRecorded = lists.sales.some(c => c.follow_up_sent === true)
   const pattern = useMemo(() => reviewPattern(lists.sales), [lists.sales])
@@ -146,7 +147,7 @@ function SalesMain({ layout, route, navigate }: PlaceProps) {
       </>
 
   const calls = (limit?: number) => (
-    <CallsOnRecord lists={lists} state={data.state.calls} seg={seg} setSeg={s => go(s)} openId={open?.id ?? null}
+    <CallsOnRecord filters={filters} lists={lists} state={data.state.calls} seg={seg} setSeg={s => go(s)} openId={open?.id ?? null}
       onOpen={id => go(seg, id)} now={data.now} onRetry={data.retry} limit={limit} />
   )
 

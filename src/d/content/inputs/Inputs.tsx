@@ -117,7 +117,7 @@ function Action({ o, lane, use, onUse }: { o: InputsOutlier; lane: Lane; use: Us
   const k = rowKey(lane, o)
   if (o.state === 'decided') return <span className="in-act in-act-done" data-verb="decided">Decided</span>
   if (o.state === 'in_review' || use[k] === 'done') {
-    return <a className="in-act in-act-go" href={dHash('content', 'ideas', lane === 'ivan' ? {} : { lane })} data-verb="open-idea">Open in Ideas</a>
+    return <span><small role="status">Saved to {LANE_NAME[lane]} Ideas</small><br /><a className="in-act in-act-go" href={dHash('content', 'ideas', lane === 'ivan' ? {} : { lane })} data-verb="open-idea">Open in Ideas</a></span>
   }
   return (
     <button type="button" className="in-act in-act-p" disabled={use[k] === 'busy'} onClick={() => onUse(o)} data-verb="use-outlier">
@@ -258,7 +258,7 @@ export function Inputs({ lane, setLane, layout, reads, refresh, phone, insightsO
   const onUse = useCallback(async (o: InputsOutlier) => {
     const k = rowKey(lane, o)
     setUse(p => ({ ...p, [k]: 'busy' }))
-    const res = await putOutlierOnBoard(lane, o.platform, o.post_id)
+    const res = await putOutlierOnBoard(lane, o.platform, o.post_id).catch(() => ({ ok: false as const, message: 'Save unconfirmed. Check Ideas before trying again.' }))
     if (res.ok) {
       setUse(p => ({ ...p, [k]: 'done' }))
       toast.show({ message: lane === 'ivan' ? 'Saved to Ideas.' : `Saved to ${OWNER[lane]}’s Ideas.`, sub: 'Nothing is scheduled or sent.' })
@@ -282,6 +282,7 @@ export function Inputs({ lane, setLane, layout, reads, refresh, phone, insightsO
           <span>Top outliers</span>
           <SeatSwitch lane={lane} setLane={setLane} reads={reads} />
         </div>
+        {data && data.top.length > 0 && <p className="in-foot">Keep and Drop label the research. Save idea adds the source to {LANE_NAME[lane]} Ideas.</p>}
         {!r ? <Skeleton lines={5} title={false} label="Reading the outliers" />
           : r.kind === 'failed' ? <Failed what={`${LANE_NAME[lane]}’s outliers`} detail={r.message} onRetry={() => refresh(lane)} />
             : r.data.top.length === 0 ? <p className="in-say">No sources currently pass the selection checks for {LANE_NAME[lane]}. Browse Every outlier below for other sources.</p>
@@ -305,6 +306,25 @@ export function Inputs({ lane, setLane, layout, reads, refresh, phone, insightsO
 export function IdeaInsights({ lane, phone }: { lane: Lane; phone?: boolean }) {
   const { reads, refresh } = useInputs()
   return <Inputs lane={lane} setLane={() => {}} layout="list" reads={reads} refresh={refresh} phone={phone} insightsOnly/>
+}
+
+/** Examples are scoped to this client. The aggregate pattern RPC does not expose sample membership. */
+export function PatternSources({ lane }: { lane: Lane }) {
+  const { reads, refresh } = useInputs()
+  useEffect(() => { refresh(lane) }, [refresh, lane])
+  const read = reads[lane]
+  const sources = read?.kind === 'ready' && read.data.client === lane
+    ? read.data.top.filter(o => o.url && /^https?:\/\//i.test(o.url)).slice(0, 2) : []
+  return <section className="cn-result-section" aria-label="Client examples">
+    <h2>Examples for {LANE_NAME[lane]}</h2>
+    {!read ? <Skeleton lines={2} label="Reading examples" /> : read.kind === 'failed'
+      ? <Failed what="client examples" onRetry={() => refresh(lane)} />
+      : sources.length ? <>
+        <p className="cn-brain-note">These are {read.refreshError ? 'saved ' : ''}client picks. The pattern study provides aggregate rates only.</p>
+        {sources.map(o => <p key={o.platform + o.post_id}><a href={o.url!} target="_blank" rel="noreferrer">{o.author} · {hook(o.text)}</a>{o.reason && <small className="in-why">{o.reason}</small>}</p>)}
+      </> : <p className="cn-brain-note">No linked examples available.</p>}
+    <a href={dHash('content', 'inputs', { lane })}>Inspect outliers →</a>
+  </section>
 }
 
 /** Full source inputs, loaded only for the selected client. */

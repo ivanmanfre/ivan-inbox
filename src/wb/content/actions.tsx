@@ -20,6 +20,7 @@ import {
 } from '../../lib/studioActions'
 import { brainNeedsVerdict } from '../../lib/brainVerdictGate'
 import { Button } from '../../ds'
+import { DraftRemovalMenu } from './DraftRemovalMenu'
 import './content.css'
 
 // §10.5 — the app's ONE choreographed beat. The row lifts and fades over
@@ -202,9 +203,7 @@ export function RowDelete({ d, lane, onDone }: { d: ContentDraft; lane: ContentL
   if (lane !== 'ivan' && boardGroupOf(d) === 'board') return null
   // Run 39: Drop is the delete for a brain draft in review or error.
   if (brainNeedsVerdict(d)) return null
-  const run = async (e: React.MouseEvent) => {
-    // A tap on the row opens the window; this must not also fire that.
-    e.stopPropagation()
+  const run = async () => {
     const ok = await confirm({
       title: 'Delete this draft?',
       message: lane !== 'ivan'
@@ -226,11 +225,8 @@ export function RowDelete({ d, lane, onDone }: { d: ContentDraft; lane: ContentL
   return (
     <>
       {err && <span className="a-ct-err">{err}</span>}
-      <Button
-        variant="quiet" size="sm" busy={busy}
-        title="Delete draft" aria-label="Delete draft"
-        onClick={run}
-      >{busy ? '…' : 'Delete'}</Button>
+      <DraftRemovalMenu title={d.title || d.topic || 'Draft actions'} label="Delete" disabled={busy}
+        reason="Removal requires confirmation." onChoose={() => void run()} />
     </>
   )
 }

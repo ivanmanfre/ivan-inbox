@@ -166,10 +166,11 @@ export function Classic({ layout, route, navigate }: PlaceProps) {
   // The old lists are chosen by the route (view=classic or any tab key), so every tab link carries view=classic.
   const go = (t: IntelTab) => navigate(dHash('intel', null, t === 'feed' ? { view: 'classic' } : { view: 'classic', tab: t }))
   const title = items.kind === 'ready'
-    ? (keeps.length === 0 ? (seen.length ? 'Nothing new since you last looked.' : 'Nothing worth your time yet.') : <>Worth your time: <N v={keeps.length} /> new</>)
+    ? (keeps.length === 0 ? (seen.length ? 'Nothing new since you last looked.' : 'No new findings yet.') : <>Worth your time: <N v={keeps.length} /> new</>)
     : 'Intel'
+  const noSources = sources.kind === 'ready' && !following
   const sub = items.kind === 'ready' && sources.kind === 'ready'
-    ? `${following} sources read in full. ${drops.length} dropped in the last ${DROP_WINDOW_DAYS} days.`
+    ? `${following} active sources. ${drops.length} dropped in the last ${DROP_WINDOW_DAYS} days.`
     : undefined
 
   const tabs = (
@@ -228,7 +229,9 @@ export function Classic({ layout, route, navigate }: PlaceProps) {
           </>} />)}</ol>
   } else {
     body = keeps.length === 0
-      ? <Empty title={seen.length ? 'You are through everything worth your time.' : 'Nothing worth your time in the last three weeks.'} reason="Every new item from your sources is read and judged. Most get dropped. New ones land here." action={<Btn onClick={() => go('dropped')}>See what was dropped</Btn>} />
+      ? noSources
+        ? <Empty title="No active sources" reason="Review the source list to see what’s muted or stopped." action={<Btn onClick={() => go('sources')}>View sources</Btn>} />
+        : <Empty title={seen.length ? 'You’ve seen all recent findings.' : 'No new findings in the last three weeks.'} reason="Items kept for review appear here." action={<Btn onClick={() => go('dropped')}>See what was dropped</Btn>} />
       : <ol className="it-grid">{page.map(i => <Tile key={i.id} i={i} line={i.headline} tone="keep" details
           keys={<>
             <Btn verb="intel-useful" onClick={() => mark(i, { ivan_verdict: 'useful', ivan_seen_at: stamp() }, 'Saved as useful. It is in Seen now.')}>Useful</Btn>

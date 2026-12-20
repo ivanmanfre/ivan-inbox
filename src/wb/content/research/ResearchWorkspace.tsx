@@ -16,7 +16,7 @@ import { WeeklyPolicyPanel } from './WeeklyPolicyPanel'
 import { groupBriefVersions, weekRefreshBlock } from './weeklyReview'
 import { dStrategyLink, exactBriefDeepLink } from '../strategy/deepLink'
 import type { BriefAccessGap, BriefPage, EditorialBrief, EditorialClient, RefreshState, SourcePage, SourceSnapshot } from '../../../lib/editorialTypes'
-import type { ContentLane } from '../../../lib/content'
+import { LANE_LABEL, type ContentLane } from '../../../lib/content'
 import { fetchResources, type Resource } from '../../../lib/styles'
 import './research.css'
 
@@ -113,15 +113,21 @@ export function ResearchPanel({ lane }: { lane: ContentLane }) {
   const [cursor, setCursor] = useState<string | null>(null)
   const [kind, setKind] = useState('all')
   const requestGeneration = useRef(0)
-  const load = async (append = false) => {
+  const [batch, setBatch] = useState(25)
+  const load = async (append = false, limit = batch) => {
     const generation = ++requestGeneration.current
     setError(null)
-    try { const next = await readResearch(editorialClient, clientId(lane), kind === 'all' ? {} : { kinds: [kind as SourceSnapshot['source_kind']] }, append ? cursor : null, 25); if (generation !== requestGeneration.current) return; if (next.state === 'failed') { setError(next.message ?? 'Research read failed.'); return } setPage(p => append && p ? { ...next, items: [...p.items, ...next.items] } : next); setCursor(next.next_cursor) }
+    try { const next = await readResearch(editorialClient, clientId(lane), kind === 'all' ? {} : { kinds: [kind as SourceSnapshot['source_kind']] }, append ? cursor : null, limit); if (generation !== requestGeneration.current) return; if (next.state === 'failed') { setError(next.message ?? 'Research read failed.'); return } setPage(p => append && p ? { ...next, items: [...p.items, ...next.items] } : next); setCursor(next.next_cursor) }
     catch (e) { if (generation === requestGeneration.current) setError(e instanceof Error ? e.message : 'Research could not be read.') }
   }
   useEffect(() => { setPage(null); setSelected(null); setCursor(null); setError(null); void load(); return () => { requestGeneration.current++ } }, [lane, kind])
   return <Group label="Research" tail={page && <span className="a-dim a-mono">{page.total} records · {page.independent_source_count} independent</span>} pad>
-    {error && <p className="a-ct-sub" role="alert">{error} <Button size="sm" onClick={() => void load(Boolean(cursor))}>Try again</Button></p>}
+    {error && <div className="a-ct-sub" role="alert">
+      <p>{/timeout|timed out|57014/i.test(error) ? 'Research took too long to load. Try a smaller batch or choose a source kind.' : 'Research could not be loaded. Try again.'}
+        {page && ' Your previously loaded sources are still here.'}</p>
+      <Button size="sm" onClick={() => void load(Boolean(cursor))}>Try again</Button>
+      {batch > 5 && <Button size="sm" variant="quiet" onClick={() => { setBatch(5); void load(Boolean(cursor), 5) }}>Load 5 sources</Button>}
+    </div>}
     <label className="a-research-reason">Source kind <select value={kind} onChange={e => setKind(e.target.value)}><option value="all">All kinds</option><option value="public_post">Public posts</option><option value="market_study">Market studies</option><option value="own_post">Own posts</option><option value="call">Calls</option><option value="asset">Assets</option><option value="candidate">Candidates</option><option value="public_document">Public websites</option><option value="author_note">Author notes</option></select></label>
     {!page && !error && <p className="a-ct-sub">Reading research…</p>}
     {page && <>
@@ -271,7 +277,13 @@ export function ThisWeekPanel({ lane, exactBrief }: { lane: ContentLane; exactBr
     return Number(b.strongest_three) - Number(a.strongest_three) || a.rank - b.rank
   }), [page])
   const refreshBlock = policyError ? 'The weekly plan could not be read. Retry the read before refreshing.' : !page ? (message ? 'Suggestions could not be read. Retry before refreshing.' : 'Reading current direction and saved plans…') : weekRefreshBlock(manifest, currentDirectionVersion, savedWeek, savedManifestHash)
-  const currentPlan = availablePlans.find(plan => plan.direction_version === currentDirectionVersion)
+  const monday = new Date()
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7)
+  const thisWeek = monday.toISOString().slice(0, 10)
+  const period = (week: string) => week === thisWeek ? 'This week' : week < thisWeek ? 'Archive' : 'Upcoming'
+  const currentPlan = availablePlans.find(plan => plan.week_start === thisWeek && plan.direction_version === currentDirectionVersion)
+    ?? availablePlans.find(plan => plan.direction_version === currentDirectionVersion)
+  const linkedSlots = new Set(weekLinks.map(link => link.slot_id)).size
   const groups = groupBriefVersions(sorted)
   const renderBrief = (b: EditorialBrief | BriefAccessGap) => isBriefGap(b)
     ? <UnavailableBriefCard key={`${b.identity.brief_id}-${b.identity.version}`} gap={b} />
@@ -286,10 +298,15 @@ export function ThisWeekPanel({ lane, exactBrief }: { lane: ContentLane; exactBr
         manifest?.contract_version === 1 && savedManifestHash ? { week_start: manifest.week_start,
           expected_manifest_hash: savedManifestHash, ...(snapshot?.suggestion_id ? { provisional_policy_suggestion_id: snapshot.suggestion_id } : {}) } : undefined); setMessage(`Refresh ${r.status}. It only synthesizes suggestions from collected evidence.`); if (r.refresh_id) { for (let attempt=0; attempt<6 && generation===refreshGeneration.current; attempt++) { const state = await readSuggestionRefresh(editorialClient, clientId(lane), r.refresh_id); if (generation!==refreshGeneration.current) return; setRefresh(state); if (state.status === 'complete' || state.status === 'partial') { await reload(); break } if (state.status === 'failed' || state.status === 'empty') break; if (attempt<5) await new Promise(resolve => setTimeout(resolve, 1500)) } } } catch (e) { if (generation===refreshGeneration.current) setMessage(e instanceof Error ? e.message : 'Refresh could not start.') } finally { if (generation===refreshGeneration.current) setRefreshBusy(false) } }
   return <Group label="Week review" tail={<Button size="sm" disabled={refreshBusy || !!refreshBlock} onClick={() => void startRefresh()}>{refreshBusy ? 'Checking refresh…' : 'Refresh suggestions'}</Button>} pad>
-    <p className="a-ct-sub">Reviewable suggestions only. Selection never produces a draft; Create draft is the separate explicit action.</p>
+    {manifest && <div className="a-policy-preview" aria-label="Plan period">
+      <strong>{period(manifest.week_start)} · {manifest.week_start} · {LANE_LABEL[lane]}</strong>
+      <p className="a-ct-sub">{manifest.direction_version === currentDirectionVersion ? 'Current direction' : 'Earlier direction'} · {linkedSlots} of {manifest.slots.length} slots linked to briefs.</p>
+      {manifest.week_start < thisWeek && <p className="a-ct-sub">Current week starts {thisWeek}. Carryover from this plan has not been verified.</p>}
+    </div>}
+    <p className="a-ct-sub">Review suggestions here. Creating a draft takes a separate action.</p>
     {refreshBlock && <div className="a-week-guidance" role="status"><p>{refreshBlock}</p>{(policyError || (!page && message)) && <Button size="sm" variant="outline" onClick={() => void reload()}>Retry read</Button>}<a href={dStrategyLink(lane, 'direction')}>Review current client policy</a>{currentPlan && <Button size="sm" variant="outline" onClick={() => { setSelectedManifestHash(currentPlan.manifest_hash); setSelectedWeek(currentPlan.week_start) }}>Open current-direction plan</Button>}{!currentPlan && currentDirectionVersion && <p>No saved plan matches the current direction. An evidence plan must be saved before refresh becomes available.</p>}</div>}
     {exactBrief && <div className="a-research-list"><p className="a-ct-sub">Exact brief link · {exactBrief.id} v{exactBrief.version} · {lane}. This read does not substitute the latest batch.</p>{exactError && <p className="a-ct-sub a-sev-attention">{exactError}</p>}{exactItem && ('editorial_direction' in exactItem ? <BriefCard brief={exactItem} lane={lane} reload={() => {}} readOnly currentDirectionVersion={currentDirectionVersion} /> : <UnavailableBriefCard gap={exactItem} />)}</div>}
-    {availablePlans.length > 0 && <label className="a-research-reason">Saved plan<select value={selectedManifestHash ?? ''} onChange={e => { const plan = availablePlans.find(p => p.manifest_hash === e.target.value); setSelectedManifestHash(plan?.manifest_hash ?? null); setSelectedWeek(plan?.week_start ?? null) }}><option value="">Latest saved plan</option>{availablePlans.map(plan => <option key={plan.manifest_hash} value={plan.manifest_hash}>{plan.week_start} · {plan.direction_version === currentDirectionVersion ? 'current direction' : 'earlier direction'} · {plan.manifest_hash.slice(0, 8)}</option>)}</select></label>}
+    {availablePlans.length > 0 && <label className="a-research-reason">Saved plan<select value={selectedManifestHash ?? ''} onChange={e => { const plan = availablePlans.find(p => p.manifest_hash === e.target.value); setSelectedManifestHash(plan?.manifest_hash ?? null); setSelectedWeek(plan?.week_start ?? null) }}><option value="">Latest saved plan</option>{availablePlans.map(plan => <option key={plan.manifest_hash} value={plan.manifest_hash}>{period(plan.week_start)} · {plan.week_start} · {plan.direction_version === currentDirectionVersion ? 'current direction' : 'earlier direction'} · {plan.manifest_hash.slice(0, 8)}</option>)}</select></label>}
     {manifest && <div className="a-policy-preview"><div className="a-policy-heading"><strong>{savedWeek ? `Saved week · ${manifest.week_start}` : `Policy preview · ${manifest.week_start}`}</strong><span className="a-ct-sub">{manifest.slots.length} slots · {manifest.policy_status}</span></div>{manifest.slots.length ? <details><summary>Inspect saved slots and identities</summary><p className="a-ct-sub">Direction {manifest.direction_version}</p><ol className="a-policy-slots">{manifest.slots.map(slot => { const linked = weekLinks.filter(link => link.slot_id === slot.slot_id); return <li key={slot.slot_id} data-slot-id={slot.slot_id}><b>{slot.ordinal}. {slot.purpose} · {slot.format}</b><span>{linked.length ? linked.map(link => `Brief ${link.brief_id} v${link.brief_version}`).join(' · ') : 'No exact linked brief yet; content gap'}{slot.asset_gap ? ` · asset gap: ${slot.asset_gap}` : ''}</span></li> })}</ol></details> : <p className="a-ct-sub">Paused week: no slots, jobs, or active-client proof credit.</p>}</div>}
     {policyError && <p className="a-ct-sub a-sev-attention">Slot plan unavailable: {policyError}</p>}
     {refresh && <p className="a-ct-sub">Synthesis: {refresh.status}; last usable batch {refresh.last_usable_batch_id ?? 'none'}. Collection: {refresh.collection_health.new_evidence_awaiting_refresh} new inputs, {refresh.collection_health.stale_inputs} stale. {refresh.synthesis_health.last_failure_reason ?? ''}</p>}

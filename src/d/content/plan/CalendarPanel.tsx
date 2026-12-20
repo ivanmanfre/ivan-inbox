@@ -7,7 +7,7 @@ import './calendarPanel.css'
 // PLAN > Ivan's seat: belief and vehicle on each post, the week as quotas, the profile check and a small
 // measurement panel (Run C, db/20261117r). Read only. A failed read shows one quiet line and nothing else.
 
-export type PanelState = { panel: Panel | null; failed: boolean }
+export type PanelState = { panel: Panel | null; failed: boolean; loadedAt?: number }
 
 /** One read per seat visit; null for any seat but Ivan's. Hooks run before any early return in the caller. */
 export function useCalendarPanel(on: boolean, tick = 0): PanelState {
@@ -17,8 +17,8 @@ export function useCalendarPanel(on: boolean, tick = 0): PanelState {
     let live = true
     const c = new AbortController()
     void fetchCalendarPanel(c.signal)
-      .then(p => { if (live) setSt({ panel: p, failed: false }) })
-      .catch(() => { if (live) setSt(s => ({ panel: s.panel, failed: true })) })
+      .then(p => { if (live) setSt({ panel: p, failed: false, loadedAt: Date.now() }) })
+      .catch(() => { if (live) setSt(s => ({ ...s, failed: true })) })
     return () => { live = false; c.abort() }
   }, [on, tick])
   return st
@@ -176,6 +176,7 @@ export function CalendarPanel({ state }: { state: PanelState }) {
   const { panel, failed } = state
   if (!panel) return failed ? <p className="cp17-note cp17-fail" role="status">The calendar check could not load.</p> : null
   return <div className="cp17" data-verb="calendar-panel">
+    {failed && <p className="cp17-note cp17-fail" role="status">Calendar check unavailable. Showing the previous check{state.loadedAt ? ' from ' + new Date(state.loadedAt).toLocaleString() : ''}.</p>}
     <WeekStrip p={panel} />
     <ProfileFirst p={panel} />
     <Measure p={panel} />

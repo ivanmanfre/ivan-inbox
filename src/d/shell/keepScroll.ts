@@ -20,9 +20,12 @@ function scroller(layout: Layout): { get: () => number; set: (y: number) => void
 export function useKeepScroll(place: PlaceId, layout: Layout, hash: string) {
   // One key per place and sub (Content's Magnets is not Content's Planner); one-shot keys do not count.
   const key = `${layout}:${place}:${hash.split('?')[0]}`
-  // Phone: a pushed DMs thread shares the list's key; while it is open the list's scroll is not overwritten,
-  // and Back (thread param gone) puts the list's scroll back.
-  const pushed = layout === 'phone' && /[?&]thread=/.test(hash)
+  // A phone detail replaces its list. Keep the list's scroll intact until Back.
+  const detail = (place === 'sales' && /[?&]call=/.test(hash)) || (place === 'content' && /[?&]draft=/.test(hash))
+  const pushed = layout === 'phone' && (detail || /[?&]thread=/.test(hash))
+  useLayoutEffect(() => {
+    if (layout === 'phone' && detail) window.scrollTo(0, 0)
+  }, [layout, detail])
   const cur = useRef(key)
   // Recorded as he scrolls (capture: the desktop body's scroll does not bubble), so the value
   // is the one he left, not one clamped by the next page's shorter height.

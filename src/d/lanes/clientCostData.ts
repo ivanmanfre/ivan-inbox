@@ -20,7 +20,9 @@ export type ClientProviderCosts = { schema_version: 1; generated_at: string; win
 export type CostSummary = { bySeat: Record<Seat, ProviderCostRow[]>; shared: ProviderCostRow[]; accounts: ProviderAccount[]; legacyBySeat: Record<Seat, LegacyRow[]>; legacyShared: LegacyRow[]; creditValueRate: ClientProviderCosts['credit_value_rate'] }
 
 const PROVIDERS: Provider[] = ['apify', 'harvestapi', 'scrapecreators']
-const SCOPES: Scope[] = [...SEATS, 'unassigned_shared']
+// The v1 cost feed reports four clients and the shared account. Sender
+// visibility can change independently of the scopes returned by the RPC.
+const SCOPES: Scope[] = ['ivan', 'risedtc', 'arch', 'swishdm', 'unassigned_shared']
 const COVERAGES: Coverage[] = ['complete', 'partial', 'missing']
 const FRESHNESS: Freshness[] = ['fresh', 'stale', 'missing']
 const FLAGS: Flag[] = ['history_gap', 'daily_mismatch', 'unjoined_producer', 'legacy_inferred_owner', 'meter_reset', 'meter_sampling_gap', 'supplier_receipt_stale', 'telemetry_gap', 'missing_feed', 'partial_window', 'settlement_pending', 'duplicate_attempt_conflict']
@@ -119,7 +121,8 @@ export function parseClientProviderCosts(value: unknown): ClientProviderCosts {
   const rows = list(r.rows, 'rows', row)
   const accounts = list(r.accounts, 'accounts', account)
   const keys = new Set(rows.map(x => `${x.scope}:${x.provider}`))
-  if (rows.length !== 15 || keys.size !== 15 || SCOPES.some(s => PROVIDERS.some(p => !keys.has(`${s}:${p}`)))) invalid('rows')
+  const expected = SCOPES.length * PROVIDERS.length
+  if (rows.length !== expected || keys.size !== expected || SCOPES.some(s => PROVIDERS.some(p => !keys.has(`${s}:${p}`)))) invalid('rows')
   if (accounts.length !== 3 || new Set(accounts.map(x => x.provider)).size !== 3) invalid('accounts')
   if (accounts.some(account => account.days.some(day => day.day < start || day.day >= end))) invalid('account day window')
   return { schema_version: 1, generated_at: stamp(r.generated_at, 'generated_at') ?? invalid('generated_at'), window: { start, end, timezone: enumeration(window.timezone, ['UTC'], 'timezone') }, rows, accounts, legacy_rows: list(r.legacy_rows, 'legacy_rows', legacyRow), credit_value_rate: { usd_per_credit: amount(rate.usd_per_credit, 'usd_per_credit') ?? invalid('usd_per_credit'), as_of: date(rate.as_of, 'as_of'), basis: enumeration(rate.basis, ['dated_replacement_value_forecast'], 'basis') } }

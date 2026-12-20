@@ -168,6 +168,29 @@ html.inbox-native-dark[data-skin-on~='shell'] .d-desktop .d-nav .d-claude-key .d
   background: rgba(18,17,15,.06);
 }
 
+/* The same phone components run in WKWebView and standalone. Their translucent
+   white cards and segmented controls need opaque surfaces behind light text. */
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) {
+  --po-raised: var(--ds-surface-2);
+  --po-glass-strong: var(--ds-surface-2);
+  --stx-hair: var(--ds-line-strong);
+  --stx-pill: var(--ds-wash-strong);
+  --sx-hair: var(--ds-line-strong);
+  --sx-pill: var(--ds-wash-strong);
+  --lx-hair: var(--ds-line-strong);
+  --b3-hair: var(--ds-line-strong);
+  --b3-wash: var(--ds-wash);
+  --b3-wash-2: var(--ds-wash-strong);
+  --ds-text-3: #ADA79C;
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone'] .d-app {
+  --t3: #ADA79C;
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone'] :is(.dl4-strip,.dl4-filter,.sl4-segments) .ds-seg-marker {
+  background: var(--ds-surface-3);
+  box-shadow: inset 0 0 0 1px var(--ds-line-3);
+}
+
 /* Phone PWA Studio Noir surfaces (tab bar, top bar, sheets, cards) */
 html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone'] .d-app,
 html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone'] .d-main {

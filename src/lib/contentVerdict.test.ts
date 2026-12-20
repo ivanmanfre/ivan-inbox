@@ -38,6 +38,19 @@ describe('buildVerdict: the publishers’ own rules', () => {
     expect(arch.days).toBe(1)
     expect(arch.low).toBe(true)
   })
+  it('counts visible dates in the SwishDM buffer and excludes another sender and private reviews', () => {
+    const row = { client_id: 'swishdm', board_visible: true }
+    const v = buildVerdict([
+      d({ ...row, status: 'review' }),
+      d({ ...row, status: 'approved', scheduled_at: '2026-10-08T10:00:00Z' }),
+      d({ ...row, status: 'scheduled', scheduled_at: '2026-10-09T10:00:00Z' }),
+      d({ ...row, seat: 'swishdm_zeke', scheduled_at: '2026-10-10T10:00:00Z' }),
+      d({ ...row, board_visible: false, scheduled_at: '2026-10-11T10:00:00Z' }),
+    ], [], ['swishdm'], NOW)
+    expect(v.clients[0].days).toBe(3)
+    expect(verdictParts(v)[1].text).toBe('SwishDM has 3 days dated in the buffer, to Oct 9.')
+  })
+
   it('counts the lint-blocked post with its date', () => {
     expect(live.blocked).toEqual({ n: 1, since: '2026-09-08T08:45:00Z', lint: true })
   })
@@ -45,9 +58,9 @@ describe('buildVerdict: the publishers’ own rules', () => {
   it('says it in sentences, Arch red, blocked red', () => {
     const parts = verdictParts(live, 46, NOW)
     expect(parts[0].text).toBe('Nothing of yours is scheduled until Oct 7.')
-    expect(parts.find(p => p.key === 'risedtc')!.text).toBe('Rise has 3 days on the board, to Nov 13.')
+    expect(parts.find(p => p.key === 'risedtc')!.text).toBe('Rise has 3 days dated on the board, to Nov 13.')
     const arch = parts.find(p => p.key === 'arch')!
-    expect(arch.text).toBe('Arch has 1 day on the board, to Oct 1.')
+    expect(arch.text).toBe('Arch has 1 day dated on the board, to Oct 1.')
     expect(arch.tone).toBe('urgent')
     const b = parts.find(p => p.key === 'blocked')!
     expect(b.text).toBe('One post has been blocked by the lint since Sep 8.')
@@ -60,9 +73,9 @@ describe('buildVerdict: the publishers’ own rules', () => {
     const parts = verdictParts(v, 0, NOW)
     expect(parts.map(p => p.text)).toEqual([
       'Nothing of yours is scheduled.',
-      'Rise has nothing scheduled on the board.',
-      'Arch has nothing scheduled on the board.',
-      'SwishDM has nothing scheduled on the board.',
+      'Rise has no upcoming dates on the board.',
+      'Arch has no upcoming dates on the board.',
+      'SwishDM has no upcoming dates in the buffer.',
     ])
   })
 

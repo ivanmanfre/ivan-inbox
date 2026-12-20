@@ -8,7 +8,7 @@ import { CIcon } from '../claude/icons'
 import { uploadDeskPhoto } from './api'
 import type { DeskAttachment } from './model'
 
-export function DeskComposer({ busy, onSend, prefill, suggest, autoFocus, onUploading, streaming, stopping, onStop, noPhoto, placeholder, label }: {
+export function DeskComposer({ busy, onSend, prefill, suggest, suggestLabels, autoFocus, onUploading, streaming, stopping, onStop, noPhoto, placeholder, label }: {
   busy: boolean
   /** An answer is being written: the send key becomes Stop (what is shown stays; nothing is changed). */
   streaming?: boolean
@@ -20,6 +20,8 @@ export function DeskComposer({ busy, onSend, prefill, suggest, autoFocus, onUplo
   autoFocus?: boolean
   /** Starter questions shown above the field while it is empty; a tap sends one as typed text. */
   suggest?: string[]
+  /** With short labels, preview the full question in the field before sending it. */
+  suggestLabels?: string[]
   onSend: (text: string, opts?: { attachments?: DeskAttachment[]; voice?: boolean }) => void
   /** "Edit and send": this text goes into the field (each new n once); Send stays Ivan's own tap. */
   prefill?: { text: string; n: number } | null
@@ -126,7 +128,11 @@ export function DeskComposer({ busy, onSend, prefill, suggest, autoFocus, onUplo
     <div className="dk-comp" data-desk-composer>
       {showSuggest && (
         <div className="dk-suggest" role="group" aria-label="Ask the desk">
-          {suggest!.map(t => <button key={t} type="button" onClick={() => onSend(t)}>{t}</button>)}
+          {suggest!.map((t, i) => <button key={t} type="button" title={t} aria-label={t} onClick={() => {
+            if (!suggestLabels) return onSend(t)
+            edit(() => t)
+            field.current?.focus()
+          }}>{suggestLabels?.[i] ?? t}</button>)}
         </div>
       )}
       <div className={`dk-comp-box${recording ? ' dk-comp-rec' : ''}`}>

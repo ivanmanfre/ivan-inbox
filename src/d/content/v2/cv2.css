@@ -65,7 +65,7 @@
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seg button[aria-selected='true']{color:var(--ds-text)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seg button[aria-selected='true'] .cv2-n{color:var(--ds-accent)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seg-sm button{height:26px;padding:0 9px;font-size:13px}
-:root:is([data-skin-on~='content'],:has(.pl2)) .d-phone .cv2-seg button{height:38px}
+:root:is([data-skin-on~='content'],:has(.pl2)) .d-phone .cv2-seg button{height:44px}
 
 /* status pills: the four pairs, posted recedes, queue is an outline */
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font:var(--ds-fw-em) 11px/1 var(--ds-font);white-space:nowrap;flex:none;background:var(--ds-surface-2);color:var(--ds-text-2)}

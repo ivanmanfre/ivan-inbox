@@ -43,6 +43,7 @@ export function MagnetsV2({ lane, setLane, phone, magnet, clearMagnet, counts }:
   const [more, setMore] = useState<LmStage>('approved')
   const [q, setQ] = useState('')
   const [old, setOld] = useState(false)
+  const [failedCovers, setFailedCovers] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(magnet)
   const now = useMemo(() => Date.now(), [])
   useEffect(() => { if (magnet) setOpen(magnet) }, [magnet])
@@ -59,8 +60,11 @@ export function MagnetsV2({ lane, setLane, phone, magnet, clearMagnet, counts }:
   // 12 real magnets waiting for review read as "nothing to do" (Ivan 2026-10-08).
   const foldOld = fresh.length >= 6
   const oldest = stages.review.length ? Math.max(...stages.review.map(r => now - Date.parse(r.updated_at))) : 0
+  const oldestReview = stages.review.filter(r => Number.isFinite(Date.parse(r.updated_at)))
+    .sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at))[0]
+  const attention = [...stages.error, ...(oldestReview ? [oldestReview] : [])]
   const close = () => { setOpen(null); if (magnet) clearMagnet() }
-  const queue = list.map(r => ({ id: r.id, title: r.topic ?? 'Untitled', type: r.format, updated_at: r.updated_at, status: r.status }))
+  const queue = (open && !list.some(r => r.id === open) && attention.some(r => r.id === open) ? attention : list).map(r => ({ id: r.id, title: r.topic ?? 'Untitled', type: r.format, updated_at: r.updated_at, status: r.status }))
   const loading = res.loading && !res.loadedAt
 
   const card = (r: Resource, i: number) => {
@@ -69,9 +73,12 @@ export function MagnetsV2({ lane, setLane, phone, magnet, clearMagnet, counts }:
     return (
       <article key={r.id} className={`cv2-lm${open === r.id ? ' cv2-lm-on' : ''}`} data-magnet-id={r.id} style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
         <button type="button" className="cv2-lm-main" data-verb="magnet-open" onClick={() => setOpen(r.id)} aria-label={`Open ${titleOfLm(r)}`}>
-          <span className="cv2-lm-cover">{r.cover_url ? <img src={r.cover_url} alt="" loading="lazy" /> : <span className="cv2-lm-none">{r.format ?? 'Lead magnet'}</span>}</span>
+          <span className="cv2-lm-cover">{r.cover_url && !failedCovers.has(r.cover_url)
+            ? <img src={r.cover_url} alt="" loading="lazy" onError={() => setFailedCovers(prev => new Set(prev).add(r.cover_url!))} />
+            : <span className="cv2-lm-none">{r.cover_url ? 'Cover unavailable' : 'Title only'}</span>}</span>
           <span className="cv2-lm-t">{titleOfLm(r)}</span>
           <span className="cv2-lm-m"><span>{r.format ?? 'Resource'} · {age(r.updated_at, now)}</span><Pill tone={toneOf(st)}>{LM_STAGE_LABEL[st]}</Pill></span>
+          {!r.resource_url && <span className="cv2-lm-warn">No file linked</span>}
           {late && <span className="cv2-lm-warn">No landing page yet</span>}
         </button>
         <span className="cv2-lm-more"><Menu label="More for this lead magnet" verb="magnet-more" head={<span>Id {r.id.slice(0, 8)}</span>}
@@ -99,6 +106,14 @@ export function MagnetsV2({ lane, setLane, phone, magnet, clearMagnet, counts }:
         : stages.review.length ? <>{stages.review.length} wait for review. Oldest {Math.floor(oldest / DAY)} days.{stages.error.length ? ` ${stages.error.length} errored.` : ''}</>
           : <>Nothing waits for review.{stages.error.length ? ` ${stages.error.length} errored.` : ''}</>}</Answer>
       {res.error && <div className="cv2-banner cv2-banner-bad" role="alert"><span>{res.error}</span><button type="button" onClick={res.refresh}>Retry</button></div>}
+      {!loading && !res.error && !needle && tab === 'review' && attention.length > 0 && <section className="cv2-sec" aria-label="Review first">
+        {attention.map(r => <button key={r.id} type="button" className="cv2-foldrow" onClick={() => setOpen(r.id)}
+          style={{ textAlign: 'left', whiteSpace: 'normal', minHeight: 44, height: 'auto', flexWrap: 'wrap' }}>
+          <b>{r === oldestReview ? 'Oldest review' : 'Generation failed'}</b>
+          <span style={{ flex: '1 1 190px', overflowWrap: 'anywhere' }}>{titleOfLm(r)}</span>
+          <span>{age(r.updated_at, now)} · Open →</span>
+        </button>)}
+      </section>}
       {loading ? <Skeleton lines={4} title={false} label="Reading lead magnets" />
         : list.length === 0 ? <div className="cv2-empty"><b>{needle ? 'Nothing matches the search.' : `Nothing at ${tab === 'more' ? LM_STAGE_LABEL[more].toLowerCase() : tab === 'published' ? 'live' : LM_STAGE_LABEL[tab === 'generating' ? 'generating' : 'review'].toLowerCase()}.`}</b></div>
           : <>

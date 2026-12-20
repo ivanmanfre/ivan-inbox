@@ -41,7 +41,8 @@ export function PostPerformance({ lane, read, onRetry, now }: { lane: Lane; read
   const tz = LANE_TZ[lane]
   const r = useMemo(() => (read?.kind === 'ready' ? perfRead(read.rows, tz, period, now) : null), [read, tz, period, now])
   const list = useMemo(() => (r ? sortPosts(r.posts, sort) : []), [r, sort])
-  const since = period ? `vs the ${period} days before` : null
+  const since = period ? `the last ${period} days with the previous ${period} days` : null
+  const top = useMemo(() => r && sortPosts(r.posts.filter(post => post.settled && post.impressions != null), 'impressions')[0], [r])
 
   let body: ReactNode
   if (lane === 'swishdm') body = <p className="cn-wk2-empty">{LANE_NAME[lane]} posts are not tracked yet, so there are no numbers to compare.</p>
@@ -60,6 +61,10 @@ export function PostPerformance({ lane, read, onRetry, now }: { lane: Lane; read
       r.fresh ? `${r.fresh} post${r.fresh === 1 ? ' is' : 's are'} under ${SETTLE_DAYS} days old and left out of the typical post, the impressions arrow and the best day and time.` : '',
       r.stalled ? `${r.stalled} post${r.stalled === 1 ? '' : 's'} stopped being tracked in the first ${SETTLE_DAYS} days, so ${r.stalled === 1 ? 'it is' : 'they are'} left out too.` : '',
     ].filter(Boolean).join(' '))}
+    {top && <p className="cn-perf-note">
+      Most impressions among fully tracked posts · {top.url ? <a href={top.url} target="_blank" rel="noreferrer">{top.title}</a> : top.title}
+      {' · '}{n0(top.impressions)} impressions. Engagement counts reactions, comments and reposts. Bookings are tracked separately in Sales.
+    </p>}
     <div className="cn-perf-when">
       <Bars title="Typical impressions by day" list={r.days} />
       <div>

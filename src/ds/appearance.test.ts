@@ -4,7 +4,7 @@ import { applyWebAppearance, readWebAppearance, setWebAppearance, toggleWebAppea
 
 afterEach(() => {
   localStorage.clear()
-  document.documentElement.classList.remove('inbox-native-dark', 'brief-native')
+  document.documentElement.classList.remove('inbox-native-dark', 'brief-native', 'inbox-native-ios')
 })
 
 describe('web Studio Noir appearance', () => {
@@ -26,6 +26,19 @@ describe('web Studio Noir appearance', () => {
     } finally {
       meta.remove()
     }
+  })
+
+  it('follows iPhone appearance changes without altering the web preference or opting into desktop layout', () => {
+    const html = document.documentElement
+    html.classList.add('inbox-native-ios')
+    localStorage.setItem('inbox-appearance', 'dark')
+    expect(applyWebAppearance()).toBe('light')
+    expect(html.classList.contains('inbox-native-dark')).toBe(false)
+    expect(html.classList.contains('brief-native')).toBe(false)
+    html.classList.add('inbox-native-dark')
+    setWebAppearance('light')
+    expect(readWebAppearance()).toBe('dark')
+    expect(localStorage.getItem('inbox-appearance')).toBe('dark')
   })
 
   it('leaves native brief-native hosts untouched', () => {

@@ -35,6 +35,7 @@ import {
   type RowCap, type SelectedRow,
 } from '../../exp/v2c/commandStore'
 import { BulkBar, Button } from '../../ds'
+import { DraftRemovalMenu } from './DraftRemovalMenu'
 import './content.css'
 
 const VERB: Record<RowCap, string> = {
@@ -139,7 +140,11 @@ export function ContentBulkBar() {
               {VERB.promote} {caps.promote === n ? n : `${caps.promote}/${n}`}
             </Button>
           )}
-          {verbs.filter(v => CAP_BUTTONS.includes(v.cap)).map(v => (
+          {verbs.filter(v => CAP_BUTTONS.includes(v.cap)).map(v => v.cap === 'delete' && kinds.has('draft') ? (
+            <DraftRemovalMenu key={JSON.stringify(selected.map(r => [r.kind, r.id]))} title={n + ' ' + noun + ' selected'}
+              label={VERB.delete + ' ' + (v.enabled ? n : v.have + '/' + n)} disabled={!v.enabled || state.busy}
+              reason={v.reason ?? 'Removal requires confirmation.'} onChoose={() => run('delete')} />
+          ) : (
             <Button
               key={v.cap}
               // Delete and discard both carry a danger confirm, so both read

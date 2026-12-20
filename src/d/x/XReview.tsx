@@ -543,7 +543,7 @@ export default function XReviewPage({ layout, route, navigate, embedded = false 
     <div className={`xr xr-${layout} xr-index`}>
       {head}
       {id && <div className="xr-ban">That item is not in the X review any more: it was discarded or it aged out.</div>}
-      {items.length ? <XFlag /> : <p className="xr-quiet xr-none">Nothing waiting on X.</p>}
+      {items.length ? <XFlag detailed /> : <p className="xr-quiet xr-none">Nothing waiting on X.</p>}
     </div>
   )
 }

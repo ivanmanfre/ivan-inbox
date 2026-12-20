@@ -11,7 +11,7 @@ import {
 } from '../../lib/content'
 import { visibleOnly } from '../../lib/hiddenClients'
 import { warsawDay, warsawDayTime, warsawDm, warsawDow, warsawHm } from '../ui/time'
-import { zonedToUtc } from './laneTime'
+import { dayIn, laneTimeWord, LANE_TZ, zonedToUtc } from './laneTime'
 
 export type Lane = ContentLane
 /** The clients the content surfaces draw and the operator picks from: hidden clients (src/lib/hiddenClients.ts) left out. */
@@ -345,6 +345,25 @@ export function pickDays(first: string): { key: string; dow: string; n: number; 
     const dow = warsawDow(t)
     return { key: warsawDay(t), dow, n: Number(warsawDm(t).split(' ')[0]), weekend: dow === 'Sat' || dow === 'Sun' }
   })
+}
+
+export function scheduleLabel(iso: string, lane: Lane) {
+  const local = dayIn(iso, LANE_TZ[lane])
+  const home = dayIn(iso, LANE_TZ.ivan)
+  const day = dayLabel(local)
+  const clock = laneTimeWord(iso, lane)
+  const warsaw = home !== local ? `${dayLabel(home)} · ${laneTimeWord(iso, 'ivan')}` : null
+  const time = warsaw ? `${clock} (${warsaw})` : clock
+  return { day, time, clock, warsaw, label: `${day} · ${time}` }
+}
+
+export function removeDatePrompt(r: ContentDraft, lane: Lane) {
+  if (lane !== 'ivan' || r.status !== 'scheduled' || !r.scheduled_at) return null
+  return {
+    title: 'Take this post off the schedule?',
+    message: `“${titleOf(r)}” is scheduled for ${scheduleLabel(r.scheduled_at, lane).label}. Removing the date cancels the queued post and returns it to Review. You’ll have to schedule it again.`,
+    confirmText: 'Remove date', danger: true,
+  }
 }
 
 export function dayLabel(key: string): string {

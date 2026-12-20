@@ -49,11 +49,20 @@ describe('the coverage bar', () => {
   const NOW = Date.parse('2026-10-14T10:00:00Z')
   const empty = { ivan: new Map(), risedtc: new Map(), arch: new Map(), swishdm: new Map() } as unknown as Parameters<typeof coverageOf>[0]
   it('uses each seat’s own weekly target, and leaves out "of N" while it is not known', () => {
-    const cov = coverageOf(empty, NOW, { risedtc: 5, arch: null })
-    const { container } = renderInFrame(<CoverageBar cov={cov} lanes={['risedtc', 'arch']} loaded={() => true} />)
+    const cov = coverageOf(empty, NOW, { risedtc: 5, swishdm: null })
+    const { container } = renderInFrame(<CoverageBar cov={cov} lanes={['risedtc', 'swishdm']} loaded={() => true} />)
     const text = [...container.querySelectorAll('.cv2-cov-p')].map(x => x.textContent)
-    expect(text[0]).toBe('Rise 0 of 5 · 5 to fill')
-    expect(text[1]).toBe('Arch 0 set')
+    expect(text[0]).toBe('Rise 0 of 5 set · 5 to fill')
+    expect(text[1]).toBe('SwishDM 0 set')
+  })
+  it('shows missing dates as unavailable and opens a known first gap', () => {
+    const cov = coverageOf(empty, NOW, { risedtc: 5, swishdm: 3 })
+    const onGap = vi.fn()
+    const { container } = renderInFrame(<CoverageBar cov={cov} lanes={['risedtc', 'swishdm']} loaded={l => l === 'risedtc'} firstGap={l => cov.seats[l].gaps[0]} onGap={onGap} />)
+    expect(container.textContent).toContain('SwishDM · Dates unavailable')
+    expect(container.textContent).not.toContain('SwishDM 0')
+    fireEvent.click(screen.getByText('First gap · Mon 19 Oct'))
+    expect(onGap).toHaveBeenCalledWith('2026-10-19')
   })
   it('aligns with runwaySnap when dated on-board posts cover next week instead of showing 0 of 3', () => {
     const cov = coverageOf(empty, NOW, { swishdm: 3 })
@@ -65,7 +74,7 @@ describe('the coverage bar', () => {
     }
     const { container } = renderInFrame(<CoverageBar cov={cov} lanes={['swishdm']} loaded={() => true} runwaySnap={snap} />)
     const pill = container.querySelector('.cv2-cov-p')!
-    expect(pill.textContent).toBe('SwishDM 3 of 3 · 3 on board')
+    expect(pill.textContent).toBe('SwishDM 3 of 3 dated')
     expect(pill.className).toContain('cv2-pill-ok')
   })
 })

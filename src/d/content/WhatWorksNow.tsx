@@ -3,7 +3,7 @@ import { fetchPatternResults, rateText, type Holdout, type PatternRate, type Pat
 import { TRAIT } from './plan/planBrain'
 import { warsawDm, warsawDow } from '../ui/time'
 import { Failed, Skeleton } from '../ui/states'
-import type { Lane } from './model'
+import { LANE_NAME, type Lane } from './model'
 import './early-read.css'
 import { BRAIN_NOT_COVERED } from '../../lib/brainAccount'
 
@@ -61,7 +61,7 @@ export function WhatWorksNowBody({ lane, data, error, onRetry }: { lane: Lane; d
     </li>
   })}</ul>
   return <section className="cn-result-section cn-what-works" aria-label="What works now">
-    <h2>What works now</h2><p className="cn-pattern-caption">Which kinds of posts took off in this client’s niche{lane === 'arch' || data?.smallSample ? '. Few posts so far, so read it loosely' : ''}.</p>
+    <h2>What works now</h2><p className="cn-pattern-caption">Which kinds of posts took off in {LANE_NAME[lane]}’s niche{lane === 'arch' || data?.smallSample ? '. Few posts so far, so read it loosely' : ''}.</p>
     {error === BRAIN_NOT_COVERED ? <p className="cn-wk2-empty">{error}</p> : error ? <Failed what="the niche patterns" detail={error} onRetry={onRetry} /> : !data ? <Skeleton lines={3} label="Reading niche patterns" /> : <>
       {!top.length && !bottom.length ? <p className="cn-wk2-empty">Not enough niche posts yet: each kind needs at least 25.</p> : <div className="cn-pattern-groups">
         <div><h3>Took off more often</h3>{top.length ? list(top, 'up') : <p>None stands out yet.</p>}</div>

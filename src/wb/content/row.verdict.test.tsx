@@ -41,9 +41,19 @@ describe('legacy All posts row: a brain draft in review is judged in Review', ()
     expect(buttons()).toContain('Judge in Review')
     expect(buttons()).not.toContain('Delete')
   })
-  it('a normal draft keeps Approve, Skip and Delete', () => {
+  it('keeps Delete inside a separate menu and leaves the existing review controls visible', () => {
     mount(draft({ cb34_p2_member: false }))
-    expect(buttons()).toEqual(expect.arrayContaining(['Approve', 'Skip', 'Delete']))
+    const menu = document.querySelector('dialog')!
+    expect(menu.open).toBe(false)
+    expect(menu.textContent).toContain('Delete')
+    menu.showModal = () => { menu.open = true }
+    menu.close = () => { menu.open = false }
+    fireEvent.click(document.querySelector('[aria-label="More draft actions"]')!)
+    expect(menu.open).toBe(true)
+    fireEvent.click(menu.querySelector('button')!)
+    expect(menu.open).toBe(false)
+    expect([...document.querySelectorAll('button')].filter(b => !b.closest('dialog')).map(b => b.textContent)).not.toContain('Delete')
+    expect(buttons()).toEqual(expect.arrayContaining(['Approve', 'Skip', '•••']))
     expect(buttons()).not.toContain('Judge in Review')
   })
   it('RowDelete itself renders nothing for a brain draft in review', () => {

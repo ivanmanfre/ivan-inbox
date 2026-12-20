@@ -7,6 +7,9 @@ import { Ideas, type IdeaBanks } from './Ideas'
 import { fromCandidate } from './ideaModel'
 import type { IdeaCandidate } from '../../lib/content'
 const remote=vi.hoisted(()=>({rows:{} as Record<string,Record<string,any>>,fail:false,read:null as null | ((lane:string)=>Promise<any>),write:null as null | (()=>Promise<any>)}))
+vi.mock('../../lib/supabase', () => ({ supabase: { auth: {
+ onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
+} } }))
 vi.mock('./ideaOrganization',async original=>({...await original<typeof import('./ideaOrganization')>(),
  fetchIdeaOrganization:async(lane:string)=>remote.read ? remote.read(lane) : ({...remote.rows[lane]}),
  saveIdeaOrganization:async(lane:string,id:string,patch:unknown)=>{
@@ -39,7 +42,10 @@ it('shortlists an older idea without generating it, keeps it across remount and 
  expect(document.querySelectorAll('.cv2-idea')).toHaveLength(1)
  view.unmount();mount()
  await screen.findByText('Cold DMs get ignored')
- fireEvent.click(screen.getByRole('button',{name:'Remove Cold DMs get ignored from shortlist'}))
+ // The cached item paints before its account-specific refresh permits writes.
+ const remove = screen.getByRole('button',{name:'Remove Cold DMs get ignored from shortlist'})
+ await waitFor(()=>expect(remove.hasAttribute('disabled')).toBe(false))
+ fireEvent.click(remove)
  await screen.findByText('Your shortlist is empty.')
  fireEvent.click(screen.getByRole('tab',{name:/All ideas/}))
  expect(screen.getByText('Cold DMs get ignored')).toBeTruthy()

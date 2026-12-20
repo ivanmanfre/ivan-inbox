@@ -18,6 +18,24 @@ const cand = (n: number) => ({ id: `i${n}`, normalized_topic: `Idea ${n}`, compo
 afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); vi.clearAllMocks() })
 
 describe('Ideas v2', () => {
+  it('renumbers a filtered queue independently of score and preserves a partial answer', async () => {
+    const items = [fromCandidate(cand(1)), fromCandidate(cand(21)), fromCandidate({ ...cand(22), needs_ivan_data: true })]
+    const banks = { ivan: { ...empty, items, n: 3 }, risedtc: empty, arch: empty, swishdm: empty } as unknown as IdeaBanks
+    renderInFrame(<Ideas banks={banks} phone v2 />)
+    const search = screen.getByRole('searchbox', { name: 'Search ideas' })
+    fireEvent.change(search, { target: { value: 'Idea 21' } })
+    expect(document.querySelector('.cv2-rank')?.textContent).toBe('1')
+    expect(screen.getByText('Score 79')).toBeTruthy()
+    fireEvent.change(search, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('tab', { name: /Needs your answer/ }))
+    const field = () => screen.getByRole('textbox', { name: /Your answer for Idea 22/ }) as HTMLTextAreaElement
+    fireEvent.change(field(), { target: { value: 'In progress' } })
+    fireEvent.click(screen.getByRole('tab', { name: /All ideas/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Needs your answer/ }))
+    expect(field().value).toBe('In progress')
+    expect(lib.decideIdea).not.toHaveBeenCalled()
+  })
+
   it('a read with no answer in 12 s says so with Retry, never an endless skeleton', () => {
     vi.useFakeTimers()
     const refresh = vi.fn()

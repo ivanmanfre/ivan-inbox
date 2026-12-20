@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const lib = vi.hoisted(() => ({ setScheduleDateAt: vi.fn(), clearScheduleDate: vi.fn() }))
 vi.mock('../../lib/content', async orig => ({ ...(await orig<typeof import('../../lib/content')>()), ...lib }))
@@ -8,6 +8,13 @@ vi.mock('../../lib/content', async orig => ({ ...(await orig<typeof import('../.
 import { renderInFrame } from '../test-utils'
 import { MovePanel } from './MovePanel'
 import type { ContentDraft } from '../../lib/content'
+
+// Those December days must remain future choices even after this test was written.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-01T10:00:00Z'))
+})
+afterEach(() => { vi.useRealTimers() })
 
 const r = { id: 'p1', client_id: 'risedtc', status: 'scheduled', title: 'A post', post_body: 'Body', scheduled_at: '2026-12-02T15:00:00Z' } as unknown as ContentDraft
 
@@ -28,6 +35,23 @@ describe('MovePanel (2026-10-09: opens as a sheet, time first, any month, Undo)'
     expect(lib.setScheduleDateAt.mock.calls[0]).toEqual(['p1', '2027-01-14T17:30:00.000Z'])
     fireEvent.click(await screen.findByText('Undo'))
     await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenLastCalledWith('p1', '2026-12-02T15:00:00Z'))
+  })
+
+  it('requires an explicit action to publish a dated client post and shows both dates at midnight', () => {
+    const post = { ...r, board_visible: true, scheduled_at: '2027-01-20T01:00:00Z' }
+    renderInFrame(<MovePanel r={post} lane="risedtc" seatRows={[post]} onClose={vi.fn()} onDone={vi.fn()} quickCommit />)
+    fireEvent.click(document.querySelector('[data-day="2027-01-21"]')!)
+    expect(lib.setScheduleDateAt).not.toHaveBeenCalled()
+    expect(document.querySelector('.wh-say')?.textContent).toContain('Thu 21 Jan at 5:00 PM PT (Fri 22 Jan · 02:00 Warsaw)')
+  })
+
+  it('cancelling removal leaves the queued post intact', async () => {
+    const post = { ...r, client_id: null }
+    renderInFrame(<MovePanel r={post} lane="ivan" seatRows={[post]} onClose={vi.fn()} onDone={vi.fn()} />)
+    fireEvent.click(document.querySelector('[data-verb="remove-date"]')!)
+    expect(await screen.findByText(/cancels the queued post/)).toBeTruthy()
+    fireEvent.click(document.querySelector('.d-confirm [data-verb="cancel"]')!)
+    expect(lib.clearScheduleDate).not.toHaveBeenCalled()
   })
 
   it('without quickCommit a tap only picks; the key moves', async () => {
