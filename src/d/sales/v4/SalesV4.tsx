@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { LiveBadge, MotionStudio, useMotionStudio } from '../../../ds/motionStudio'
+import { LiveBadge, useMotionStudio } from '../../../ds/motionStudio'
 import { packsInWindow } from '../../../wb/sales/match'
 import { reviewPattern } from '../../../lib/transcripts'
 import type { PlaceProps } from '../../places'
@@ -57,7 +57,6 @@ function SalesMain({ layout, route, navigate }: PlaceProps) {
   const motion = motionEngine.dsLevel
   const data = useSalesData()
   const live = useSalesLive()
-  const [replayKey, setReplayKey] = useState(0)
   const [clockMs, setClockMs] = useState(() => Date.now())
   useEffect(() => {
     const t = window.setInterval(() => setClockMs(Date.now()), 15_000)
@@ -97,15 +96,16 @@ function SalesMain({ layout, route, navigate }: PlaceProps) {
   // Primary tools stay clean; legacy Email & Orbit fold neatly into More ⋯ while preserving routes & links.
   const orbit = (
     <div className="sl5-tools">
-      <LiveBadge
-        label={live.syncing ? 'Syncing…' : relativeSync(live.syncedAt, clockMs)}
-        syncing={live.syncing}
-        error={failedReads > 0}
-        pulseOn={motionEngine.pulseOn}
-        speed={motionEngine.prefs.speed}
-      />
+      {(live.syncing || failedReads > 0) && (
+        <LiveBadge
+          label={live.syncing ? 'Syncing…' : relativeSync(live.syncedAt, clockMs)}
+          syncing={live.syncing}
+          error={failedReads > 0}
+          pulseOn={motionEngine.pulseOn}
+          speed={motionEngine.prefs.speed}
+        />
+      )}
       <CallResultsLink navigate={navigate} />
-      <MotionStudio engine={motionEngine} onReplay={() => setReplayKey(k => k + 1)} title="Adjust Sales animations" />
       <button type="button" className="sl5-icon-btn" onClick={handleRefresh} title="Refresh Sales data" aria-label="Refresh Sales">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -166,7 +166,7 @@ function SalesMain({ layout, route, navigate }: PlaceProps) {
     return (
       <div data-motion={motion} className="sl4 sl4-phone" data-layout-v4="sales">
         {answer}
-        <SalesPulseStrip snap={live.snap} motionEngine={motionEngine} replayKey={replayKey} navigate={navigate} />
+        <SalesPulseStrip snap={live.snap} motionEngine={motionEngine} replayKey={0} navigate={navigate} />
         {cal}
         {calls(6)}
       </div>
@@ -176,7 +176,7 @@ function SalesMain({ layout, route, navigate }: PlaceProps) {
   return (
     <div data-motion={motion} className="sl4 sl4-desktop" data-layout-v4="sales">
       {answer}
-      <SalesPulseStrip snap={live.snap} motionEngine={motionEngine} replayKey={replayKey} navigate={navigate} />
+      <SalesPulseStrip snap={live.snap} motionEngine={motionEngine} replayKey={0} navigate={navigate} />
       <div className="sl4-desk" data-rail={rail}>
         <div className="sl4-rail-tabs"><Segmented markerId="sl4-rail" label="Sales rail" value={rail} options={[{ id:'schedule', label:'Schedule' }, { id:'calls', label:'Calls' }]} onChange={r => setRail(r as 'schedule' | 'calls')} /></div>
         <section className="sl4-cal" data-d-scroll>{cal}</section>

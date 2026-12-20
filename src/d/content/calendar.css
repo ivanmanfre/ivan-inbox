@@ -164,7 +164,7 @@ html.cal-dragging,html.cal-dragging *{cursor:grabbing!important;user-select:none
    ========================================================================== */
 
 /* -- the fill: grid and side rail take the window's height (--cal-fit, useCalFit) -- */
-:root[data-skin-on~='content.calendar'] .cv2-cal.cv2-fit .cv2-cal-body.cv2-cal-month{grid-template-columns:minmax(0,1fr) 300px;align-items:start}
+:root[data-skin-on~='content.calendar'] .cv2-cal.cv2-fit .cv2-cal-body.cv2-cal-month{grid-template-columns:minmax(0,1fr) 280px;align-items:start}
 :root[data-skin-on~='content.calendar'] .cv2-cal.cv2-fit[data-cal-size='mid'] .cv2-cal-body.cv2-cal-month{grid-template-columns:minmax(0,1fr) 248px}
 :root[data-skin-on~='content.calendar'] .cv2-cal.cv2-fit[data-cal-size='mid'] .cv2-buf-v .cv2-buf-h > button:not(.cv2-buf-t){padding:0 7px;letter-spacing:.06em}
 :root[data-skin-on~='content.calendar'] .cv2-cal.cv2-fit[data-cal-size='mid'] .cv2-buf-v{padding-inline:8px}
@@ -334,48 +334,48 @@ html.cal-dragging .cv2-mc-acts{opacity:0!important}
    Content Calendar v5 — All-Lanes Runway Command Strip, Slim Mon–Fri Grid,
    Single-Scroll Tabbed Right Rail & Compact Buffer Search
    ========================================================================== */
-.cv5-runway-wrap { padding: 2px 0 8px; }
+.cv5-runway-wrap { padding: 0 0 4px; }
 .cv5-runway-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .cv5-rw-card {
-  display: flex; flex-direction: column; gap: 6px;
-  padding: 8px 11px; border-radius: var(--ds-r-btn, 10px);
-  border: 1px solid var(--line); background: var(--ds-glass-large);
-  box-shadow: var(--ds-hi), var(--ds-shadow-soft);
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 7px 11px; border-radius: var(--ds-r-btn, 10px);
+  border: 1px solid var(--line); background: var(--ds-surface-1);
+  box-shadow: var(--ds-hi);
   cursor: pointer; text-align: left;
-  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+  transition: border-color 140ms ease, background 140ms ease;
 }
-.cv5-rw-card:hover { border-color: var(--line2); background: var(--ds-surface-1); }
+.cv5-rw-card:hover { border-color: var(--line2); background: var(--ds-surface-2); }
 .cv5-rw-active {
-  border-color: var(--t1);
-  background: var(--ds-surface-1);
-  box-shadow: 0 0 0 1px var(--t1), var(--ds-shadow-soft);
+  border-color: var(--ds-line-3, var(--line2));
+  background: var(--ds-surface-2);
+  box-shadow: inset 0 2px 0 var(--ds-signal, #E04A2F), var(--ds-shadow-soft);
 }
-.cv5-rw-gap:not(.cv5-rw-active) { border-color: rgba(217, 119, 6, 0.34); }
+.cv5-rw-gap:not(.cv5-rw-active) { border-color: rgba(217, 119, 6, 0.30); }
 .cv5-rw-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.cv5-rw-id { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--t1); }
+.cv5-rw-id { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--t1); }
 .cv5-rw-id b { font-weight: 620; }
 .cv5-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
-.cv5-dot-ivan { background: #C8361B; }
-.cv5-dot-rise { background: #14805A; }
-.cv5-dot-swish { background: #FC5B06; }
+.cv5-dot-ivan { background: #E04A2F; }
+.cv5-dot-rise { background: #4ADE80; }
+.cv5-dot-swish { background: #FF8B4D; }
 
 .cv5-rw-pill {
-  font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; padding: 1.5px 7px; border-radius: 999px;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .cv5-rw-pill-ok { background: var(--ds-sev-clear-soft); color: var(--ds-sev-clear-ui); }
-.cv5-rw-pill-warn { background: var(--ds-sev-attention-soft); color: var(--warn); }
+.cv5-rw-pill-warn { background: var(--ds-sev-attention-soft); color: var(--ds-sev-attention-ui, var(--warn)); }
 
-.cv5-rw-track { height: 4px; width: 100%; border-radius: 999px; background: var(--ds-well-fill); overflow: hidden; }
+.cv5-rw-track { height: 3px; width: 100%; border-radius: 999px; background: var(--ds-well-fill); overflow: hidden; }
 .cv5-rw-fill { height: 100%; border-radius: 999px; }
-.cv5-fill-ivan { background: #C8361B; }
-.cv5-fill-rise { background: #14805A; }
-.cv5-fill-swish { background: #FC5B06; }
-.cv5-fill-warn { background: var(--warn, #D97706); }
+.cv5-fill-ivan { background: #E04A2F; }
+.cv5-fill-rise { background: #4ADE80; }
+.cv5-fill-swish { background: #FF8B4D; }
+.cv5-fill-warn { background: var(--ds-sev-attention-ui, #F5B749); }
 
 .cv5-rw-meta {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -383,6 +383,47 @@ html.cal-dragging .cv2-mc-acts{opacity:0!important}
 }
 .cv5-rw-counts { display: inline-flex; gap: 6px; font-variant-numeric: tabular-nums; }
 .cv5-rw-counts em { font-style: normal; color: var(--t2); font-weight: 520; }
+
+/* Month cell & card visual hierarchy: left status accent bar, crisp dark-mode card elevation, clear Today focus */
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cal-day.today {
+  background: color-mix(in srgb, var(--ds-signal, #E04A2F) 6%, transparent);
+  box-shadow: inset 0 2px 0 var(--ds-signal, #E04A2F);
+}
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cal-day.past:not(.today) .cal-dn {
+  opacity: .55;
+}
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc {
+  border-left: 2.5px solid var(--ds-line-strong);
+  background: var(--ds-surface-2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .14), 0 0 0 1px var(--ds-line);
+}
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc:hover {
+  background: var(--ds-surface-3);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .22), 0 0 0 1px var(--ds-line-strong);
+}
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc.dot-set { border-left-color: var(--ds-sev-clear-ui); }
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc.dot-review { border-left-color: var(--ds-info-ui); }
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc.dot-planned { border-left-color: var(--ds-sev-attention-ui); }
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc.dot-stuck { border-left-color: var(--ds-sev-urgent-ui); }
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc.dot-posted {
+  border-left-color: var(--ds-line-strong);
+  background: var(--ds-surface-1);
+  opacity: .8;
+}
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc.dot-posted:hover { opacity: 1; }
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc-dot { display: none; }
+:root[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc-t {
+  padding-right: 0;
+  font: 550 12px/15px var(--ds-font);
+}
+:root:not(.inbox-native-dark)[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc {
+  background: var(--ds-surface-1);
+  box-shadow: 0 1px 2px rgba(19, 18, 16, .05), 0 0 0 1px var(--ds-line);
+}
+:root:not(.inbox-native-dark)[data-skin-on~='content.calendar'] .cv2-cal .cv2-month .cv2-mc:hover {
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(19, 18, 16, .09), 0 0 0 1px var(--ds-line-strong);
+}
 
 /* Smart slim empty weekend columns: give 92%+ width to Mon-Fri! */
 .cv2-month.cv5-we-slim {

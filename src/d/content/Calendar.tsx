@@ -12,7 +12,7 @@ import { warsawDay, warsawDayTime, warsawDm, warsawDow } from '../ui/time'
 import { useCalGestures } from './calGestures'
 import { MISSED_DROP, plainWhy } from './calWhy'
 import { useCalFit } from './useCalFit'
-import { LiveBadge, MotionStudio, useMotionStudio } from '../../ds/motionStudio'
+import { useMotionStudio } from '../../ds/motionStudio'
 import { useContentRunway } from './useContentRunway'
 import { RunwayStrip } from './v2/RunwayStrip'
 import {
@@ -133,7 +133,6 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
   const motion = motionEngine.dsLevel
   const reduced = motion === 'off'
   const runway = useContentRunway()
-  const [replayKey, setReplayKey] = useState(0)
   const [showWeekends, setShowWeekends] = useState(false)
   const [sideTab, setSideTab] = useState<'queue' | 'day'>('queue')
   const rows = useMemo(() => ({ ivan: data.seats.ivan.rows, risedtc: data.seats.risedtc.rows, arch: data.seats.arch.rows , swishdm: data.seats.swishdm.rows}), [data.seats])
@@ -477,13 +476,6 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
             </button>
           )}
           <span className="cv2-grow" />
-          <LiveBadge
-            label={runway.syncing ? 'Syncing…' : 'Live'}
-            syncing={runway.syncing}
-            pulseOn={motionEngine.pulseOn}
-            speed={motionEngine.prefs.speed}
-          />
-          <MotionStudio engine={motionEngine} onReplay={() => setReplayKey(k => k + 1)} title="Adjust Content animations" />
           {pick !== 'all' && panel(pick) && <a className="cv2-k cv2-panel" href={panelCal(panel(pick)!)} target="_blank" rel="noreferrer" data-verb="open-panel" title={`Open ${PICK_NAME[pick]}'s panel`}>{PICK_NAME[pick]} panel ↗</a>}
           <div className="cv2-calnav">
             <button type="button" data-cal-page="-1" data-verb="cal-prev" aria-label={prevLabel} onClick={() => page(-1)}>‹</button>
@@ -492,8 +484,8 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
             <button type="button" className="cv2-today" data-verb="cal-today" disabled={off === 0} onClick={today}>Today</button>
           </div>
         </header>
-        {!phone && <RunwayStrip snap={runway.snap} cov={cov} activePick={pick} onPick={choose} motionEngine={motionEngine} replayKey={replayKey} />}
-        <CoverageBar cov={cov} lanes={lanes} phone={phone} loaded={l => !!data.seats[l].loadedAt} runwaySnap={runway.snap} />
+        {!phone && <RunwayStrip snap={runway.snap} cov={cov} activePick={pick} onPick={choose} motionEngine={motionEngine} replayKey={0} />}
+        {phone && <CoverageBar cov={cov} lanes={lanes} phone={phone} loaded={l => !!data.seats[l].loadedAt} runwaySnap={runway.snap} />}
         <div ref={bodyEl} className={`cv2-cal-body cv2-cal-${asGrid || isWeek ? 'month' : view}`}>
           <div ref={stage} className="cal-stage cv2-stage">
             <div ref={track} className="cal-track">

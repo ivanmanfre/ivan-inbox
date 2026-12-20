@@ -15,7 +15,8 @@
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-av-risedtc{--av-bg:var(--ds-info-soft);--av-fg:var(--ds-info-ui)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-av-arch{--av-bg:var(--ds-linen);--av-fg:#5c4b2f;box-shadow:inset 0 0 0 1px rgba(92,75,47,.14)}
 /* SwishDM orange #FC5B06; the initials take a darker cut of it so 9px letters stay readable. */
-:root:is([data-skin-on~='content'],:has(.pl2)) .cv2-av-swishdm{--av-bg:rgba(252,91,6,.13);--av-fg:color-mix(in srgb,#FC5B06 72%,#000);box-shadow:inset 0 0 0 1px rgba(252,91,6,.22)}
+:root:is([data-skin-on~='content'],:has(.pl2)) .cv2-av-swishdm{--av-bg:rgba(252,91,6,.14);--av-fg:color-mix(in srgb,#FC5B06 72%,#000);box-shadow:inset 0 0 0 1px rgba(252,91,6,.24)}
+:root.inbox-native-dark:is([data-skin-on~='content'],:has(.pl2)) .cv2-av-swishdm{--av-bg:rgba(252,91,6,.18);--av-fg:#FF8B4D;box-shadow:inset 0 0 0 1px rgba(255,139,77,.28)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seatdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;flex:none;vertical-align:1px;background:var(--ds-accent)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seatdot-risedtc{background:var(--ds-info-ui)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seatdot-arch{background:#8a6f45}
@@ -56,6 +57,7 @@
 /* the segmented control: a solid thumb glides between options */
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seg{position:relative;isolation:isolate;display:inline-flex;align-items:center;flex:none;gap:2px;padding:3px;border-radius:10px;background:rgba(19,18,16,.05);box-shadow:var(--ds-well-shadow)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seg::before{content:"";position:absolute;z-index:-1;top:3px;bottom:3px;left:0;width:var(--thumb-w,0);transform:translateX(var(--thumb-x,0));border-radius:7px;background:var(--ds-surface-1);box-shadow:0 1px 2px rgba(19,18,16,.08),0 0 0 1px var(--ds-line),inset 0 1px 0 #fff}
+:root.inbox-native-dark:is([data-skin-on~='content'],:has(.pl2)) .cv2-seg::before{background:var(--ds-surface-3);box-shadow:var(--ds-shadow-sel),0 0 0 1px var(--ds-line-strong)}
 :root:is([data-skin-on~='content'],:has(.pl2))[data-skin-on~='motion'] .cv2-seg[data-ready]::before{transition:transform var(--ds-m-quick) var(--ds-e-settle),width var(--ds-m-quick) var(--ds-e-settle)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seg button{position:relative;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:7px;font:var(--ds-fw-em) 13px/1 var(--ds-font);color:var(--ds-text-2);white-space:nowrap;transition:color var(--ds-d-fast) var(--ds-e-content)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-seg button .cv2-n{margin-left:0;font-size:13px;color:var(--ds-text-3)}
@@ -71,7 +73,7 @@
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-pill-info{background:var(--ds-info-soft);color:var(--ds-info-ui)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-pill-warn{background:var(--ds-sev-attention-soft);color:var(--ds-sev-attention-ui)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-pill-bad{background:var(--ds-sev-urgent-soft);color:var(--ds-sev-urgent-ui)}
-:root:is([data-skin-on~='content'],:has(.pl2)) .cv2-pill-posted{background:var(--ds-accent-soft);color:rgba(24,37,31,.7)}
+:root:is([data-skin-on~='content'],:has(.pl2)) .cv2-pill-posted{background:var(--ds-accent-soft);color:var(--ds-text-2)}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-pill-queue{background:transparent;color:var(--ds-text-2);box-shadow:inset 0 0 0 1px var(--ds-line-strong)}
 
 /* keys: 32 on the desktop, 44 on the phone; one forest primary */

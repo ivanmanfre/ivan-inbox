@@ -47,7 +47,7 @@ import {
 } from './SeatGroups'
 import { FleetMatrix, type FleetTelemetry } from './FleetMatrix'
 import { RampTimeline } from './RampTimeline'
-import { MotionStudio, useLanesMotion } from './lanesMotion'
+import { useLanesMotion } from './lanesMotion'
 import { groupDef, isSeatKey, isSplitTenant, pickSeats, pickToStored, resolvePick, type GroupKey, type SeatKey, type SeatPick } from '../../seatGroups'
 import { useSeatGroups } from '../../useSeatGroups'
 import { useFrameCounts } from '../../counts/useFrameCounts'
@@ -117,7 +117,6 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const online = useOnline()
 
   const [now, setNow] = useState(() => at ?? Date.now())
-  const [replayKey, setReplayKey] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => { setNow(at ?? Date.now()) }, [at])
@@ -234,15 +233,16 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const liveLabel = !online ? 'Offline' : status === 'syncing' ? 'Syncing' : status === 'degraded' ? 'Partial' : 'Live'
   const tools = (
     <div className="dl5-tools">
-      <span
-        className={`dl5-live-pill dl5-live-${!online ? 'off' : status}`}
-        title={at ? `Live sync ${relativeSync(at, now)} · ${monitorLine(data, now)}` : 'Connecting to live lanes feed'}
-      >
-        <i className={`dl5-dot${status === 'live' && online && motionEngine.pulseOn ? ' dl5-dot-pulse' : ''}`} />
-        <span>{liveLabel}</span>
-        {at != null && online && <small className="dl5-live-age">{relativeSync(at, now)}</small>}
-      </span>
-      <MotionStudio engine={motionEngine} onReplay={() => setReplayKey(k => k + 1)} />
+      {(!online || status !== 'live') && (
+        <span
+          className={`dl5-live-pill dl5-live-${!online ? 'off' : status}`}
+          title={at ? `Live sync ${relativeSync(at, now)} · ${monitorLine(data, now)}` : 'Connecting to live lanes feed'}
+        >
+          <i className="dl5-dot" />
+          <span>{liveLabel}</span>
+          {at != null && online && <small className="dl5-live-age">{relativeSync(at, now)}</small>}
+        </span>
+      )}
       <button
         type="button"
         className={`d-ib dl-refresh dl-refresh-${layout}${syncing ? ' dl5-spinning' : ''}`}
@@ -259,12 +259,12 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
   const activeViewKey = setupKey
     ? `setup:${setupKey}`
     : inOverview
-      ? `overview:${replayKey}`
+      ? 'overview'
       : groupAll
-        ? `group:${gpick.group}:${replayKey}`
+        ? `group:${gpick.group}`
         : sharedSeat
-          ? `shared:${sharedSeat.key}:${replayKey}`
-          : `seat:${seat}:${replayKey}`
+          ? `shared:${sharedSeat.key}`
+          : `seat:${seat}`
 
   // Reset scroll smoothly to top when switching between Overview, clients, or seats.
   const navScopeKey = setupKey ? `setup:${setupKey}` : inOverview ? 'overview' : `${gpick.group}:${gpick.seat}`
@@ -355,7 +355,7 @@ export default function LanesPage({ layout, route, navigate }: PlaceProps) {
                 groupWaiting={groupWaiting}
                 syncing={syncing}
                 motionEngine={motionEngine}
-                replayKey={replayKey}
+                replayKey={0}
                 onOpenSeat={openFleetSeat}
                 onOpenGroup={openFleetGroup}
               />
