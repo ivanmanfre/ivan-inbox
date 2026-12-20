@@ -53,6 +53,25 @@ it('opens a linked calendar month on the requested client day', async () => {
   expect(document.querySelector('[data-cal-day="2027-01-21"].sel')).toBeTruthy()
 })
 
+it('opens a tapped day with its actual date and client after following a different linked day', () => {
+  const post = row('rise-post', { client_id: 'risedtc', status: 'scheduled', scheduled_at: '2026-10-20T14:00:00Z' })
+  const { data, items } = setup({ risedtc: [post] })
+  const onSelectedDay = vi.fn()
+  renderInFrame(<Calendar {...props} data={data} items={items} phone pick="all" linkedDay="2026-10-19" onSelectedDay={onSelectedDay} />)
+  fireEvent.click(document.querySelector('[data-cal-day="2026-10-20"]')!)
+  expect(onSelectedDay).toHaveBeenLastCalledWith('all', '2026-10-20')
+  fireEvent.click(document.querySelector('.cv2-day [data-verb="open"]')!)
+  expect(props.onOpen).toHaveBeenCalledWith('rise-post', 'risedtc', '2026-10-20')
+})
+
+it('does not open a calendar entry returned under the wrong client', () => {
+  const post = row('wrong-seat', { client_id: 'swishdm', status: 'scheduled', scheduled_at: '2026-10-20T14:00:00Z' })
+  const { data, items } = setup({ risedtc: [post] })
+  renderInFrame(<Calendar {...props} data={data} items={items} phone pick="risedtc" linkedDay="2026-10-20" />)
+  fireEvent.click(document.querySelector('.cv2-day [data-verb="open"]')!)
+  expect(props.onOpen).not.toHaveBeenCalled()
+})
+
 describe('drop refusals say why', () => {
   const mine = row('mine', { status: 'scheduled', scheduled_at: '2026-10-20T07:00:00Z' })
   const drag = (to: string | null) => {
@@ -79,7 +98,9 @@ describe('drop refusals say why', () => {
   it('a dropped connection is said as such, never "TypeError: Failed to fetch"', async () => {
     writes.setScheduleDateAt.mockRejectedValue(new TypeError('Failed to fetch'))
     drag('2026-10-22')
-    expect(await screen.findByText(/Could not reach the database, so nothing changed/)).toBeTruthy()
+    expect(await screen.findByText(/Couldn’t confirm the date/)).toBeTruthy()
+    expect(screen.getByText(/Refresh the post and check its date/)).toBeTruthy()
+    expect(props.onChanged).toHaveBeenCalled()
   })
   it('letting go where no day is says so instead of doing nothing', async () => {
     drag(null)
@@ -129,7 +150,7 @@ describe('the On board tag and the post tags', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Change date or time' })).toBeTruthy()
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Remove date' }))
     expect(await screen.findByText('Date removed.')).toBeTruthy()
-    expect(writes.clearScheduleDate).toHaveBeenCalledWith('supp')
+    expect(writes.clearScheduleDate).toHaveBeenCalledWith('supp', { draft: dated, lane: 'risedtc' })
     expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
   })
   it('Remove date that pulled a scheduled post of his says so, with no Undo (a put-back date would not queue it again)', async () => {

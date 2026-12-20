@@ -1509,6 +1509,32 @@ export async function scheduleDraftAt(id: string, publishAt: string): Promise<st
   return typeof r.scheduled_at === 'string' ? r.scheduled_at : publishAt
 }
 
+type DateGuard = {
+  draft: Pick<ContentDraft, 'id' | 'client_id' | 'status' | 'post_body' | 'scheduled_at' | 'board_visible' | 'updated_at' | 'published_at'>
+  lane: ContentLane
+  // If present, this is the actual result of the action being undone. A removal returns null.
+  undoFrom?: string | null
+}
+
+// The date RPC has no version argument. A refresh may have promoted a private
+// draft to the board, turning a simple move into a publishing decision.
+async function verifyDateChange(id: string, { draft, lane, undoFrom }: DateGuard) {
+  const { data: current, error } = await supabase.from('cb34_p2_safe_drafts')
+    .select('id,client_id,status,post_body,scheduled_at,board_visible,updated_at,published_at')
+    .eq('id', id).maybeSingle()
+  if (error) throw new Error('Could not verify the current post. Refresh before changing its date.')
+  const expected = undoFrom === undefined ? draft.scheduled_at : undoFrom
+  const sameDate = expected === null ? current?.scheduled_at === null
+    : !!current?.scheduled_at && Date.parse(current.scheduled_at) === Date.parse(expected)
+  if (!current || id !== draft.id || id !== current.id || current.client_id !== draft.client_id ||
+      draftLane(current) !== lane || current.published_at !== null || draft.published_at ||
+      current.status !== draft.status || current.board_visible !== draft.board_visible ||
+      current.post_body !== draft.post_body || !sameDate ||
+      (undoFrom === undefined && (!draft.updated_at || current.updated_at !== draft.updated_at))) {
+    throw new Error('This post changed. Reopen it to check the latest date and status.')
+  }
+}
+
 /**
  * Move a draft's DATE, and nothing else. Either lane.
  *
@@ -1534,7 +1560,8 @@ export async function scheduleDraftAt(id: string, publishAt: string): Promise<st
  * @returns the `scheduled_at` the database ended up holding.
  * @throws ClientRpcError carrying the server's own refusal code.
  */
-export async function setScheduleDateAt(id: string, scheduledAt: string): Promise<string> {
+export async function setScheduleDateAt(id: string, scheduledAt: string, guard?: DateGuard): Promise<string> {
+  if (guard) await verifyDateChange(id, guard)
   const { data, error } = await supabase.rpc('operator_set_schedule_date', {
     p_gate: CLIENT_OPS_GATE, p_draft_id: id, p_scheduled_at: scheduledAt,
   })
@@ -1551,7 +1578,8 @@ export async function setScheduleDateAt(id: string, scheduledAt: string): Promis
  * date (before, the queued copy stayed and the post still went out). The answer
  * says so with `pulled: true`; a put-back date then does not re-queue it.
  */
-export async function clearScheduleDate(id: string): Promise<{ pulled: boolean }> {
+export async function clearScheduleDate(id: string, guard?: DateGuard): Promise<{ pulled: boolean }> {
+  if (guard) await verifyDateChange(id, guard)
   const { data, error } = await supabase.rpc('operator_set_schedule_date', {
     p_gate: CLIENT_OPS_GATE, p_draft_id: id, p_scheduled_at: null,
   })
@@ -1612,11 +1640,13 @@ export async function saveClientDraftBody(
   taxonomy: unknown,
   base: string | null,
   baseUpdatedAt: string | null,
+  expectedClient?: Exclude<ContentLane, 'ivan'>,
 ): Promise<void> {
-  const pre = await supabase.from('cb34_p2_safe_drafts')
-    .select('post_body, updated_at')
-    .eq('id', id).not('client_id', 'is', null)
-    .maybeSingle()
+  const read = () => {
+    const lookup = supabase.from('cb34_p2_safe_drafts').select('post_body, updated_at').eq('id', id)
+    return (expectedClient ? lookup.eq('client_id', expectedClient) : lookup.not('client_id', 'is', null)).maybeSingle()
+  }
+  const pre = await read()
   if (pre.error) throw pre.error
   if (!pre.data) throw new DraftSaveConflict({ kind: 'gone', theirs: null, theirUpdatedAt: null })
   const stored = (pre.data.post_body ?? null) as string | null
@@ -1634,17 +1664,15 @@ export async function saveClientDraftBody(
   const freshUpdatedAt = (pre.data.updated_at ?? baseUpdatedAt) as string | null
   let stamp = supabase.from('carousel_drafts')
     .update({ taxonomy: stampHumanEdit(taxonomy) })
-    .eq('id', id).not('client_id', 'is', null)
+    .eq('id', id)
+  stamp = expectedClient ? stamp.eq('client_id', expectedClient) : stamp.not('client_id', 'is', null)
   if (freshUpdatedAt) stamp = stamp.eq('updated_at', freshUpdatedAt)
   const stamped = await stamp.select('id')
   if (stamped.error) throw stamped.error
   if (!stamped.data || stamped.data.length === 0) {
     // The predicate stopped matching between the read and the write. Say WHICH
     // of the two reasons it was rather than blaming a race for an RLS refusal.
-    const post = await supabase.from('cb34_p2_safe_drafts')
-      .select('post_body, updated_at')
-      .eq('id', id).not('client_id', 'is', null)
-      .maybeSingle()
+    const post = await read()
     if (!post.error && !post.data) {
       throw new DraftSaveConflict({ kind: 'gone', theirs: null, theirUpdatedAt: null })
     }

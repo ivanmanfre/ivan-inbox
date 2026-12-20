@@ -9,7 +9,7 @@ import {
 } from '../../lib/content'
 import { DIcon } from '../ui/icons'
 import { warsawDm, warsawDow } from '../ui/time'
-import { Key } from '../ui/Key'
+import { Btn, Key } from '../ui/Key'
 import { Empty, Failed, Skeleton } from '../ui/states'
 import { Evidence } from './Evidence'
 import { CopyReadiness } from './CopyReadiness'
@@ -28,6 +28,7 @@ import { useVerdicts } from './useVerdicts'
 import { brainNeedsVerdict } from '../../lib/brainVerdictGate'
 import { sourceTag } from './v2/sourceTag'
 import { usePanelLink } from './panelLink'
+import { laneOfRow } from './weekModel'
 import './draft-panel.css'
 
 // THE DRAFT WINDOW. Desktop: docked right of the wall. Phone: the page itself
@@ -42,22 +43,26 @@ type Props = {
   startInEdit?: boolean
 }
 
-export function DraftWindow(p: Props) {
+export function DraftWindow(p: Omit<Props, 'lane'> & { lane: Lane | null }) {
   const [reload, setReload] = useState(0)
-  const { detail, missing, loading, error } = useDraftDetail(p.id, reload)
+  const { detail, missing, error } = useDraftDetail(p.id, reload)
   const retry = useCallback(() => setReload(n => n + 1), [])
   const refresh = useCallback(() => { p.refresh(); setReload(n => n + 1) }, [p])
   const shell = (body: React.ReactNode) => (
     <section className="cn-dw" aria-label="Draft">
-      <div className="cn-dwh"><div className="cn-who"><b>{LANE_NAME[p.lane]} draft</b></div><button type="button" className="cn-x" aria-label="Close" onClick={p.onClose}><DIcon name="x" /></button></div>
+      <div className="cn-dwh"><div className="cn-who"><b>{p.lane ? LANE_NAME[p.lane] + ' draft' : 'Draft'}</b></div><button type="button" className="cn-x" aria-label="Close" onClick={p.onClose}><DIcon name="x" /></button></div>
       <div className="cn-dwb">{body}</div>
     </section>
   )
   if (error) return shell(<Failed what="this draft" detail={error} onRetry={retry} />)
   if (missing) return shell(<Empty title="This draft is gone." reason="It was deleted or moved out of reach since the list loaded." />)
-  if (loading && (!detail || detail.id !== p.id)) return shell(<Skeleton lines={8} label="Reading the draft" />)
-  if (!detail) return shell(<Skeleton lines={8} label="Reading the draft" />)
-  return <Loaded key={detail.id} {...p} d={detail} refresh={refresh} />
+  // The detail hook can retain the previous row until its effect starts the next read.
+  if (!detail || detail.id !== p.id) return shell(<Skeleton lines={8} label="Reading the draft" />)
+  if (!p.lane || detail.client_id === undefined || laneOfRow(detail) !== p.lane) {
+    return shell(<Empty title="This draft doesn’t match the selected client." reason="Choose the post again from the correct client’s list."
+      action={<Btn onClick={p.onClose}>Back to posts</Btn>} />)
+  }
+  return <Loaded key={detail.id} {...p} lane={p.lane} d={detail} refresh={refresh} />
 }
 
 

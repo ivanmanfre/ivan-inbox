@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { LANE_DEFAULT_HM, LANE_TZ, hmIn, dayIn, notPastToday, zonedToUtc } from './laneTime'
 import { monthLabel, monthWeeks } from '../../lib/calendarItems'
-import { clearScheduleDate, setScheduleDateAt } from '../../lib/content'
+import { clearScheduleDate, setScheduleDateAt, type ContentDraft } from '../../lib/content'
 import { supabase } from '../../lib/supabase'
 import { moveConfirmCopy, movePublishesForClient } from '../../wb/content/moveConfirm'
 import { WhenPopover } from './WhenEditor'
@@ -10,7 +10,7 @@ import { useDConfirm } from '../ui/confirm'
 import { useToast } from '../ui/toast'
 import { warsawDay, warsawDm, warsawDow } from '../ui/time'
 import { useCalGestures } from './calGestures'
-import { MISSED_DROP, plainWhy } from './calWhy'
+import { dateUncertain, MISSED_DROP, plainWhy } from './calWhy'
 import { useCalFit } from './useCalFit'
 import { useMotionStudio } from '../../ds/motionStudio'
 import { useContentRunway } from './useContentRunway'
@@ -24,6 +24,7 @@ import type { PlanItem } from './planModel'
 import { PhoneWall } from './PhoneWall'
 import { Unpublish } from './Unpublish'
 import { Wall } from './Wall'
+import { laneOfRow } from './weekModel'
 import type { ContentData } from './useContentData'
 import { useXDays, XMarks, type XDays } from './xDays'
 import './calendar.css'
@@ -73,7 +74,8 @@ export type CalendarProps = {
   pick: Pick
   linkedDay?: string | null
   setPick: (p: Pick) => void
-  onOpen: (id: string, lane: Lane) => void
+  onSelectedDay?: (pick: Pick, day: string | null) => void
+  onOpen: (id: string, lane: Lane, day?: string) => void
   onMove: (id: string, lane: Lane) => void
   onArm: (id: string) => void
   onDay: (lane: Lane, keys: string[]) => void
@@ -105,7 +107,7 @@ function weeklyOf(lane: Lane, dir: DirectionState): number | null {
   return directionWords(policy).weekly
 }
 
-export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, onOpen, onMove, onArm, onDay, onChanged, v2 = false }: CalendarProps) {
+export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, onSelectedDay, onOpen, onMove, onArm, onDay, onChanged, v2 = false }: CalendarProps) {
   const allX = useXDays()
   // Ivan's X articles (x_calendar reads only his) mark only a calendar that shows his seat: never Rise's or Arch's (audit 2026-10-15).
   const xDays = lanesOf(pick).includes('ivan') ? allX : NO_X
@@ -125,9 +127,10 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
     jumpRequested.current = false
   }, [pick]) // eslint-disable-line react-hooks/exhaustive-deps
   const setView = (v: View) => { store.set(viewKey(pick), v); setViewState(v); setOff(0); setSel(null) }
-  const choose = (p: Pick) => { store.set(PICK_KEY, p); setPick(p) }
+  const choose = (p: Pick) => { store.set(PICK_KEY, p); if (p !== pick) setSel(null); setPick(p) }
   const [off, setOff] = useState(0)
   const [sel, setSel] = useState<string | null>(null)
+  useEffect(() => { onSelectedDay?.(pick, sel) }, [onSelectedDay, pick, sel])
   const [moved, setMoved] = useState<Map<string, string>>(() => new Map())
   const [magnets, setMagnets] = useState<Magnet[] | null>(null)
   const movedRef = useRef(moved)
@@ -168,8 +171,14 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
   }, [])
 
   const days = useMemo(() => calendarDays(items, rows, pick, moved), [items, rows, pick, moved])
-  // A queue row opens the draft it names (entryOf found it); every other id opens as it is.
-  const openPost = (id: string, lane: Lane) => { const e = [...days.values()].flat().find(x => x.it.id === id); onOpen(e?.r && e.it.source === 'queue' ? e.r.id : id, lane) }
+  // Queue cards name their underlying draft. Undated tiles have no calendar entry.
+  const openPost = (id: string, lane: Lane) => {
+    const entry = [...days.values()].flat().find(e => e.lane === lane && e.it.id === id)
+    const row = entry ? entry.r : rows[lane].find(r => r.id === id)
+    if (!row || row.client_id === undefined || laneOfRow(row) !== lane) return
+    if (entry) onOpen(row.id, lane, entry.it.day)
+    else onOpen(row.id, lane)
+  }
   const loose = useMemo(() => looseOf(rows, pick, moved), [rows, pick, moved])
   const lms = useMemo(() => (magnets ?? []).filter(m => lanesOf(pick).includes(m.lane)), [magnets, pick])
   const todayKey = warsawDay(now)
@@ -276,7 +285,7 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
     const kept = zonedToUtc(to, prev ? hmIn(prev, tz) : LANE_DEFAULT_HM[lane], tz)
     const when = notPastToday(kept, tz)
     if (movePublishesForClient(r)) {
-      // Brief 4 desktop: the confirm is the date-and-time card at the cell, the time editable, Enter schedules.
+      // Desktop opens the date and time card. Only the explicit schedule button can confirm publishing.
       const cell = v2 && !phone ? root.current?.querySelector<HTMLElement>(`[data-cal-day="${to}"][data-cal-lane="${lane}"], .cal-day[data-cal-day="${to}"]`) : null
       if (cell) { setWhen({ id, lane, anchor: cell.getBoundingClientRect(), day: to, focus: 'time' }); return }
       const label = scheduleLabel(when, lane)
@@ -286,33 +295,36 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
     setMoved(m => new Map(m).set(id, to))
     setSel(to)
     try {
-      const stored = await setScheduleDateAt(id, when)
+      const stored = await setScheduleDateAt(id, when, { draft: r, lane })
       const landed = warsawDay(stored)
       if (landed !== to) setMoved(m => new Map(m).set(id, landed))
       toast.show({
         message: `Moved to ${scheduleLabel(stored, lane).label}.`,
         sub: Date.parse(stored) !== Date.parse(when) ? 'Showing the saved date and time.'
           : when !== kept ? `${hmIn(kept, tz)} already went by today, so it posts in an hour.` : LANE_NAME[lane],
-        action: { label: 'Undo', verb: 'undo', run: () => { void undo(id, lane, prev) } },
+        action: { label: 'Undo', verb: 'undo', run: () => { void undo(r, lane, stored) } },
         ...(v2 && !phone ? { also: { label: 'Change time', verb: 'change-time', run: () => openWhen(id, lane, 'time', dayIn(stored, tz)) } } : {}),
       })
       onChanged()
     } catch (e) {
       setMoved(m => { const n = new Map(m); n.delete(id); return n })
-      toast.show({ id: 'cal-drop', message: `Not moved to ${dayLabel(to)}.`, sub: plainWhy(e), tone: 'failed' })
+      if (dateUncertain(e)) onChanged()
+      toast.show({ id: 'cal-drop', message: dateUncertain(e) ? 'Couldn’t confirm the date.' : `Not moved to ${dayLabel(to)}.`, sub: plainWhy(e), tone: 'failed' })
     }
   }, [rows, confirm, toast, onChanged, v2, phone]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const undo = async (id: string, lane: Lane, prev: string | null) => {
+  const undo = async (draft: ContentDraft, lane: Lane, undoFrom: string | null) => {
+    const { id, scheduled_at: prev } = draft
+    const guard = { draft, lane, undoFrom }
     setMoved(m => new Map(m).set(id, prev ? warsawDay(prev) : ''))
     try {
-      if (prev) await setScheduleDateAt(id, prev)
-      else await clearScheduleDate(id)
+      if (prev) await setScheduleDateAt(id, prev, guard)
+      else await clearScheduleDate(id, guard)
       toast.show({ message: prev ? `Put back on ${scheduleLabel(prev, lane).label}.` : 'Put back with no date.', sub: LANE_NAME[lane] })
     } catch (e) {
       // The put-back was refused: the post is still on the day it was moved to, so let go of the held day.
       setMoved(m => { const n = new Map(m); n.delete(id); return n })
-      toast.show({ message: 'Could not put it back.', sub: plainWhy(e), tone: 'failed' })
+      toast.show({ message: dateUncertain(e) ? 'Couldn’t confirm Undo.' : 'Could not put it back.', sub: plainWhy(e), tone: 'failed' })
     }
     onChanged()
   }
@@ -323,17 +335,17 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
     if (!r?.scheduled_at || r.published_at) return
     const prompt = removeDatePrompt(r, lane)
     if (prompt && !await confirm(prompt)) return
-    const prev = r.scheduled_at
     setMoved(m => new Map(m).set(id, ''))
     try {
-      const out = await clearScheduleDate(id)
+      const out = await clearScheduleDate(id, { draft: r, lane })
       // One of his own scheduled posts is pulled: back in Review, so a put-back date would not queue it again (no Undo).
       if (out?.pulled) toast.show({ id: `when-${id}`, message: 'Taken off the schedule.', sub: 'Nothing of it is queued now. It is back in Review with no date.' })
-      else toast.show({ id: `when-${id}`, message: 'Date removed.', sub: `${LANE_NAME[lane]} · it waits under No date yet`, action: { label: 'Undo', verb: 'undo', run: () => { void undo(id, lane, prev) } } })
+      else toast.show({ id: `when-${id}`, message: 'Date removed.', sub: `${LANE_NAME[lane]} · it waits under No date yet`, action: { label: 'Undo', verb: 'undo', run: () => { void undo(r, lane, null) } } })
       onChanged()
     } catch (e) {
       setMoved(m => { const n = new Map(m); n.delete(id); return n })
-      toast.show({ id: `when-${id}`, message: 'The date was not removed.', sub: plainWhy(e), tone: 'failed' })
+      if (dateUncertain(e)) onChanged()
+      toast.show({ id: `when-${id}`, message: dateUncertain(e) ? 'Couldn’t confirm removal.' : 'The date was not removed.', sub: plainWhy(e), tone: 'failed' })
     }
   }
 
@@ -581,7 +593,7 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
                   })}
                 </div>
               ) : phone
-                ? <PhoneWall xDays={xDays} data={data} items={items} days={lineDays} stuck={null} onOpen={onOpen} onMove={onMove} onArm={onArm} now={now} lanes={lanes} />
+                ? <PhoneWall xDays={xDays} data={data} items={items} days={lineDays} stuck={null} onOpen={openPost} onMove={onMove} onArm={onArm} now={now} lanes={lanes} />
                 : <WallV2 xDays={xDays} data={data} items={items} days={lineDays} entryOf={(l, k) => (days.get(k) ?? []).filter(e => e.lane === l)} cov={cov} lanes={lanes} now={now} today={todayKey} a={acts} onDay={onDay} />}
             </div>
           </div>
@@ -655,8 +667,8 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
                 })}
               </div>
             ) : phone
-              ? <PhoneWall xDays={xDays} data={data} items={items} days={lineDays} stuck={null} onOpen={onOpen} onMove={onMove} onArm={onArm} now={now} lanes={lanesOf(pick)} />
-              : <Wall data={data} items={items} days={lineDays} stuck={null} onOpen={onOpen} onMove={onMove} onArm={onArm} onDay={onDay} now={now} lanes={lanesOf(pick)} />}
+              ? <PhoneWall xDays={xDays} data={data} items={items} days={lineDays} stuck={null} onOpen={openPost} onMove={onMove} onArm={onArm} now={now} lanes={lanesOf(pick)} />
+              : <Wall data={data} items={items} days={lineDays} stuck={null} onOpen={openPost} onMove={onMove} onArm={onArm} onDay={onDay} now={now} lanes={lanesOf(pick)} />}
           </div>
         </div>
 
@@ -672,7 +684,7 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
             <section className="cal-rail" aria-label="No date yet">
               <h3>No date yet <small>hold and drag onto a day</small></h3>
               <div className="cal-strip" data-cal-noswipe>
-                {loose.map(l => <LooseTile key={l.id} l={l} onOpen={onOpen} onMove={onMove} />)}
+                {loose.map(l => <LooseTile key={l.id} l={l} onOpen={openPost} onMove={onMove} />)}
               </div>
             </section>
           )}

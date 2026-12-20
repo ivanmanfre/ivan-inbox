@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act, useState } from 'react'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,9 +33,9 @@ describe('MovePanel (2026-10-09: opens as a sheet, time first, any month, Undo)'
     fireEvent.click(document.querySelector('[data-day="2027-01-14"]')!)
     await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledTimes(1))
     // 09:30 Pacific on 14 Jan = 17:30 UTC.
-    expect(lib.setScheduleDateAt.mock.calls[0]).toEqual(['p1', '2027-01-14T17:30:00.000Z'])
+    expect(lib.setScheduleDateAt.mock.calls[0]).toEqual(['p1', '2027-01-14T17:30:00.000Z', {draft: r, lane: 'risedtc'}])
     fireEvent.click(await screen.findByText('Undo'))
-    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenLastCalledWith('p1', '2026-12-02T15:00:00Z'))
+    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenLastCalledWith('p1', '2026-12-02T15:00:00Z', {draft: r, lane: 'risedtc', undoFrom: '2027-01-14T17:30:00.000Z'}))
   })
 
   it('requires an explicit action to publish a dated client post and shows both dates at midnight', () => {
@@ -43,6 +44,22 @@ describe('MovePanel (2026-10-09: opens as a sheet, time first, any month, Undo)'
     fireEvent.click(document.querySelector('[data-day="2027-01-21"]')!)
     expect(lib.setScheduleDateAt).not.toHaveBeenCalled()
     expect(document.querySelector('.wh-say')?.textContent).toContain('Thu 21 Jan at 5:00 PM PT (Fri 22 Jan · 02:00 Warsaw)')
+  })
+
+  it('does not adopt a newer post behind the open date editor', () => {
+    let update!: () => void
+    function LivePost() {
+      const [version, setVersion] = useState('first')
+      update = () => setVersion('second')
+      const post = { ...r, updated_at: version, board_visible: true }
+      return <MovePanel r={post} lane="risedtc" seatRows={[post]} onClose={vi.fn()} onDone={vi.fn()} />
+    }
+    renderInFrame(<LivePost />)
+    fireEvent.click(document.querySelector('[data-day="2026-12-03"]')!)
+    act(update)
+    expect(screen.getByRole('alert').textContent).toMatch(/This post changed/)
+    fireEvent.click(document.querySelector('[data-verb="move-day"]')!)
+    expect(lib.setScheduleDateAt).not.toHaveBeenCalled()
   })
 
   it('cancelling removal leaves the queued post intact', async () => {
@@ -60,7 +77,7 @@ describe('MovePanel (2026-10-09: opens as a sheet, time first, any month, Undo)'
     fireEvent.click(document.querySelector('[data-day="2026-12-10"]')!)
     expect(lib.setScheduleDateAt).not.toHaveBeenCalled()
     fireEvent.click(document.querySelector('[data-verb="move-day"]')!)
-    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('p1', '2026-12-10T15:00:00.000Z'))
+    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('p1', '2026-12-10T15:00:00.000Z', {draft: r, lane: 'risedtc'}))
   })
 })
 
@@ -77,7 +94,7 @@ describe('WhenEditor details', () => {
     fireEvent.click(document.querySelector('[data-day="2026-12-12"]')!)
     fireEvent.keyDown(document.querySelector('[data-day="2026-12-12"]')!, { key: 'Enter' })
     // 14:45 Warsaw on Saturday 12 Dec = 13:45 UTC; a weekend is a day like any other.
-    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('p1', '2026-12-12T13:45:00.000Z'))
+    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('p1', '2026-12-12T13:45:00.000Z', {draft: ivan, lane: 'ivan'}))
   })
 })
 
@@ -89,4 +106,46 @@ it('on Ivan\'s lane a day that already has a post stays that day, with the other
   fireEvent.click(document.querySelector('[data-day="2026-12-05"]')!)
   expect(screen.getByText(/Also on this day: Other/)).toBeTruthy()
   expect(document.querySelector('.wh-when b')!.textContent).toContain('Sat 5 Dec')
+})
+
+describe('Client publishing confirmation', () => {
+  const post = { ...r, board_visible: true, scheduled_at: '2027-01-20T01:00:00Z' }
+  beforeEach(() => {
+    cleanup()
+    lib.setScheduleDateAt.mockReset().mockImplementation(async (_id: string, value: string) => value)
+    renderInFrame(<MovePanel r={post} lane="risedtc" seatRows={[post]} onClose={vi.fn()} onDone={vi.fn()} quickCommit />)
+    fireEvent.click(document.querySelector('[data-day="2027-01-22"]')!)
+  })
+
+  it.each(['[data-verb="pick-time"]', '[data-day="2027-01-22"]', '[data-verb="move-next-month"]', '[data-quick-day]'])(
+    'Enter on %s does not publish on behalf of the confirm button', async selector => {
+      fireEvent.change(document.querySelector('[data-verb="pick-time"]')!, { target: { value: '5:30pm' } })
+      fireEvent.keyDown(document.querySelector(selector)!, { key: 'Enter' })
+      expect(lib.setScheduleDateAt).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: /Schedule to post/ }))
+      await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledTimes(1))
+      expect(lib.setScheduleDateAt.mock.calls[0].slice(0, 2)).toEqual(['p1', '2027-01-23T01:30:00.000Z'])
+    })
+
+  it('blocks another schedule or removal after losing confirmation', async () => {
+    lib.setScheduleDateAt.mockRejectedValueOnce({ message: 'TypeError: Load failed' })
+    const save = screen.getByRole('button', { name: /Schedule to post/ })
+    fireEvent.click(save)
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Couldn’t confirm the date/)
+    fireEvent.click(save)
+    expect(lib.setScheduleDateAt).toHaveBeenCalledTimes(1)
+    expect((document.querySelector('[data-verb="remove-date"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Close editor' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('keeps an invalid time visible and never schedules the previous value', () => {
+    const field = screen.getByRole('textbox', { name: /Time/ }) as HTMLInputElement
+    fireEvent.change(field, { target: { value: '25:88' } })
+    fireEvent.blur(field)
+    fireEvent.click(document.querySelector('[data-verb="move-day"]')!)
+    expect(lib.setScheduleDateAt).not.toHaveBeenCalled()
+    expect(field.value).toBe('25:88')
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('alert').textContent).toMatch(/valid time/)
+  })
 })

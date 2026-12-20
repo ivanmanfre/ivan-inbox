@@ -40,6 +40,38 @@ beforeEach(() => { current = detail; Object.values(lib).forEach(f => f.mockReset
 afterEach(cleanup)
 
 describe('draft window', () => {
+  it.each([null, 'ivan'])('accepts both Ivan read keys (%s) for the requested draft', client_id => {
+    current = { ...detail, client_id }
+    renderInFrame(<DraftWindow {...props()} />)
+    expect(screen.getByText('Para two.')).toBeTruthy()
+  })
+
+  it.each([
+    { client_id: 'risedtc', lane: 'swishdm' as const },
+    { client_id: 'risedtc', lane: 'ivan' as const },
+    { client_id: undefined, lane: 'ivan' as const },
+    { client_id: 'unknown', lane: 'ivan' as const },
+    { client_id: null, lane: null },
+  ])('blocks a mismatched client even when linked directly to Edit (%j)', ({ client_id, lane }) => {
+    current = { ...detail, client_id }
+    const p = props({ startInEdit: true })
+    renderInFrame(<DraftWindow {...p} lane={lane} />)
+    expect(screen.getByText(/doesn’t match the selected client/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(screen.queryByText('Para two.')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Post text' })).toBeNull()
+    expect(document.querySelector('[data-verb="approve"], [data-verb="edit"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to posts' }))
+    expect(p.onClose).toHaveBeenCalledOnce()
+  })
+
+  it('does not expose the previous row while the next draft is still loading', () => {
+    renderInFrame(<DraftWindow {...props({ id: 'd2', startInEdit: true })} />)
+    expect(screen.queryByText('Para two.')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Post text' })).toBeNull()
+    expect(document.querySelector('[data-verb="approve"], [data-verb="edit"]')).toBeNull()
+  })
+
   it('shows the post, QA scores and the first issue; the header is the title and close only', () => {
     renderInFrame(<DraftWindow {...props()} />)
     expect(screen.queryByText('2 of 3')).toBeNull()

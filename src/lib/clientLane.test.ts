@@ -51,7 +51,7 @@ vi.mock('./supabase', () => ({
 const {
   CLIENT_OPS_GATE, ClientRpcError, DraftSaveConflict, clientRpcMessage,
   canPromote, canUnpromote, clientEditable, clientDeletable,
-  setBoardVisible, saveClientDraftBody, deleteClientDraft,
+  setBoardVisible, saveClientDraftBody, deleteClientDraft, setScheduleDateAt, clearScheduleDate,
   clientStageLabel, boardGroupOf, reviewActionable, STAGE_LABEL,
 } = await import('./content')
 
@@ -274,5 +274,36 @@ describe('clientStageLabel — one status, two meanings, two labels (Ivan’s it
     expect(boardGroupOf({ board_visible: false })).toBe('internal')
     expect(boardGroupOf({ board_visible: null })).toBe('internal')
     expect(boardGroupOf({})).toBe('internal')
+  })
+})
+
+describe('Review on the phone', () => {
+  const draft = { id: 'd1', client_id: 'risedtc', status: 'review', board_visible: false, published_at: null,
+    scheduled_at: null, post_body: 'mine', updated_at: OLD }
+  const date = '2027-01-22T17:00:00Z'
+  it('scopes both the read and edit stamp to the requested client', async () => {
+    selectQueue = [{ data: draft, error: null }]
+    await saveClientDraftBody('d1', 'edit', {}, 'mine', OLD, 'risedtc')
+    expect(steps.map(s => s.filters['eq:client_id'])).toEqual(['risedtc', 'risedtc'])
+  })
+  it.each([{id:'other'}, {client_id:'swishdm'}, {board_visible:true}, {published_at:OLD}, {status:'scheduled'},
+    {scheduled_at:date}, {updated_at:date}, {post_body:'another draft'}])('refuses a new date after the row changed %j', async patch => {
+    selectQueue = [{ data: { ...draft, ...patch }, error: null }]
+    await expect(setScheduleDateAt('d1', date, { draft, lane: 'risedtc' })).rejects.toThrow(/changed/)
+    expect(rpcCalls).toEqual([])
+  })
+  it('blocks Undo after a second move or an unavailable read', async () => {
+    selectQueue = [{ data: { ...draft, scheduled_at: OLD }, error: null }, {data:null, error:{message:'Offline'}}]
+    const guard = { draft, lane: 'risedtc', undoFrom: date } as const
+    await expect(clearScheduleDate('d1', guard)).rejects.toThrow(/changed/)
+    await expect(clearScheduleDate('d1', guard)).rejects.toThrow(/verify/)
+    expect(rpcCalls).toEqual([])
+  })
+  it('allows Undo only for the expected stored date, even with its new timestamp', async () => {
+    selectQueue = [{ data: { ...draft, scheduled_at: '2027-01-22T17:00:00+00:00', updated_at:date }, error: null }]
+    await clearScheduleDate('d1', { draft, lane: 'risedtc', undoFrom:date })
+    expect(steps[0].filters['eq:id']).toBe('d1')
+    expect(rpcCalls).toHaveLength(1)
+    expect(rpcCalls[0].args.p_scheduled_at).toBe(null)
   })
 })

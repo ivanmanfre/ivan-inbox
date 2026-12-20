@@ -35,7 +35,8 @@ it('applies custom dates to both rate tables and exposes the equal-length previo
   fireEvent.click(screen.getByRole('button', { name: 'Show rates' }))
   await waitFor(() => expect(screen.getByText(/2026-09-01 to 2026-09-10/)).toBeTruthy())
   expect(screen.getByText(/2026-08-22 to 2026-08-31/)).toBeTruthy()
-  expect(screen.getAllByRole('table')).toHaveLength(2)
+  // The new date label is synchronous. The matching tables arrive after the read.
+  expect(await screen.findAllByRole('table')).toHaveLength(2)
   expect(supabase.rpc).toHaveBeenCalledWith('inbox_interest_rate_comparison', expect.anything())
 })
 it('does not display another client\'s results when the selected seat changes', () => {

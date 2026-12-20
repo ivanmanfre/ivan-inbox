@@ -603,8 +603,8 @@ export function ActionRow({ a, desk }: { a: DeskAction; at: string; desk: Pick<D
   const refresh = desk.refresh
   useEffect(() => { if (settledOnServer && isHeld) void refresh() }, [settledOnServer, isHeld, refresh])
   const [now, setNow] = useState(() => Date.now())
-  // The clock restarts when the server's deadline arrives, so the first frame never shows a stale count.
-  useEffect(() => { if (until !== null) setNow(Date.now()) }, [until])
+  // Reset before paint. Time spent waiting for the server must not add another second to Undo.
+  useLayoutEffect(() => { if (until !== null) setNow(Date.now()) }, [until])
   const busy = actionStore.inFlight(a.id)
   // A failed op's note shows only while the row is still in the state that op applies to: once the
   // read-back shows the server settled it, the stored state speaks for itself.

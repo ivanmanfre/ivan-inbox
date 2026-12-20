@@ -80,3 +80,36 @@
 .cv2-cc-time{border-radius:4px;padding:0 3px;margin:0 -3px;cursor:pointer;transition:background .1s}
 .cv2-cc-time:hover{background:var(--ds-accent-soft,#e1eadb);color:var(--ds-text,#131210);text-decoration:underline;text-underline-offset:2px}
 @media (pointer:coarse){.wh-go kbd{display:none}}
+
+/* The selected date, time and confirmation share one foreground/background pair. */
+.wh { --wh-on-ink: var(--ds-surface-1,#fff) }
+.wh .wh-go, .wh .wh-chip.on, .wh .wh-list button[aria-selected="true"],
+.wh .wh-grid button[aria-selected="true"].pick {
+  background:var(--wh-ink);color:var(--wh-on-ink)
+}
+.wh .wh-chip.on small,.wh .wh-go kbd{color:inherit;opacity:.85}
+:root[data-layout='phone'] .d-sheet .wh{padding-inline:clamp(6px,calc((100% - 308px)/2),18px);gap:10px}
+:root[data-layout='phone'] .cn-movesheet .d-sheet-b{scrollbar-width:none}
+:root[data-layout='phone'] .cn-movesheet .d-sheet-b::-webkit-scrollbar{display:none}
+:root[data-layout='phone'] .cn-movesheet{background:var(--ds-surface-1,#fff)}
+:root[data-layout='phone'] .wh-grid{column-gap:0}
+:root[data-layout='phone'] .wh-grid button{min-height:44px;font-size:15px}
+:root[data-layout='phone'] .wh :is(.wh-chip,.wh-mh button,.wh-steps button,.wh-list button,.wh-foot button,.wh-tf input){min-width:44px;min-height:44px}
+:root[data-layout='phone'] .wh .wh-tf{height:auto;gap:3px;padding-inline:6px}
+:root[data-layout='phone'] .wh .wh-chip{display:inline-flex;align-items:center}
+:root[data-layout='phone'] .wh .wh-steps{flex-direction:row;gap:4px}
+:root[data-layout='phone'] .wh .wh-steps button{font-size:16px}
+:root[data-layout='phone'] .wh .wh-list{top:100%}
+:root[data-layout='phone'] .wh .wh-go kbd{display:none}
+:root[data-layout='phone'] .wh .wh-foot{flex-wrap:wrap;gap:6px}
+:root[data-layout='phone'] .wh .wh-go{justify-content:center}
+:root[data-layout='phone'] .wh .wh-say{font-size:14px;line-height:1.35}
+:root[data-layout='phone'] .d-sheet:has(.wh) .d-sheet-h .d-ib{min-width:44px;min-height:44px}
+@media (max-width:359px){
+  .wh .wh-foot .wh-go{flex-basis:100%}
+  :root[data-layout='phone'] .d-sheet .wh{gap:7px;padding-bottom:12px}
+  :root[data-layout='phone'] .wh .wh-grid{margin-inline:min(0px,calc((100% - 308px)/2));row-gap:0}
+  :root[data-layout='phone'] .wh .wh-converted{display:none}
+  :root[data-layout='phone'] .wh .wh-tf input{width:53px}
+  :root[data-layout='phone'] .wh .wh-time .wh-chip{padding-inline:6px}
+}

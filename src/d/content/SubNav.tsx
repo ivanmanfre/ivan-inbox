@@ -63,7 +63,7 @@ export function SubNav({ on, attention = false, lane = 'ivan', day, section, v2 
   const [more, setMore] = useState(false)
   // The Content Desk's key (desk_config.desk_enabled): one link beside the ⋯, nothing else moves.
   // A tab like the others (the open-tab pill glides to it), right after them.
-  const desk = useDeskFlags().desk_enabled ? <a href={dHash('content', 'desk')} className={on === 'desk' ? 'cn-on' : ''} data-sub="desk" data-verb="open-desk" aria-current={on === 'desk' ? 'page' : undefined}>Desk</a> : null
+  const desk = useDeskFlags().desk_enabled ? <a href={dHash('content', 'desk', lane === 'ivan' && !day ? undefined : context)} className={on === 'desk' ? 'cn-on' : ''} data-sub="desk" data-verb="open-desk" aria-current={on === 'desk' ? 'page' : undefined}>Desk</a> : null
   const tabs = useRef<HTMLElement>(null)
   // Phone: the tab row scrolls sideways; the open tab is brought into view only when it is off-screen, and then
   // whole (left edge on the row's 20px gutter), so the row never opens on a half-cut tab (never the page: scrollLeft only).

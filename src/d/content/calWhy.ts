@@ -6,13 +6,22 @@ import { ClientRpcError } from '../../lib/content'
 // refusals already come worded (ClientRpcError, content.ts CLIENT_RPC_MESSAGES); a dropped
 // connection or a raw Postgres error gets a sentence instead of "TypeError: Failed to fetch".
 
+function detail(e: unknown): string {
+  if (typeof e === 'string') return e
+  return e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message : ''
+}
+
+// A response can be lost after the publisher has already accepted the change.
+export function dateUncertain(e: unknown): boolean {
+  if (e instanceof ClientRpcError) return false
+  const raw = detail(e)
+  return !raw || /failed to fetch|network|load failed|fetch failed|time[ -]?out|timed out|abort|connection (lost|closed)|gateway|offline/i.test(raw)
+}
+
 export function plainWhy(e: unknown): string {
   if (e instanceof ClientRpcError) return e.message
-  const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
-  if (!raw) return 'The database did not answer, so nothing changed. Try again.'
-  if (/failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(raw)) {
-    return 'Could not reach the database, so nothing changed. Check the connection and try again.'
-  }
+  if (dateUncertain(e)) return 'Refresh the post and check its date before trying again.'
+  const raw = detail(e)
   if (/jwt|expired|not authenticated|401/i.test(raw)) return 'Your sign-in ran out, so nothing changed. Reload the app and try again.'
   if (/permission denied|42501|403/i.test(raw)) return 'The database did not allow this change, so nothing changed.'
   // Already a sentence written for a person (rpcOk's Mattan's-OK message, our own words): keep it.

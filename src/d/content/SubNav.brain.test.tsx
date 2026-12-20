@@ -1,10 +1,23 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { __setSeatGroupsForTest } from '../useSeatGroups'
 import { renderInFrame } from '../test-utils'
 import { SubNav, contentRedirect, subOf } from './SubNav'
 
+const flags = vi.hoisted(() => ({ desk_enabled: false }))
+vi.mock('../desk/flags', () => ({ useDeskFlags: () => flags }))
+beforeEach(() => { __setSeatGroupsForTest({}); flags.desk_enabled = false })
 afterEach(cleanup)
+
+it('keeps the active client and calendar date in Desk and Search links', () => {
+  flags.desk_enabled = true
+  renderInFrame(<SubNav on="now" lane="swishdm" day="2026-12-22" v2 />, { layout: 'phone' })
+  expect(screen.getByText('Desk').getAttribute('href')).toBe('#exp/d/content/desk?lane=swishdm&day=2026-12-22')
+  fireEvent.click(screen.getByRole('button', { name: 'Sources, history and more' }))
+  expect(screen.getByRole('link', { name: 'Search posts' }).getAttribute('href')).toBe('#exp/d/content/now?lane=swishdm&day=2026-12-22&view=posts&search=1')
+})
+
 it('puts Plan first in seven phone tabs (X after Review), Performance last, while More reaches sources and history', () => {
   renderInFrame(<SubNav on="results" lane="risedtc" />, { layout: 'phone' })
   const tabs = within(screen.getByRole('navigation', { name: 'Content places' })).getAllByRole('link')

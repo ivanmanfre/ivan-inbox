@@ -55,7 +55,7 @@ export function useDraftVerbs(d: ContentDraftDetail, lane: Lane, advance: () => 
     try {
       await (lane === 'ivan'
         ? saveDraftBody(d.id, body, d.taxonomy, base.current, d.updated_at)
-        : saveClientDraftBody(d.id, body, d.taxonomy, base.current, d.updated_at))
+        : saveClientDraftBody(d.id, body, d.taxonomy, base.current, d.updated_at, lane))
       justSaved.current = { id: d.id, prior: d.post_body ?? '' }
       base.current = body; setShown(body); setEditing(false)
       toast.show({ message: 'Saved.', sub: 'Marked as edited by you, so a regeneration will not overwrite it.' })
