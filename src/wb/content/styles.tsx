@@ -44,7 +44,7 @@ function stripMarkdown(line: string): string {
 // First ~2 meaningful non-heading lines of the prompt body, at most 180 characters.
 // Heading, rule, and repeated storage-scope boilerplate lines are DROPPED so
 // every card leads with its actual editorial style guidance.
-const SCOPE_LINE = /^(?:scope:|shared storage does not authorize|cross-client reuse|client scope:|the first fenced block is the complete template|keep supported substitutions intact|```)/i
+const SCOPE_LINE = /^(?:scope:|shared storage does not authorize|cross-client reuse|client scope:|the first fenced block is the complete template|keep supported substitutions intact|create a single post image using the supplied context|route first:|```)/i
 function blurbOf(body: string | null): string | null {
   if (!body) return null
   const lines = body.split('\n').map(l => l.trim())
@@ -128,9 +128,7 @@ function StyleRoster({ roster, laneRows, lane, loading, error, refresh }: {
   return (
     <div className="a-stack">
       <div className="a-ct-sub">
-        Read fresh every time, never a fixed list. Examples come from{' '}
-        {LANE_POSSESSIVE[lane]} published rows, so an empty preview is a designed
-        state — a wrong one would be a lie.
+        Live prompt styles with published examples from {LANE_POSSESSIVE[lane]} posts.
       </div>
       <Bar>
         <FilterRow
@@ -165,9 +163,11 @@ export function StylesList({ lane, setLane }: {
   const rowsRef = useRef<HTMLDivElement>(null)
   const ptr = usePullToRefresh(rowsRef, () => roster.refresh())
 
+  const embeddedInD = typeof location !== 'undefined' && /^#exp\/d\/content\//.test(location.hash)
+
   return (
     <Screen className="a-ct" lanes={lanes.state}>
-      <Head title="Styles" />
+      {!embeddedInD && <Head title="Styles" />}
       <Bar>
         <Segmented
           label="Client"

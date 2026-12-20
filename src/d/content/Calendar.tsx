@@ -493,7 +493,7 @@ export function Calendar({ data, items, now, phone, pick, setPick, onOpen, onMov
           </div>
         </header>
         {!phone && <RunwayStrip snap={runway.snap} cov={cov} activePick={pick} onPick={choose} motionEngine={motionEngine} replayKey={replayKey} />}
-        <CoverageBar cov={cov} lanes={lanes} phone={phone} loaded={l => !!data.seats[l].loadedAt} />
+        <CoverageBar cov={cov} lanes={lanes} phone={phone} loaded={l => !!data.seats[l].loadedAt} runwaySnap={runway.snap} />
         <div ref={bodyEl} className={`cv2-cal-body cv2-cal-${asGrid || isWeek ? 'month' : view}`}>
           <div ref={stage} className="cal-stage cv2-stage">
             <div ref={track} className="cal-track">

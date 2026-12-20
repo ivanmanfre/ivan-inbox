@@ -27,7 +27,8 @@
 .op4 .op4-rowtop{display:flex;align-items:baseline;gap:8px;min-width:0}
 .op4 .op4-rowtop b{font-size:13px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
 .op4 .op4-rowtop time{font:400 13px/16px var(--m);padding:0;flex:none}
-.op4 .op4-rowbottom{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap}
+.op4 .op4-rowbottom{display:flex;align-items:center;gap:4px 6px;min-width:0;flex-wrap:wrap}
+.op4 .op4-rowbottom .op-qs{flex:1 0 100%}
 .op4 .op4-kind{max-width:100%;overflow-wrap:anywhere}
 .op4 .op-qs{flex:1;min-width:40px;font-size:13px;line-height:16px}
 .op4 .op4-later{opacity:.8}

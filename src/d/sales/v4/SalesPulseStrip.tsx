@@ -102,8 +102,9 @@ export function SalesPulseStrip({
                 <div className="sl5-kpi">
                   <span className="sl5-kpi-val">
                     <SpringNumber value={lane.booked_30d} rollOn={motionEngine.rollOn} speed={motionEngine.prefs.speed} />
+                    {lane.booked_7d > 0 && <em className="sl5-kpi-delta">+{lane.booked_7d}</em>}
                   </span>
-                  <span className="sl5-kpi-lbl">booked 30d{lane.booked_7d > 0 ? ` · +${lane.booked_7d} 7d` : ''}</span>
+                  <span className="sl5-kpi-lbl" title={lane.booked_7d > 0 ? `${lane.booked_30d} booked in 30d (+${lane.booked_7d} in last 7d)` : `${lane.booked_30d} booked in 30d`}>booked 30d</span>
                 </div>
                 <div className="sl5-kpi">
                   <span className="sl5-kpi-val">

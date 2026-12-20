@@ -2,9 +2,9 @@
 .cn-brain-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .cn-brain-status{font:500 12px var(--m);color:var(--t2)}
 .cn-brain-note,.cn-brain-floor-note{color:var(--t2);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-.cn-brain-floor-note{padding:12px 0;border-bottom:1px solid var(--line)}
+.cn-brain-floor-note{padding:10px 12px;border-radius:8px;background:var(--ds-surface-2,var(--p2));border:1px solid var(--line);font-size:12px;line-height:1.5}
 .cn-brain-floor-note strong{font-weight:600;color:var(--t1)}
-.cn-brain-floor-metrics{display:flex;gap:12px 24px;flex-wrap:wrap;margin:0;padding:0 0 12px}
+.cn-brain-floor-metrics{display:flex;gap:12px 24px;flex-wrap:wrap;margin:10px 0 0;padding:0 0 12px;border-bottom:1px solid var(--line)}
 .cn-brain-floor-metrics dt{font-size:12px;color:var(--t2)}
 .cn-brain-floor-metrics dd{margin:4px 0 0;font:500 14px var(--m)}
 .cn-brain-floor-metrics small{font:400 12px var(--m);color:var(--t2)}
@@ -17,6 +17,14 @@
 .cn-brain-comparison th{font-size:13px;font-weight:500;color:var(--t2)}
 .cn-brain-comparison th:first-child{width:42%;padding-left:0}
 .cn-brain-comparison td b{font:500 15px var(--m);font-variant-numeric:tabular-nums}
+.cn-brain-valrow{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cn-brain-delta{font-style:normal;font:600 11px/1 var(--m);padding:2px 5px;border-radius:4px;font-variant-numeric:tabular-nums}
+.cn-brain-delta-up{background:var(--ds-sev-clear-soft);color:var(--ds-sev-clear-ui)}
+.cn-brain-delta-down{background:var(--ds-sev-attention-soft);color:var(--warn)}
+.cn-brain-bar{display:block;height:4px;width:100%;max-width:140px;margin-top:6px;border-radius:999px;background:var(--ds-well-fill,var(--p2));overflow:hidden}
+.cn-brain-bar i{display:block;height:100%;border-radius:999px}
+.cn-brain-bar-brain{background:var(--ds-sev-clear,#16a34a)}
+.cn-brain-bar-other{background:var(--t3);opacity:.55}
 .cn-brain-comparison td small{display:block;font:400 12px var(--m);color:var(--t2);padding-top:4px}
 .cn-brain-rolling{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-top:16px;border-top:1px solid var(--line)}
 .cn-brain-rolling h3{font-size:15px;font-weight:600}

@@ -13,7 +13,13 @@
 .cn-pattern-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;border-top:1px solid var(--line);padding:12px 0;min-width:0}
 .cn-pattern-list b{font-weight:500;font-size:14px;overflow-wrap:anywhere}
 .cn-pattern-list small{display:block;color:var(--t2);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-.cn-pattern-rate{text-align:right;font-family:var(--m);color:var(--lime)}
+.cn-pattern-rate{text-align:right;font-family:var(--m);color:var(--ds-sev-clear-ui,var(--lime))}
+.cn-pattern-rate-down{color:var(--t2)}
+.cn-pattern-track{grid-column:1 / -1;position:relative;height:6px;border-radius:999px;background:var(--ds-well-fill,var(--p2));margin:4px 0 2px;overflow:visible}
+.cn-pattern-fill{display:block;height:100%;border-radius:999px;transition:width 180ms ease}
+.cn-pattern-fill-up{background:var(--ds-sev-clear,#16a34a)}
+.cn-pattern-fill-down{background:var(--t3);opacity:.55}
+.cn-pattern-tick{position:absolute;top:-2px;bottom:-2px;width:1.5px;background:var(--t1);opacity:.65;border-radius:1px}
 .cn-pattern-base{grid-column:1 / -1}
 .cn-pattern-check{border-top:1px solid var(--line);padding-top:12px;margin-top:12px;font-size:13px;line-height:1.5}
 .cn-pattern-check>b{font:500 12px var(--m)}

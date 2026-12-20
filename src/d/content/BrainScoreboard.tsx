@@ -11,10 +11,10 @@ const percent = (n: number | null) => n == null ? 'Not recorded' : `${(n * 100).
 const ratio = (n: number | null, reason: string | null) => n == null ? reason === 'zero_floor' ? 'Floor is zero; ratio unavailable' : 'Comparison unavailable' : `${brainNumber(n)}× the frozen floor`
 function metricRows(m: BrainMetrics) {
   return [
-    { label: 'Median engagement', value: brainNumber(m.engagement_median), count: m.engagement_n },
-    { label: 'Median impressions', value: brainNumber(m.impressions_median), count: m.impressions_n },
-    { label: 'Above floor engagement p75', value: percent(m.above_floor_p75_share), count: m.above_floor_p75_eligible_n },
-    { label: 'Relevant engagers per post', value: brainNumber(m.relevant_engagers_per_post), count: m.relevant_scored_engager_posts_n },
+    { label: 'Median engagement', value: brainNumber(m.engagement_median), raw: m.engagement_median, count: m.engagement_n },
+    { label: 'Median impressions', value: brainNumber(m.impressions_median), raw: m.impressions_median, count: m.impressions_n },
+    { label: 'Above floor engagement p75', value: percent(m.above_floor_p75_share), raw: m.above_floor_p75_share, count: m.above_floor_p75_eligible_n },
+    { label: 'Relevant engagers per post', value: brainNumber(m.relevant_engagers_per_post), raw: m.relevant_engagers_per_post, count: m.relevant_scored_engager_posts_n },
   ]
 }
 export function BrainScoreboardBody({ lane, data, error, onRetry }: { lane: Lane; data: BrainScoreboardData | null; error: string | null; onRetry: () => void }) {
@@ -33,7 +33,31 @@ export function BrainScoreboardBody({ lane, data, error, onRetry }: { lane: Lane
         <p className="cn-brain-note">Published in the same UTC weeks: {c.weeks_utc.map(brainDate).join(', ')}. Brain n={c.brain.published_n} · other n={c.other.published_n}.</p>
         {!c.comparison_available ? <p className="cn-brain-notice">{c.comparison_status === 'identity_unresolved' ? `${c.unlinked_brain_n} brain publication${c.unlinked_brain_n === 1 ? '' : 's'} cannot yet be linked to an own-post metric identity. The paired comparison is unavailable.` : c.comparison_status === 'no_other_posts' ? 'No other posts are recorded in these publication weeks.' : 'There are not enough recorded metrics for a paired comparison.'}</p> : <div className="cn-brain-comparison"><table><caption>Brain posts and other posts in the same publication weeks</caption><thead><tr><th scope="col">Observed metric</th><th scope="col">Brain</th><th scope="col">Other posts</th></tr></thead><tbody>{metricRows(c.brain).map((r, i) => {
           const other = metricRows(c.other)[i]
-          return <tr key={r.label}><th scope="row">{r.label}</th><td><b>{r.value}</b><small>n={r.count}</small></td><td><b>{other.value}</b><small>n={other.count}</small></td></tr>
+          const bVal = r.raw, oVal = other.raw
+          const top = Math.max(0.0001, bVal ?? 0, oVal ?? 0)
+          const bPct = bVal != null ? Math.round((bVal / top) * 100) : null
+          const oPct = oVal != null ? Math.round((oVal / top) * 100) : null
+          const deltaPct = bVal != null && oVal != null && oVal > 0 ? Math.round(((bVal - oVal) / oVal) * 100) : null
+          return <tr key={r.label}>
+            <th scope="row">{r.label}</th>
+            <td>
+              <span className="cn-brain-valrow">
+                <b>{r.value}</b>
+                {deltaPct != null && deltaPct !== 0 && (
+                  <em className={`cn-brain-delta${deltaPct > 0 ? ' cn-brain-delta-up' : ' cn-brain-delta-down'}`}>
+                    {deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`}
+                  </em>
+                )}
+              </span>
+              {bPct != null && <span className="cn-brain-bar" aria-hidden="true"><i className="cn-brain-bar-brain" style={{ width: `${Math.max(4, bPct)}%` }} /></span>}
+              <small>n={r.count}</small>
+            </td>
+            <td>
+              <b>{other.value}</b>
+              {oPct != null && <span className="cn-brain-bar" aria-hidden="true"><i className="cn-brain-bar-other" style={{ width: `${Math.max(4, oPct)}%` }} /></span>}
+              <small>n={other.count}</small>
+            </td>
+          </tr>
         })}</tbody></table></div>}
         <p className="cn-brain-note">Engagement is reactions + comments. Above p75 means strictly above the frozen engagement p75. Missing measurements are excluded per metric; n is the number of posts with that measurement. Relevant-engager counts require scored coverage: brain {brainNumber(c.brain.scored_engagers_total)} people scored across {c.brain.relevant_scored_engager_posts_n} posts; other {brainNumber(c.other.scored_engagers_total)} across {c.other.relevant_scored_engager_posts_n}. Only scored posts enter that average. An early sample remains inconclusive.</p>
       </>}

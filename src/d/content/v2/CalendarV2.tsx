@@ -8,6 +8,7 @@ import { weekendAfter, type PlanItem } from '../planModel'
 import { Unpublish } from '../Unpublish'
 import { XMarks, type XDays } from '../xDays'
 import type { ContentData } from '../useContentData'
+import type { ContentRunwaySnapshot } from '../useContentRunway'
 import type { Coverage } from './coverage'
 import { LinkedInCard } from './LinkedInCard'
 import { Menu, Pill, SeatAv, type MenuItem, type Tone } from './ui'
@@ -195,19 +196,47 @@ export function MonthCard({ e, a }: { e: Entry; a: CardActs }) {
 }
 
 /** Next week per seat against the seat's own weekly target (no "of N" until it is known); gaps read as drop targets on the wall. */
-export function CoverageBar({ cov, lanes, loaded, phone = false }: { cov: Coverage; lanes: readonly Lane[]; loaded: (l: Lane) => boolean; phone?: boolean }) {
+export function CoverageBar({
+  cov,
+  lanes,
+  loaded,
+  phone = false,
+  runwaySnap = null,
+}: {
+  cov: Coverage
+  lanes: readonly Lane[]
+  loaded: (l: Lane) => boolean
+  phone?: boolean
+  runwaySnap?: ContentRunwaySnapshot | null
+}) {
   return (
     <div className="cv2-cov" role="group" aria-label="Next week, posts set to go out per seat" data-cal-noswipe={phone || undefined}>
       <span className="cv2-cov-l">Next week</span>
       {lanes.map(l => {
         const s = cov.seats[l]
-        const ok = s.known && s.set >= s.target
+        // Align with the server runway RPC when a client lane has dated "On board" review posts
+        // counted toward next week so the bar never contradicts "3/3 next wk · Full" directly above it.
+        const rw = runwaySnap?.lanes?.find(x => x.lane === l)
+        const target = rw && rw.target_week > 0 ? rw.target_week : s.target
+        const known = s.known || Boolean(rw && rw.target_week > 0)
+        const planned = rw ? Math.max(s.set, rw.next_week) : s.set
+        const onBoardOnly = planned > s.set ? planned - s.set : 0
+        const short = Math.max(0, target - planned)
+        const ok = known && planned >= target
         // A seat still reading has no coverage yet: never "0/3 · 3 gaps" off an empty list.
         if (!loaded(l)) return <span key={l} className="cv2-cov-s"><span className="cv2-pill cv2-pill-neutral cv2-cov-p"><span>{LANE_NAME[l]} …</span></span></span>
+        const detail = onBoardOnly > 0
+          ? `${LANE_NAME[l]}: ${planned} of ${target} covered next week (${s.set} armed, ${onBoardOnly} on board)`
+          : `${LANE_NAME[l]}: ${s.set} set to go out Mon-Fri next week (${known ? `target ${target}` : 'weekly target not known yet'})`
         return (
-          <span key={l} className="cv2-cov-s" title={`${LANE_NAME[l]}: ${s.set} set to go out Mon-Fri next week (${s.known ? `target ${s.target}` : 'weekly target not known yet'})`}>
-            <span key={`${ok}`} className={`cv2-pill cv2-pill-${s.known ? (ok ? 'ok' : 'warn') : 'neutral'} cv2-cov-p`}>
-              <span>{LANE_NAME[l]} <b className="cv2-roll" key={s.set}>{s.set}</b>{s.known ? ` of ${s.target}${ok ? ' ✓' : ` · ${s.short} to fill`}` : ' set'}</span>
+          <span key={l} className="cv2-cov-s" title={detail}>
+            <span key={`${ok}:${onBoardOnly}`} className={`cv2-pill cv2-pill-${known ? (ok ? 'ok' : 'warn') : 'neutral'} cv2-cov-p`}>
+              <span>
+                {LANE_NAME[l]} <b className="cv2-roll" key={planned}>{planned}</b>
+                {known
+                  ? ` of ${target}${ok ? (onBoardOnly > 0 ? ` · ${onBoardOnly} on board` : ' ✓') : ` · ${short} to fill`}`
+                  : ' set'}
+              </span>
             </span>
           </span>
         )

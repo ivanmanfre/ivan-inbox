@@ -55,4 +55,17 @@ describe('the coverage bar', () => {
     expect(text[0]).toBe('Rise 0 of 5 · 5 to fill')
     expect(text[1]).toBe('Arch 0 set')
   })
+  it('aligns with runwaySnap when dated on-board posts cover next week instead of showing 0 of 3', () => {
+    const cov = coverageOf(empty, NOW, { swishdm: 3 })
+    const snap = {
+      generated_at: '2026-10-14T10:00:00Z',
+      today_warsaw: '2026-10-14',
+      lm_waiting_total: 0,
+      lanes: [{ lane: 'swishdm' as const, label: 'SwishDM', target_week: 3, review_waiting: 1, on_board_review: 3, this_week: 3, next_week: 3, next_week_gap: 0, runway_until: '2026-11-01', undated_posts: 0, undated_lm_promos: 0, lm_waiting: 0 }],
+    }
+    const { container } = renderInFrame(<CoverageBar cov={cov} lanes={['swishdm']} loaded={() => true} runwaySnap={snap} />)
+    const pill = container.querySelector('.cv2-cov-p')!
+    expect(pill.textContent).toBe('SwishDM 3 of 3 · 3 on board')
+    expect(pill.className).toContain('cv2-pill-ok')
+  })
 })

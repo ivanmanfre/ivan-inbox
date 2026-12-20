@@ -46,17 +46,26 @@ export function WhatWorksNowBody({ lane, data, error, onRetry }: { lane: Lane; d
   const keys = new Set(top.map(cellKey))
   const bottom = data?.bottomPatterns.filter(p => p.n >= 25 && !keys.has(cellKey(p))).slice(0, 3) ?? []
   const h = data?.holdout
-  const list = (rows: PatternRate[]) => <ul className="cn-pattern-list">{rows.map(p => <li key={cellKey(p)}>
-    <span><b>{patternLabel(p)}</b><small>from {posts(p.n)}</small></span>
-    <span className="cn-pattern-rate"><b>{rateText(p.rate)}</b><small>took off</small></span>
-    <small className="cn-pattern-base">Usual in this niche: {rateText(p.base_rate)}</small>
-  </li>)}</ul>
+  const maxRate = Math.max(0.05, ...[...top, ...bottom].flatMap(p => [p.rate, p.base_rate]))
+  const list = (rows: PatternRate[], tone: 'up' | 'down') => <ul className="cn-pattern-list">{rows.map(p => {
+    const w = Math.max(2, Math.min(100, Math.round((p.rate / maxRate) * 100)))
+    const baseW = Math.max(2, Math.min(100, Math.round((p.base_rate / maxRate) * 100)))
+    return <li key={cellKey(p)}>
+      <span><b>{patternLabel(p)}</b><small>from {posts(p.n)}</small></span>
+      <span className={`cn-pattern-rate${tone === 'down' ? ' cn-pattern-rate-down' : ''}`}><b>{rateText(p.rate)}</b><small>took off</small></span>
+      <div className="cn-pattern-track" aria-hidden="true">
+        <i className={`cn-pattern-fill cn-pattern-fill-${tone}`} style={{ width: `${w}%` }} />
+        <i className="cn-pattern-tick" style={{ left: `${baseW}%` }} />
+      </div>
+      <small className="cn-pattern-base">Usual in this niche: {rateText(p.base_rate)}</small>
+    </li>
+  })}</ul>
   return <section className="cn-result-section cn-what-works" aria-label="What works now">
     <h2>What works now</h2><p className="cn-pattern-caption">Which kinds of posts took off in this client’s niche{lane === 'arch' || data?.smallSample ? '. Few posts so far, so read it loosely' : ''}.</p>
     {error === BRAIN_NOT_COVERED ? <p className="cn-wk2-empty">{error}</p> : error ? <Failed what="the niche patterns" detail={error} onRetry={onRetry} /> : !data ? <Skeleton lines={3} label="Reading niche patterns" /> : <>
       {!top.length && !bottom.length ? <p className="cn-wk2-empty">Not enough niche posts yet: each kind needs at least 25.</p> : <div className="cn-pattern-groups">
-        <div><h3>Took off more often</h3>{top.length ? list(top) : <p>None stands out yet.</p>}</div>
-        <div><h3>Took off less often</h3>{bottom.length ? list(bottom) : <p>None stands out yet.</p>}</div>
+        <div><h3>Took off more often</h3>{top.length ? list(top, 'up') : <p>None stands out yet.</p>}</div>
+        <div><h3>Took off less often</h3>{bottom.length ? list(bottom, 'down') : <p>None stands out yet.</p>}</div>
       </div>}
       <p className="cn-read-note">A post took off when it got at least 40 likes and three times what its author usually gets. This describes the niche. It is no promise for one post.</p>
       <div className="cn-pattern-check"><b>Checked on newer posts</b><p>{h ? checkText(h) : 'Not checked on newer posts yet.'}</p></div>

@@ -69,10 +69,10 @@ html.brief-motion-off .sl4 *,html.brief-motion-subtle .sl4 .sl-join::after{anima
    Sales Command Center v5 — Cross-Lane Pulse Strip, Balanced 3-Pane Grid,
    Single-Line Segments, Interactive Sparkline, Talk Balance Bar & Focus Tabs
    ========================================================================== */
-.sl4-desk { grid-template-columns: minmax(250px, 26%) minmax(230px, 24%) minmax(0, 1fr); }
-.sl4-segments .ds-seg-item { padding: 6px 5px; }
+.sl4-desk { grid-template-columns: minmax(250px, 25%) minmax(264px, 26%) minmax(0, 1fr); }
+.sl4-segments .ds-seg-item { padding: 6px 6px; flex: 1 1 auto; }
 .sl4-segments .ds-seg-item > span { white-space: nowrap; }
-.sl5-seg-lbl { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12px; }
+.sl5-seg-lbl { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 11.5px; }
 .sl5-seg-lbl b { font-weight: 600; opacity: .78; font-variant-numeric: tabular-nums; }
 
 /* Header tools & compact More menu */
@@ -133,7 +133,8 @@ html.brief-motion-off .sl4 *,html.brief-motion-subtle .sl4 .sl-join::after{anima
 
 .sl5-lane-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .sl5-kpi { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.sl5-kpi-val { font: 650 15px/1.15 var(--m); color: var(--t1); font-variant-numeric: tabular-nums; }
+.sl5-kpi-val { display: inline-flex; align-items: baseline; gap: 4px; font: 650 15px/1.15 var(--m); color: var(--t1); font-variant-numeric: tabular-nums; }
+.sl5-kpi-delta { font-style: normal; font: 600 10.5px/1 var(--m); padding: 1px 4px; border-radius: 4px; background: var(--ds-sev-clear-soft); color: var(--ds-sev-clear-ui); }
 .sl5-kpi-lbl { font-size: 10.5px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .sl5-quick-rails { display: flex; flex-direction: column; gap: 5px; justify-content: space-between; }
