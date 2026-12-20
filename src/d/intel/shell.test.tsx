@@ -487,3 +487,60 @@ describe('Benchmarks', () => {
     expect(await screen.findByText(study.title)).toBeTruthy()
   })
 })
+
+describe('Weekly review', () => {
+  const edit = { id: 'a', lane: 'ivan', kind: 'edit', focus: 'multiple_questions', before: 'One? Two?', after: 'One?' }
+  const reply = { id: 'b', lane: 'risedtc', kind: 'reply', focus: 'overview', before: 'Can you share an overview?' }
+  const batch = (...items: unknown[]) => ({ week: '2026-12-20', items })
+  it('links from the desk without carrying over the open card', async () => {
+    const {navigate} = page('#exp/d/intel?card=abc')
+    fireEvent.click(await screen.findByRole('button', {name:'Weekly review'}))
+    expect(navigate).toHaveBeenCalledWith('#exp/d/intel?view=weekly')
+  })
+  it.each(['phone', 'desktop'] as const)('saves the decision before revealing the reply on %s', async layout => {
+    const first = { ...edit, decision: 'preference' }
+    h.other = (_, args) => {
+      if (args.p_choice === 'preference') return batch(first, reply)
+      if (args.p_choice === 'required') return batch(first, { ...reply, after: 'Friday works!' })
+      if (args.p_choice === 'skip') return batch(first, { ...reply, decision: 'skip' })
+      return batch(edit, reply)
+    }
+    page('#exp/d/intel?view=weekly&card=abc', layout)
+    await screen.findByText('One? Two?')
+    expect(intelCalls()).toEqual(['intel_weekly_v1'])
+    expect(screen.queryByText(/Copy .+ for T3/)).toBeNull()
+    fireEvent.click(screen.getByText(/Keep follow-ups/))
+    fireEvent.click(screen.getByText('Save and continue'))
+    await screen.findByText(reply.before)
+    expect(screen.queryByText('Friday works!')).toBeNull()
+    fireEvent.click(screen.getByText('Yes, needed here'))
+    fireEvent.click(screen.getByText('Save and show reply'))
+    await screen.findByText('Friday works!')
+    fireEvent.click(screen.getByText('Skip'))
+    await screen.findByText('1 answered · 1 skipped')
+    expect(h.calls.filter(c=>c.name === 'intel_weekly_v1').map(c=>c.args)).toEqual([
+      {}, {p_id:'a',p_choice:'preference'}, {p_id:'b',p_choice:'required'}, {p_id:'b',p_choice:'skip'},
+    ])
+    expect(JSON.stringify(localStorage)).not.toContain(reply.before)
+  })
+  it('reloads a saved step after an uncertain write without submitting it again', async () => {
+    h.other = (_,args) => args.p_id ? null : batch(reply)
+    page('#exp/d/intel?view=weekly')
+    fireEvent.click(await screen.findByText('Yes, needed here'))
+    fireEvent.click(screen.getByText('Save and show reply'))
+    const retry = await screen.findByText('Reload review')
+    h.other = () => batch({...reply, after: 'Saved reply'})
+    fireEvent.click(retry)
+    await screen.findByText('Saved reply')
+    expect(h.calls.filter(c=>c.args.p_choice)).toHaveLength(1)
+    expect(screen.getByText('No, still owed')).toBeTruthy()
+  })
+  it('distinguishes an empty week from an unavailable review', async () => {
+    h.other = () => null
+    page('#exp/d/intel?view=weekly')
+    const retry = await screen.findByText('Reload review')
+    h.other = () => batch()
+    fireEvent.click(retry)
+    await screen.findByText('No examples to review yet')
+  })
+})

@@ -67,7 +67,7 @@ export function chipText(r: IntelRow): string {
 export function viewOf(q: URLSearchParams): IntelView {
   const v = q.get('view')
   if (v === 'classic' || q.has('tab')) return 'classic'
-  return v === 'library' || v === 'benchmarks' ? v : 'desk'
+  return v === 'library' || v === 'benchmarks' || v === 'weekly' ? v : 'desk'
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)

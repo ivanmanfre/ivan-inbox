@@ -9,6 +9,7 @@ import { Sheet } from '../ui/Sheet'
 import { Skeleton } from '../ui/states'
 import { warsawDayTime } from '../ui/time'
 import { useToast } from '../ui/toast'
+import WeeklyReview from './WeeklyReview'
 import Benchmarks from './Benchmarks'
 import CardPane from './CardPane'
 import { Classic } from './Classic'
@@ -26,7 +27,7 @@ import './intel.css'
 // view=library = the Library, view=classic or any tab key = the old lists. A failed read never swaps the page:
 // it shows the saved copy with a line, or the Failed state with a link to the old lists.
 // Reads: intel_desk_v1 (useIntelLive), intel_library_v1, intel_card_v1, intel_note_body_v1 (db/20261212_intel_rpcs.sql).
-// The new views write nothing. A pass records through ~/.claude/intel-feed/bin/intel-pass.
+// Weekly review records private decisions via intel_weekly_v1. A card pass records through ~/.claude/intel-feed/bin/intel-pass.
 
 export default function IntelPage(p: PlaceProps) {
   return viewOf(p.route.query) === 'classic' ? <Classic {...p} /> : <IntelShell {...p} />
@@ -59,7 +60,9 @@ function copyByCommand(text: string): boolean {
 function IntelShell({ layout, route, navigate }: PlaceProps) {
   const view = viewOf(route.query)
   const benchmarking = view === 'benchmarks'
-  const live = useIntelLive(!benchmarking)
+  const weekly = view === 'weekly'
+  const standalone = weekly || benchmarking
+  const live = useIntelLive(!standalone)
   const toast = useToast()
   const routeKey = route.query.toString()
 
@@ -143,6 +146,7 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
   // A new loader (a new function) is what makes the pane read again.
   const [loadCard, setLoadCard] = useState<LoadCard>(() => makeLoader())
   const recheck = useCallback(() => {
+    if (standalone) return
     const id = query.current.get('card')
     if (!id) return
     void fetchCard(id).then(d => {
@@ -153,13 +157,13 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
       held.current = { id, sig, fresh: d }
       setLoadCard(() => makeLoader())
     })
-  }, [makeLoader])
+  }, [makeLoader, standalone])
   useOnFront(recheck)
 
   // Keys, Mac only: c copies, / focuses the Library search, Escape closes the pane. Nothing else is bound.
   // A handled key is marked (preventDefault) so the frame's own key layer leaves it alone.
   useEffect(() => {
-    if (layout !== 'desktop') return
+    if (weekly || layout !== 'desktop') return
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
       const t = e.target as HTMLElement | null
@@ -181,15 +185,15 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [layout, close])
+  }, [layout, close, weekly])
 
   const snap = live.snap
-  useReportFailed('intel', !benchmarking && live.failed ? 1 : 0)
+  useReportFailed('intel', !standalone && live.failed ? 1 : 0)
 
   // Every hook is above this line. From here on it is drawing only.
-  const go = (to: 'desk' | 'library' | 'benchmarks') => {
+  const go = (to: 'desk' | 'library' | 'benchmarks' | 'weekly') => {
     const q = new URLSearchParams(query.current)
-    if (to === 'benchmarks') q.delete('card')
+    if (to === 'benchmarks' || to === 'weekly') q.delete('card')
     if (to !== 'desk') q.set('view', to)
     else q.delete('view')
     navigate(dHash('intel', null, q))
@@ -199,6 +203,7 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
   const tabs = (
     <nav className="its-tabs" aria-label="Intel views">
       <button type="button" className={view === 'desk' ? 'its-on' : ''} aria-current={view === 'desk' ? 'page' : undefined} onClick={() => go('desk')}>Desk</button>
+      <button type="button" className={weekly ? 'its-on' : ''} aria-current={weekly ? 'page' : undefined} onClick={() => go('weekly')}>Weekly review</button>
       <button type="button" className={view === 'library' ? 'its-on' : ''} aria-current={view === 'library' ? 'page' : undefined} onClick={() => go('library')}>Library</button>
       <button type="button" className={benchmarking ? 'its-on' : ''} aria-current={benchmarking ? 'page' : undefined} onClick={() => go('benchmarks')}>Benchmarks</button>
       <a className="its-old" href={CLASSIC_HASH} onClick={toClassic}>Old lists</a>
@@ -231,7 +236,9 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
   )
 
   let body
-  if (benchmarking) {
+  if (weekly) {
+    body = <WeeklyReview />
+  } else if (benchmarking) {
     body = <Benchmarks key={routeKey} initial={route.query} patch={patch} searchRef={searchRef} />
   } else if (view === 'library') {
     // The key is the address of the last real navigation: a link to other filters mounts a Library that reads them.
@@ -257,16 +264,16 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
     body = <Skeleton lines={8} label="Reading intel" />
   }
 
-  const pane = !benchmarking && openId
+  const pane = !standalone && openId
     ? <CardPane key={openId} id={openId} layout={layout} loadCard={loadCard} loadNote={fetchNoteBody} onClose={close} onCopy={copy} />
     : null
 
   return (
     <div className={`its-page its-${layout}`}>
-      <AnswerRow title={benchmarking ? 'Intel' : snap ? deskTitle(snap) : 'Intel'} sub={!benchmarking && snap ? (view === 'library' ? librarySub(snap) : deskSub(snap)) || undefined : undefined} />
+      <AnswerRow title={standalone ? 'Intel' : snap ? deskTitle(snap) : 'Intel'} sub={!standalone && snap ? (view === 'library' ? librarySub(snap) : deskSub(snap)) || undefined : undefined} />
       {tabs}
       <div className={`its-main${pane && layout === 'desktop' ? ' its-has-pane' : ''}`}>
-        <div className="its-list" onCopy={benchmarking ? undefined : onCopyEvent}>{!benchmarking && staleLine}{!benchmarking && handBox}{body}</div>
+        <div className="its-list" onCopy={standalone ? undefined : onCopyEvent}>{!standalone && staleLine}{!standalone && handBox}{body}</div>
         {pane && layout === 'desktop' && <aside className="its-pane" aria-label="Card">{pane}</aside>}
       </div>
       {layout === 'phone' && <Sheet open={pane != null} onClose={close} title="Card" side="bottom" className="its-sheet">{pane}</Sheet>}

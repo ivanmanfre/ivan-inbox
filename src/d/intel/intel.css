@@ -81,7 +81,7 @@ button.it-title{background:none;border:0;padding:0;margin:0;text-align:left;curs
    Tokens only, so the injected dark class swaps it with no extra rule. Nothing of ours is fixed to the top:
    the frame keeps its 52pt band and the bell slot. ---- */
 .its-page{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
-.its-tabs{flex:none;display:flex;align-items:center;gap:6px;min-width:0;padding:8px 16px;border-bottom:1px solid var(--line)}
+.its-tabs{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;padding:8px 16px;border-bottom:1px solid var(--line)}
 .its-tabs button{height:32px;padding:0 12px;border:1px solid transparent;border-radius:var(--r1);background:none;color:var(--t2);font:500 13px var(--f);cursor:pointer}
 .its-tabs button:hover{color:var(--t1)}
 .its-tabs button.its-on{background:var(--p3);color:var(--t1);border-color:var(--line2)}
