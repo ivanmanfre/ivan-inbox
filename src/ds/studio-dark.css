@@ -1,0 +1,254 @@
+/* ==========================================================================
+   src/ds/studio-dark.css — Canonical Studio Noir Dark Mode for Standalone Web,
+   iPhone PWA, and Native IOS WebViews (`html.inbox-native-dark`).
+
+   Mirrors the native SwiftUI Studio Noir palette pixel-for-pixel (#100F0D
+   obsidian canvas, #171614 warm charcoal surfaces, #F3F1EC alabaster ink,
+   #E04A2F signal accent) so the web inbox and Mac/iOS apps share one flagship
+   visual system while keeping Daylight Oxygen 100% intact when Light is picked.
+   ========================================================================== */
+
+html.inbox-native-dark,
+html.inbox-native-dark body,
+html.inbox-native-dark.d-root,
+html.inbox-native-dark.d-root body {
+  background: #100F0D;
+  color: #F3F1EC;
+  color-scheme: dark;
+}
+
+html.inbox-native-dark[data-skin-on~='tokens'],
+html.inbox-native-dark {
+  color-scheme: dark;
+  --ds-text: #F3F1EC;
+  --ds-text-2: #B3ADA3;
+  --ds-text-3: #807A70;
+  --ds-text-4: #807A70;
+  --ds-nav-text: #B3ADA3;
+  --ds-nav-text-on: #F3F1EC;
+  --ds-accent: #F3F1EC;
+  --ds-signal: #E04A2F;
+  --ds-signal-soft: rgba(224,74,47,.16);
+  --ds-accent-ui: #F3F1EC;
+  --ds-accent-hover: #DCD7CD;
+  --ds-accent-deep: #FFFFFF;
+  --ds-accent-ink: #12110F;
+  --ds-accent-ring: #F3F1EC;
+  --ds-focus: #E04A2F;
+  --ds-accent-soft: #26231F;
+  --ds-accent-line: rgba(243,239,230,.18);
+  --ds-hairline-strong: rgba(243,239,230,.18);
+  --ds-linen: #181614;
+  --ds-line: rgba(243,239,230,.09);
+  --ds-line-strong: rgba(243,239,230,.16);
+  --ds-line-3: rgba(243,239,230,.24);
+  --ds-hairline: #282521;
+  --ds-canvas: #100F0D;
+  --ds-sticky: #100F0D;
+  --ds-ground: #0B0A09;
+  --ds-ground-web: #0B0A09;
+  --ds-surface-1: #171614;
+  --ds-surface-2: #1F1D1A;
+  --ds-surface-3: #282521;
+  --ds-seg-on: #9B958B;
+  --ds-gap-fill: #26231F;
+  --ds-sev-clear-ui: #4ADE80;
+  --ds-sev-clear-soft: rgba(74,222,128,.14);
+  --ds-sev-attention-ui: #F5B749;
+  --ds-sev-attention-soft: rgba(245,183,73,.14);
+  --ds-sev-urgent-ui: #FF6B61;
+  --ds-sev-urgent-soft: rgba(255,107,97,.15);
+  --ds-info-ui: #6EB4FF;
+  --ds-info-soft: rgba(110,180,255,.15);
+  --ds-scrim: rgba(0,0,0,.62);
+  --ds-selection: rgba(243,239,230,.14);
+  --ds-wash: rgba(243,239,230,.05);
+  --ds-wash-strong: rgba(243,239,230,.09);
+  --ds-glass-pane: #171614;
+  --ds-glass-large: #171614;
+  --ds-glass-rail: rgba(20,19,17,.94);
+  --ds-glass-chrome: rgba(20,19,17,.82);
+  --ds-fill-hover: rgba(243,239,230,.07);
+  --ds-fill-sel: #282521;
+  --ds-fill-tab: #2A2723;
+  --ds-hi: inset 0 1px 0 rgba(255,255,255,.04);
+  --ds-shadow-sel: 0 2px 6px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.05);
+  --ds-shadow-soft: 0 2px 8px rgba(0,0,0,.28);
+  --ds-shadow-float: 0 12px 40px rgba(0,0,0,.55);
+  --ds-glass-fill: linear-gradient(135deg, rgba(28,26,23,.92), rgba(20,19,17,.94));
+  --ds-glass-insets: inset 0 1px 0 rgba(255,255,255,.06);
+  --ds-chip-face: linear-gradient(#24221E, #1D1B18) padding-box, linear-gradient(rgba(243,239,230,.10), rgba(243,239,230,.18)) border-box;
+  --ds-chip-shadow: 0 1px 2px rgba(0,0,0,.35);
+  --ds-chip-overlay: linear-gradient(rgba(255,255,255,.03), rgba(255,255,255,.06));
+  --ds-well-shadow: inset 0 1px 2px rgba(0,0,0,.35), inset 0 0 0 1px rgba(243,239,230,.08);
+  --ds-well-fill: #141311;
+  --ds-cap-shadow: 0 1px 0 rgba(0,0,0,.4), inset 0 0 0 1px rgba(243,239,230,.10);
+}
+
+html.inbox-native-dark .d-app {
+  --bg: #100F0D;
+  --p1: #171614;
+  --p2: #1F1D1A;
+  --p3: #282521;
+  --line: rgba(243,239,230,.09);
+  --line2: rgba(243,239,230,.16);
+  --strong: rgba(243,239,230,.24);
+  --t1: #F3F1EC;
+  --t2: #B3ADA3;
+  --t3: #807A70;
+  --sel: #26231F;
+  --selT: #F3F1EC;
+  --selT2: #B3ADA3;
+  --lime: #4ADE80;
+  --limeD: rgba(74,222,128,.32);
+  --warn: #F5B749;
+  --crit: #FF6B61;
+  --critT: #FF8A80;
+  background: #100F0D;
+  color: #F3F1EC;
+}
+
+/* Standalone Desktop Web Cockpit Frame (matching Mac Catalyst IOS.app) */
+html.inbox-native-dark[data-skin-on~='shell']:not(.brief-native) .d-app.d-desktop {
+  padding: 10px;
+  gap: 8px;
+  background:
+    radial-gradient(900px 600px at 0% 0%, rgba(224,74,47,.06), transparent 65%),
+    #0B0A09;
+}
+
+html.inbox-native-dark[data-skin-on~='shell']:not(.brief-native) .d-desktop .d-side {
+  width: 212px;
+  background: #141311;
+  border: 1px solid rgba(243,239,230,.09);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 8px 28px rgba(0,0,0,.45);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.inbox-native-dark[data-skin-on~='shell']:not(.brief-native) .d-desktop .d-side.d-side-min {
+  width: 58px;
+}
+
+html.inbox-native-dark[data-skin-on~='shell']:not(.brief-native) .d-desktop .d-main,
+html.inbox-native-dark[data-skin-on~='shell']:not(.brief-native) .d-desktop > aside.d-claude {
+  background: #100F0D;
+  border: 1px solid rgba(243,239,230,.09);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 14px 44px rgba(0,0,0,.52);
+}
+
+html.inbox-native-dark .d-glide-sel {
+  background: #24211D;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 0 0 1px rgba(243,239,230,.10);
+}
+
+html.inbox-native-dark .d-glide-hov {
+  background: rgba(243,239,230,.05);
+  box-shadow: none;
+}
+
+/* Prominent Ask Claude cockpit button in web sidebar */
+html.inbox-native-dark[data-skin-on~='shell'] .d-desktop .d-nav .d-claude-key {
+  margin-top: 6px;
+  background: #F3F1EC;
+  color: #12110F;
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(0,0,0,.35);
+}
+html.inbox-native-dark[data-skin-on~='shell'] .d-desktop .d-nav .d-claude-key:hover {
+  background: #FFFFFF;
+  color: #12110F;
+}
+html.inbox-native-dark[data-skin-on~='shell'] .d-desktop .d-nav .d-claude-key .d-ico {
+  color: #12110F;
+}
+html.inbox-native-dark[data-skin-on~='shell'] .d-desktop .d-nav .d-claude-key .d-kh {
+  color: #4A463E;
+  border-color: rgba(18,17,15,.18);
+  background: rgba(18,17,15,.06);
+}
+
+/* Phone PWA Studio Noir surfaces (tab bar, top bar, sheets, cards) */
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone'] .d-app,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone'] .d-main {
+  background: #100F0D;
+  color: #F3F1EC;
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone'] :is(.d-dock, .po-tabbar, .po-bar, .d-phead) {
+  background: rgba(20,19,17,.90);
+  border-color: rgba(243,239,230,.10);
+  color: #F3F1EC;
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone'] :is(.d-sheet, .d-pn, .d-bell-pop, .d-pal) {
+  background: #171614;
+  color: #F3F1EC;
+  border-color: rgba(243,239,230,.12);
+}
+
+/* Controls, inputs, LinkedIn preview cards, scrollbars */
+html.inbox-native-dark input,
+html.inbox-native-dark textarea,
+html.inbox-native-dark select {
+  background-color: #1F1D1A;
+  color: #F3F1EC;
+  border-color: rgba(243,239,230,.16);
+}
+html.inbox-native-dark .cv2-li,
+html.inbox-native-dark .li-card {
+  background: #1C1B19;
+  color: #F3F1EC;
+  box-shadow: 0 0 0 1px rgba(243,239,230,.12);
+}
+html.inbox-native-dark .ds4 .ds2-pair .d-key.ds2-pressed .d-face {
+  background: #2A2723;
+  color: #F3F1EC;
+  box-shadow: 0 1px 3px rgba(0,0,0,.35), inset 0 0 0 1px rgba(243,239,230,.12);
+}
+html.inbox-native-dark .cv2-cal :is(.cv2-mc-acts, .cv2-cc-more) :is(.cv2-more, .cv2-qa-b) {
+  background: rgba(28,26,23,.92);
+  color: #B3ADA3;
+}
+html.inbox-native-dark .cv2-cal :is(.cv2-mc-acts, .cv2-cc-more) :is(.cv2-more, .cv2-qa-b):hover {
+  background: #282521;
+  color: #F3F1EC;
+}
+html.inbox-native-dark .xr-col-prev { background: #151412; }
+html.inbox-native-dark .xf-flag { background: #171614; border: 1px solid rgba(243,239,230,.09); }
+html.inbox-native-dark .d-health {
+  background: rgba(245,183,73,.10);
+  border-bottom: 1px solid rgba(245,183,73,.22);
+  color: #F5B749;
+}
+html.inbox-native-dark ::-webkit-scrollbar { width: 8px; height: 8px; }
+html.inbox-native-dark ::-webkit-scrollbar-thumb { background: rgba(243,239,230,.18); border-radius: 4px; }
+html.inbox-native-dark ::-webkit-scrollbar-track { background: transparent; }
+
+/* Theme toggle button in web sidebar footer */
+.d-side-theme {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--ds-line);
+  background: transparent;
+  color: var(--ds-text-2);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.d-side-theme:hover {
+  background: var(--ds-fill-hover);
+  color: var(--ds-text);
+  border-color: var(--ds-line-strong);
+}
+
+/* Cockpit section sub-labels inside sidebar nav */
+:root[data-skin-on~='shell'] .d-desktop .d-navsubgrp {
+  font: 500 10px/14px var(--f);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ds-text-3);
+  padding: 12px 10px 4px;
+  user-select: none;
+}

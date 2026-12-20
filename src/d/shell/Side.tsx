@@ -18,6 +18,7 @@ import { glideStyle, useNavGlide } from './useNavGlide'
 import { Glance } from './Glance'
 import { PlacesNode } from './PlacesNode'
 import { isBriefNative } from '../../ds/skin'
+import { useWebAppearance } from '../../ds/appearance'
 
 // The left panel, desktop, and the same content as the phone's drawer. Brand,
 // the seat names once (Ivan · Rise · Arch) over the count columns, one line per place with its per-seat numbers
@@ -136,18 +137,6 @@ function PlaceLink({ i, on, min }: { i: NavItem; on: boolean; min: boolean }) {
   )
 }
 
-// Content's pages are the tabs at the top of the page (the Mac app's sidebar has no children), so the
-// panel draws one link for Content and no list under it (daily-brief-trim Task 10.1).
-function ContentGroup({ i, min }: { i: NavItem; min: boolean }) {
-  const f = useFrame()
-  return (
-    <div className="d-navi">
-      <PlaceLink i={i} on={f.route.place === 'content'} min={min} />
-      <NavLineView item={i} />
-    </div>
-  )
-}
-
 /** The Claude key (daily-brief-trim Task 6.2): Claude left the nav, so the drawer opens from here or ⌘J.
  *  On the Claude workspace (the place, Brief 4 `claude` section) it goes to the composer, as ⌘J does. */
 function ClaudeKey() {
@@ -158,6 +147,33 @@ function ClaudeKey() {
       aria-describedby={pill ? 'd-claude-key-pill' : undefined} title="Claude (⌘J)" onClick={f.toggleClaude}>
       <DIcon name="claude" /><span>Claude</span><ClaudeWorking id="d-claude-key-pill" />
       {!pill && <kbd className="d-kh" aria-hidden="true">⌘J</kbd>}
+    </button>
+  )
+}
+
+function ThemeToggle() {
+  const { mode, toggle } = useWebAppearance()
+  if (isBriefNative()) return null
+  const isDark = mode === 'dark'
+  return (
+    <button
+      type="button"
+      className="d-side-theme"
+      data-verb="theme-toggle"
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={isDark ? 'Switch to Daylight mode' : 'Switch to Studio Noir dark mode'}
+      onClick={toggle}
+    >
+      {isDark ? (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      ) : (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+        </svg>
+      )}
     </button>
   )
 }
@@ -184,8 +200,10 @@ export function Side({ min = false, setMin }: { min?: boolean; setMin?: (m: bool
       {!min && <GroupHead />}
       <nav className="d-nav" data-glide={top.ready ? 'ready' : ''} ref={top.ref} onPointerOver={top.onPointerOver} onPointerLeave={top.onPointerLeave}>
         {pills(top)}
-        {main.map(i => i.id === 'content' ? <ContentGroup key={i.id} i={i} min={min} /> : (
+        {main.map(i => (
           <div key={i.id} className="d-navi">
+            {!min && i.id === 'ops' && <div className="d-navsubgrp" role="presentation">Operations</div>}
+            {!min && i.id === 'intel' && <div className="d-navsubgrp" role="presentation">Tools</div>}
             <PlaceLink i={i} on={f.route.place === i.id} min={min} />
             <NavLineView item={i} />
           </div>
@@ -212,6 +230,7 @@ export function Side({ min = false, setMin }: { min?: boolean; setMin?: (m: bool
           so the wordmark has the whole brand row. */}
       <div className="d-side-foot">
         <MeFooter />
+        <ThemeToggle />
         {setMin && (
           <button type="button" className="d-side-fold" data-verb="side-fold" aria-pressed={min}
             aria-label={fold} title={`${fold} (⌘\\)`} onClick={() => setMin(!min)}>

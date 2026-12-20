@@ -212,6 +212,102 @@ function Queue({ q }: { q: QueueRead }) {
   </section>
 }
 
+function CockpitKPIs({ h, seats }: { h: HomeData; seats: Seat[] }) {
+  // 1. Needs reply (all seats)
+  let replyKnown = 0, replyTotal = 0
+  for (const s of SEATS) {
+    const r = h.waiting[s]
+    if ('v' in r) { replyKnown++; replyTotal += r.v }
+  }
+  // 2. Today's sends (inv / cap across active cardSeats)
+  let invKnown = 0, invSent = 0, invCap = 0
+  for (const s of seats) {
+    const r = invites(h, s)
+    if ('v' in r) {
+      if (r.v.inv != null) { invKnown++; invSent += r.v.inv }
+      if (r.v.cap != null) invCap += r.v.cap
+    }
+  }
+  const sendPct = invCap > 0 ? Math.min(100, Math.round((invSent / invCap) * 100)) : 0
+  const litBlocks = invCap > 0 ? Math.min(12, Math.round((invSent / invCap) * 12)) : 0
+
+  // 3. Content next week
+  let contentKnown = 0, contentPosts = 0, gapSeats = 0
+  for (const s of seats) {
+    const r = h.content[s]
+    if ('v' in r) {
+      contentKnown++
+      contentPosts += r.v.n
+      if (r.v.below) gapSeats++
+    }
+  }
+
+  // 4. Ready stock
+  let readyKnown = 0, readyTotal = 0
+  let drySeat: string | null = null
+  for (const s of seats) {
+    const r = readyR(s, h)
+    if ('v' in r) {
+      readyKnown++
+      readyTotal += r.v.total
+      if (r.v.total === 0 && !drySeat) drySeat = SEAT_NAME[s]
+    }
+  }
+
+  return (
+    <section className="hm4-kpis" aria-label="Workspace overview" data-home-kpis>
+      <a className="hm4-kpi" href={dHash('dms')}>
+        <span className="hm4-kpi-l">Needs reply</span>
+        <span className="hm4-kpi-row">
+          <b className="hm4-kpi-v">{replyKnown > 0 ? replyTotal : '—'}</b>
+          {replyKnown > 0 && (
+            <em className={`hm4-kpi-tag ${replyTotal > 0 ? 'hm4-kpi-tag-sig' : 'hm4-kpi-tag-ok'}`}>
+              {replyTotal > 0 ? 'waiting' : 'all clear'}
+            </em>
+          )}
+        </span>
+        <span className="hm4-kpi-sub">Across all seats</span>
+      </a>
+
+      <a className="hm4-kpi" href={dHash('lanes')}>
+        <span className="hm4-kpi-l">Today’s sends</span>
+        <span className="hm4-kpi-row">
+          <b className="hm4-kpi-v">{invKnown > 0 ? invSent : '—'}</b>
+          {invCap > 0 && <span className="hm4-kpi-cap">of {invCap}</span>}
+          {invCap > 0 && <em className="hm4-kpi-pct">{sendPct}%</em>}
+        </span>
+        <span className="hm4-kpi-bars" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => (
+            <i key={i} className={i < litBlocks ? 'on' : undefined} />
+          ))}
+        </span>
+      </a>
+
+      <a className="hm4-kpi" href={dHash('content', 'calendar')}>
+        <span className="hm4-kpi-l">Next week</span>
+        <span className="hm4-kpi-row">
+          <b className="hm4-kpi-v">{contentKnown > 0 ? contentPosts : '—'}</b>
+          {contentKnown > 0 && (
+            <em className={`hm4-kpi-tag ${gapSeats > 0 ? 'hm4-kpi-tag-warn' : 'hm4-kpi-tag-ok'}`}>
+              {gapSeats > 0 ? `${gapSeats} ${gapSeats === 1 ? 'gap' : 'gaps'}` : 'covered'}
+            </em>
+          )}
+        </span>
+        <span className="hm4-kpi-sub">{contentKnown > 0 ? `${contentKnown} active lanes` : 'Reading schedule'}</span>
+      </a>
+
+      <a className="hm4-kpi" href={dHash('lanes')}>
+        <span className="hm4-kpi-l">Ready stock</span>
+        <span className="hm4-kpi-row">
+          <b className="hm4-kpi-v">{readyKnown > 0 ? readyTotal : '—'}</b>
+          {drySeat && <em className="hm4-kpi-tag hm4-kpi-tag-warn">{drySeat} 0 ready</em>}
+        </span>
+        <span className="hm4-kpi-sub">{readyKnown > 0 ? `${readyKnown} seats` : 'Reading stock'}</span>
+      </a>
+    </section>
+  )
+}
+
 export default function HomeV4({ layout }: PlaceProps) {
   // Grouped: the client cards in the group order (Ivan, SwishDM, ARCH, RISE); the old layout keeps its order.
   const sgHome = useSeatGroups()
@@ -227,6 +323,7 @@ export default function HomeV4({ layout }: PlaceProps) {
   const tasks = Boolean(ops.loadedAt || ops.error || opsStalled)
   return <div data-motion={motion} className={`hm4 hm4-${layout}`} data-d-scroll={layout==='desktop'?'':undefined} data-layout-v4="home">
     {layout==='desktop' && <AnswerRow title={answer(q)} />}{!online && <Offline since={null} />}
+    <CockpitKPIs h={h} seats={cardSeats} />
     <Queue q={q} />
     <HomeCard />
     <HotNow />

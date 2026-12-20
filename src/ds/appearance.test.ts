@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest'
+import { applyWebAppearance, readWebAppearance, setWebAppearance, toggleWebAppearance } from './appearance'
+
+afterEach(() => {
+  localStorage.clear()
+  document.documentElement.classList.remove('inbox-native-dark', 'brief-native')
+})
+
+describe('web Studio Noir appearance', () => {
+  it('defaults to Studio Noir dark mode on standalone web and updates theme-color', () => {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    meta.content = '#000000'
+    document.head.appendChild(meta)
+    try {
+      expect(readWebAppearance()).toBe('dark')
+      applyWebAppearance()
+      expect(document.documentElement.classList.contains('inbox-native-dark')).toBe(true)
+      expect(meta.content).toBe('#100F0D')
+
+      toggleWebAppearance()
+      expect(readWebAppearance()).toBe('light')
+      expect(document.documentElement.classList.contains('inbox-native-dark')).toBe(false)
+      expect(meta.content).toBe('#FAF9F7')
+    } finally {
+      meta.remove()
+    }
+  })
+
+  it('leaves native brief-native hosts untouched', () => {
+    document.documentElement.classList.add('brief-native')
+    setWebAppearance('dark')
+    expect(document.documentElement.classList.contains('inbox-native-dark')).toBe(false)
+  })
+})

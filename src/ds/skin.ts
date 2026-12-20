@@ -142,7 +142,8 @@ export function applySkin(layout: SkinLayout): Set<Section> {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
   if (meta) {
     if (!meta.dataset.base) meta.dataset.base = meta.content
-    meta.content = set.has('tokens') ? '#FAF9F7' : meta.dataset.base
+    const dark = root.classList.contains('inbox-native-dark')
+    meta.content = dark ? '#100F0D' : set.has('tokens') ? '#FAF9F7' : meta.dataset.base
   }
   const changed = skinAttr(current) !== attr
   current = set

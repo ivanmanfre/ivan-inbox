@@ -19,6 +19,7 @@ import { useRead, useRetryRead } from '../lanes/useRead'
 import { warsawDm } from '../ui/time'
 import { useDensity, useNativeMotion, usePush, useSound, useStoredTheme } from './prefs'
 import { isBriefNative } from '../../ds/skin'
+import { useWebAppearance } from '../../ds/appearance'
 import { fetchBoards, fetchDevices, fetchMoneyPlate } from './reads'
 import { hasMoneyCells, MoneyCells, Pair } from './parts'
 import { useSkin } from '../../ds/useSkin'
@@ -43,6 +44,7 @@ function SettingsHome({ layout, navigate }: PlaceProps) {
   const [density, setDensity] = useDensity()
   const nativeMotion = useNativeMotion()
   const [theme, resetTheme] = useStoredTheme()
+  const appearance = useWebAppearance()
   const brief = isBriefNative()
   const confirm = useDConfirm()
   const toast = useToast()
@@ -147,6 +149,11 @@ function SettingsHome({ layout, navigate }: PlaceProps) {
         </Row4>
       </Group>
       <Group label="Appearance" id="appearance">
+        {!brief && (
+          <Row4 title="Appearance" sub="Studio Noir dark mode or Daylight paper.">
+            <Pair name="Appearance" value={appearance.mode} options={[{ id: 'dark', label: 'Dark', verb: 'appearance-dark' }, { id: 'light', label: 'Light', verb: 'appearance-light' }]} onPick={v => appearance.setMode(v as 'dark' | 'light')} />
+          </Row4>
+        )}
         <Row4 title="Density">
           <Pair name="Density" value={density} options={[{ id: 'comfortable', label: 'Comfortable', verb: 'density-comfortable' }, { id: 'compact', label: 'Compact', verb: 'density-compact' }]} onPick={pickDensity} />
         </Row4>

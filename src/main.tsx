@@ -12,6 +12,8 @@ import App from './App.tsx'
 import { adoptPrefetchedInbox, adoptPrefetchedThread } from './lib/handoff'
 import { armUpdateReload } from './lib/updateReload'
 import { applySkin, skinHas, isBriefNative } from './ds/skin'
+import { applyWebAppearance } from './ds/appearance'
+import './ds/studio-dark.css'
 import { DESK_MQ, DESK_MQ_SHELL, initialSkinLayout } from './d/shell/layoutQuery'
 
 if (localStorage.getItem('inbox-theme') === 'light') {
@@ -65,6 +67,7 @@ document.documentElement.dataset.frame =
   const desk = initialSkinLayout(window.matchMedia(DESK_MQ).matches, isBriefNative() && window.matchMedia('(min-width: 720px) and (pointer: fine)').matches)
   applySkin(desk)
   if (desk === 'phone' && skinHas('shell') && window.matchMedia(DESK_MQ_SHELL).matches) applySkin('desktop')
+  applyWebAppearance()
 }
 
 // A new worker skips waiting and claims this page immediately (src/sw.ts) -- but a
