@@ -94,6 +94,10 @@
   scrollbar-width:none;
   flex:0 0 auto;
 }
+/* When a screen omits <Head> (e.g. embedded inside D's frame where native chrome
+   already draws the title), the leading bar sits at top:0 instead of shifting
+   down by --ds-header-h over the first line of .a-body. */
+.a-root > .a-bar:first-child{ top:0 }
 .a-bar::-webkit-scrollbar{ display:none }
 /* ELEVATION (2026-09-20) · ONE HAIRLINE UNDER THE CHROME, NOT THREE. A head, a
    search bar and a filter bar each drew their own bottom line, so every screen

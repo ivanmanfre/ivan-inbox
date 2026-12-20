@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   cleanStyleTitle, normalizeStyleKey, previewKey, previewKeyFor, previewsByStyle,
-  styleFamilyOf, styleKeysOf, MAX_PREVIEW_IMAGES, isStuckResource,
+  styleBlurbOf, styleFamilyOf, styleKeysOf, MAX_PREVIEW_IMAGES, isStuckResource,
   RESOURCE_TERMINAL_STATUSES, type Resource, type StylePrompt,
 } from './styles'
 import type { ContentDraft } from './content'
@@ -277,5 +277,48 @@ describe('isStuckResource', () => {
   })
   it('keeps the terminal set explicit', () => {
     expect(RESOURCE_TERMINAL_STATUSES).toEqual(['approved', 'published', 'live'])
+  })
+})
+
+describe('styleBlurbOf', () => {
+  it('prefers the Purpose section over template slots and boilerplate', () => {
+    const body = [
+      'The first fenced block is the complete template.',
+      '```',
+      'Create a single post image using the supplied context.',
+      'Post topic: {post_topic}',
+      'Post hook: {post_hook}',
+      '```',
+      '## Purpose',
+      'Visualize a transformation from a current state to a post-intervention state.',
+    ].join('\n')
+    expect(styleBlurbOf(body)).toBe(
+      'Visualize a transformation from a current state to a post-intervention state.',
+    )
+  })
+
+  it('prefers Intent sections over hoisted AI tells and voice guardrails', () => {
+    const body = [
+      '## AI TELLS — auto-reject if present',
+      'These are the highest-frequency Claude 4.x patterns.',
+      '## Before-After Intent',
+      'Show a real transformation. The BEFORE state is specific and painful — name the workflow.',
+    ].join('\n')
+    expect(styleBlurbOf(body)).toBe(
+      'Show a real transformation. The BEFORE state is specific and painful - name the workflow.',
+    )
+  })
+
+  it('skips template variable lines even when no Purpose heading exists', () => {
+    const body = [
+      'Create a single post image using the supplied context.',
+      'Post topic: {post_topic}',
+      'Post hook: {post_hook}',
+      'Key concept: {key_concept}',
+      'Editorial photograph of Ivan in a real working scene with natural light.',
+    ].join('\n')
+    expect(styleBlurbOf(body)).toBe(
+      'Editorial photograph of Ivan in a real working scene with natural light.',
+    )
   })
 })

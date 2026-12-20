@@ -118,6 +118,63 @@ export function cleanStyleTitle(title: string): string {
   return stripped.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
 }
 
+function stripBlurbMarkdown(line: string): string {
+  return line
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
+    .replace(/`/g, '')
+    .replace(/^[-*•]\s+/, '')
+    .replace(/\s*—\s*/g, ' - ')
+    .trim()
+}
+
+const STYLE_BOILERPLATE = /^(?:scope:|shared storage does not authorize|cross-client reuse|client scope:|the first fenced block is the complete template|keep supported substitutions intact|create a single post image using the supplied context|route first:|post topic:|post hook:|key concept:|image description:|every line of output must pass|these are the highest-frequency|version\s+\d|reskins the row|source of truth for tokens|```)/i
+const STYLE_TEMPLATE_SLOT = /\{[a-z0-9_]+\}/i
+const STYLE_RULE_LINE = /^(?:[-*_]\s*){3,}$/
+
+function isStyleCardProse(raw: string): boolean {
+  const s = raw.trim()
+  if (!s || s.startsWith('#') || s.startsWith('>') || STYLE_RULE_LINE.test(s)) return false
+  const clean = stripBlurbMarkdown(s)
+  if (!clean || STYLE_BOILERPLATE.test(clean) || STYLE_TEMPLATE_SLOT.test(clean)) return false
+  return true
+}
+
+function styleSectionProse(lines: string[], headingRe: RegExp): string[] {
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].trim().match(/^#{1,3}\s+(.+)$/)
+    if (!m || !headingRe.test(m[1])) continue
+    const out: string[] = []
+    for (let j = i + 1; j < lines.length; j++) {
+      const next = lines[j].trim()
+      if (/^#{1,3}\s+/.test(next)) break
+      if (isStyleCardProse(next)) {
+        out.push(stripBlurbMarkdown(next))
+        if (out.length >= 2) break
+      }
+    }
+    if (out.length > 0) return out
+  }
+  return []
+}
+
+// First ~2 meaningful editorial lines of a style prompt body, capped at 180 chars.
+// Prefers explicit Purpose / Intent sections so prompts fronted by template fences
+// or hoisted guardrail rules still describe what the style is for.
+export function styleBlurbOf(body: string | null): string | null {
+  if (!body) return null
+  const rawLines = body.split('\n')
+  const picked = styleSectionProse(rawLines, /^(?:\d+\.\s*)?(?:purpose\b|.*intent\b)/i)
+  const chosen = picked.length > 0
+    ? picked
+    : styleSectionProse(rawLines, /^(?:carousel\s+style|when to (?:use|choose))/i)
+  const lines = chosen.length > 0
+    ? chosen
+    : rawLines.filter(isStyleCardProse).map(stripBlurbMarkdown).slice(0, 2)
+  const s = lines.join(' ')
+  return s ? (s.length > 180 ? `${s.slice(0, 179)}…` : s) : null
+}
+
 export type StyleKeys = { structure: string[]; image: string[] }
 
 // Every style key a single draft claims, split by family. taxonomy is a jsonb

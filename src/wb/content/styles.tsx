@@ -19,7 +19,7 @@ import {
 import { useLanes } from '../../hooks/useLanes'
 import { clientOptions } from './laneChips'
 import {
-  cleanStyleTitle, previewKeyFor, previewsByStyle, type StylePrompt,
+  cleanStyleTitle, previewKeyFor, previewsByStyle, styleBlurbOf, type StylePrompt,
 } from '../../lib/styles'
 import {
   applyFilters, buildFacets, splitFacets, STYLE_PROMINENT, styleSpecs,
@@ -31,29 +31,6 @@ import { Bar, Body, Head, Screen } from '../kit'
 import { Failed, FilteredEmpty, PullIndicator } from './parts'
 import { FilterRow } from './filters'
 import './content.css'
-
-// The inline markdown a prompt body is written in. STRIPPED, never rendered:
-// this is a card blurb, not a document, and the shipped card printed
-// "**Version 3.0 — 2026-07-10 Black Box rewrite…**" asterisks and all.
-// A lone `_` is deliberately left alone — these bodies are full of snake_case
-// column names, and unpairing those would corrupt real values.
-function stripMarkdown(line: string): string {
-  return line.replace(/\*\*/g, '').replace(/__/g, '').replace(/`/g, '').trim()
-}
-
-// First ~2 meaningful non-heading lines of the prompt body, at most 180 characters.
-// Heading, rule, and repeated storage-scope boilerplate lines are DROPPED so
-// every card leads with its actual editorial style guidance.
-const SCOPE_LINE = /^(?:scope:|shared storage does not authorize|cross-client reuse|client scope:|the first fenced block is the complete template|keep supported substitutions intact|create a single post image using the supplied context|route first:|```)/i
-function blurbOf(body: string | null): string | null {
-  if (!body) return null
-  const lines = body.split('\n').map(l => l.trim())
-    .filter(l => l && !l.startsWith('#') && !l.startsWith('---'))
-    .map(stripMarkdown)
-    .filter(l => l && !SCOPE_LINE.test(l))
-  const s = lines.slice(0, 2).join(' ')
-  return s ? (s.length > 180 ? `${s.slice(0, 179)}…` : s) : null
-}
 
 // A Google Drive /file/…/view URL is a SHARE PAGE — HTML, not an image — so the
 // browser blocks it and the <img> draws the broken glyph. Six of the sixteen
@@ -69,7 +46,7 @@ function StyleCard({ p, preview }: {
   preview: { count: number; imageUrls: string[] } | undefined
 }) {
   const thumbs = preview ? preview.imageUrls.filter(drawableThumb) : []
-  const blurb = blurbOf(p.body)
+  const blurb = styleBlurbOf(p.body)
   return (
     <SectionCard
       label={p.family}

@@ -183,6 +183,12 @@
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-h b{font-size:14px;font-weight:600;color:#191919}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-h span{font-size:14px;color:#666}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-h small{display:block;font-size:13px;color:#666;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root.inbox-native-dark:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-h b{color:var(--ds-text,#F3F1EC)}
+:root.inbox-native-dark:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-h span,
+:root.inbox-native-dark:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-h small,
+:root.inbox-native-dark:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-see,
+:root.inbox-native-dark:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-r{color:var(--ds-text-2,#B3ADA3)}
+:root.inbox-native-dark:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-r{border-top-color:var(--ds-line,rgba(243,239,230,.12))}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-b{padding:8px 16px 8px;overflow-wrap:anywhere}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-b p{margin:0 0 20px;white-space:pre-line}
 :root:is([data-skin-on~='content'],:has(.pl2)) .cv2-li-b p:last-child{margin:0}
