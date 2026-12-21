@@ -281,7 +281,7 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
     const picks = pol.reads ? polandPicks(ivanRows ?? [], pol.reads, skip, now.getTime()) : []
     return {
       reads: pol.reads, failed: pol.failed, picks, hm: seatSlotOf(ivanRows ?? [], now.getTime()), reserved,
-      onTake: (d, at) => { void take({ id: d.id, status: d.status, viaVerdict: isBrainPost(d) && !verdicts?.has(d.id), poland: true }, at) },
+      onTake: (d, at) => { void take({ id: d.id, status: d.status, reviewed: d, viaVerdict: isBrainPost(d) && !verdicts?.has(d.id), poland: true }, at) },
     }
   }, [ivanOn, r, all, held, reserved, pol, ivanRows, now, take, verdicts])
 

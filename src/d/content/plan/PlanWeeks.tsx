@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { setScheduleDateAt } from '../../../lib/content'
+import { setScheduleDateAt, type DateSnapshot } from '../../../lib/content'
 import { moveSlotWeek, planDay, type BrainStrip, type PlanRead, type PlanWeek } from '../../../lib/contentPlan'
 import { useToast } from '../../ui/toast'
 import { useCalGestures } from '../calGestures'
@@ -182,14 +182,17 @@ export function PlanWeeks({ read, items: given, today, onOpen, onChanged, hover 
       const landed = dayIn(p.when, tz.name)
       hold({ day: landed, week: it.week })
       try {
-        const stored = await setScheduleDateAt(p.draftId, p.when)
+        let receipt: DateSnapshot | undefined
+        const stored = await setScheduleDateAt(p.draftId, p.when, {
+          lane: acct, expectedDate: p.prev, onReceipt: row => { receipt = row },
+        })
         const at = `${planDay(dayIn(stored, tz.name))} · ${hmIn(stored, tz.name)} ${tz.label}`
         toast.show({
           id: 'pl2-drop', message: `Moved to ${at}.`,
           sub: dayIn(stored, tz.name) !== landed ? 'The database stored a different day.' : hmIn(p.when, tz.name) !== hmIn(p.prev, tz.name) ? 'Its time already went by today, so it posts in an hour.' : ACCT_NAME[acct],
-          action: {
+          action: !receipt ? undefined : {
             label: 'Undo', verb: 'plan-drag-undo', run: () => {
-              void setScheduleDateAt(p.draftId, p.prev)
+              void setScheduleDateAt(p.draftId, p.prev, { lane: acct, draft: receipt! })
                 .then(() => toast.show({ id: 'pl2-drop', message: `Put back on ${planDay(dayIn(p.prev, tz.name))} · ${hmIn(p.prev, tz.name)} ${tz.label}.`, sub: ACCT_NAME[acct] }))
                 .catch(e => toast.show({ id: 'pl2-drop', message: moveError(e), tone: 'failed' }))
                 .finally(reread)

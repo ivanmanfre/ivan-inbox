@@ -142,7 +142,10 @@ describe('the On board tag and the post tags', () => {
     expect(postTagsOf(dated, 'risedtc')?.seat).toBeNull()
   })
   it('a dated card offers Remove date in its ⋯ menu and next to it, with Undo on the receipt', async () => {
-    writes.clearScheduleDate.mockResolvedValue(undefined)
+    writes.clearScheduleDate.mockImplementationOnce(async (_id, guard) => {
+      guard.onReceipt({ ...guard.draft, scheduled_at: null, updated_at: '2026-10-15T09:30:00.123456Z' })
+      return { pulled: false }
+    })
     const { data, items } = setup({ risedtc: [dated] })
     renderInFrame(<Calendar {...props} data={data} items={items} phone={false} pick="risedtc" />)
     fireEvent.click(document.querySelector('.cv2-mc[data-cal-id="supp"] [data-verb="card-more"]')!)
@@ -150,7 +153,7 @@ describe('the On board tag and the post tags', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Change date or time' })).toBeTruthy()
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Remove date' }))
     expect(await screen.findByText('Date removed.')).toBeTruthy()
-    expect(writes.clearScheduleDate).toHaveBeenCalledWith('supp', { draft: dated, lane: 'risedtc' })
+    expect(writes.clearScheduleDate).toHaveBeenCalledWith('supp', { draft: dated, lane: 'risedtc', onReceipt: expect.any(Function) })
     expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
   })
   it('Remove date that pulled a scheduled post of his says so, with no Undo (a put-back date would not queue it again)', async () => {
@@ -185,7 +188,10 @@ describe('a refused Undo', () => {
     const start = card.closest('[data-cal-day]')!
     const target = document.querySelector('.cal-day[data-cal-day="2026-10-22"]')!
     Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: vi.fn((x: number) => (x >= 200 ? target : start)) })
-    writes.setScheduleDateAt.mockResolvedValueOnce('2026-10-22T07:00:00.000Z')
+    writes.setScheduleDateAt.mockImplementationOnce(async (_id, at, guard) => {
+      guard.onReceipt({ ...guard.draft, scheduled_at: at, updated_at: '2026-10-15T09:30:00.123456Z' })
+      return at
+    })
     pointer(card, 'pointerdown', 100, 100); pointer(window, 'pointermove', 110, 100); pointer(window, 'pointermove', 220, 100); pointer(window, 'pointerup', 220, 100)
     fireEvent.click(card)
     expect(await screen.findByText(/^Moved to /)).toBeTruthy()

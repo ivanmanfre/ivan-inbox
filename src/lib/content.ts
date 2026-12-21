@@ -805,14 +805,19 @@ export async function fetchLaneProbe(lane: ContentLane): Promise<LaneProbe> {
 // scheduled_at + status='scheduled', or the explicit publish-now webhook.
 /** Approve for "Approve + schedule": only a draft still undated in review, never one archived, dated, published or
  *  deleted by the operator (deleteDraft moves those out of review) while the Undo was held (cross-review 2026-11-06). Zero rows is a refusal. */
-export async function approveReviewDraft(id: string): Promise<void> {
-  const { data, error } = await supabase.from('carousel_drafts')
+export async function approveReviewDraft(id: string, version: string): Promise<string> {
+  if (!version) throw new Error('Review the latest copy before approving.')
+  const { data, error, status } = await supabase.from('carousel_drafts')
     .update({ status: 'approved' })
-    .eq('id', id).is('client_id', null).eq('status', 'review')
+    .eq('id', id).is('client_id', null).eq('status', 'review').eq('updated_at', version)
     .is('published_at', null).is('scheduled_at', null)
-    .select('id')
+    .select('id,status,updated_at').abortSignal(AbortSignal.timeout(12000))
+  if (status === 0 || status >= 500) throw new Error('Couldn’t confirm the approval.')
   if (error) throw error
-  if (!data || data.length === 0) throw new Error('Not approved: this draft changed since it loaded (archived, dated or published).')
+  if (data?.length === 0) throw new Error('Not approved. This draft changed since you reviewed it.')
+  if (data?.length !== 1 || data[0].id !== id || data[0].status !== 'approved' ||
+      !data[0].updated_at || data[0].updated_at === version) throw new Error('Couldn’t confirm the approval.')
+  return data[0].updated_at
 }
 
 export async function approveDraft(id: string): Promise<void> {
@@ -1016,13 +1021,8 @@ export async function updateDraftBody(id: string, body: string, taxonomy: unknow
 // body has moved away from what the editor was opened on, the save STOPS and
 // hands both texts back.
 //
-// Two independent detectors, because we cannot see the table's triggers from an
-// anon key and must not depend on `updated_at` being maintained by one:
-//   1. a PRE-FLIGHT read of post_body — definitive, does not care about
-//      triggers, and catches the real case (an engine landing mid-edit);
-//   2. a compare-and-swap on `updated_at` in the UPDATE predicate — closes the
-//      read/write window IF the column is maintained, and is inert (never a
-//      false conflict) if it is not, because the value came from the same read.
+// Compare the text and the full database timestamp. A status or metadata
+// change with identical text is still a different version of the post.
 export type SaveConflict = {
   kind: 'conflict' | 'gone'
   /** What the database holds now. Null when the row is gone. */
@@ -1051,80 +1051,45 @@ async function captureBrainOrigin(id: string, taxonomy: unknown): Promise<void> 
   try { await captureOrigin(id) } catch { /* the server still detects the edit from the released hash */ }
 }
 
-/**
- * Save an edited body, refusing to clobber a body that moved underneath it.
- *
- * @param base  the post_body the editor was opened on — the compare half of the
- *              compare-and-swap. Pass what was LOADED, never what is displayed.
- * @param baseUpdatedAt the row's updated_at at load, or null to skip the CAS.
- * @param also  a Long / Short switch (lib/copyVersions) saves the body and the draft's kept versions in this
- *              ONE write: `sourceDetail` replaces source_detail, the write only lands while the row's
- *              updated_at is still `readAt` (the read the caller built sourceDetail and taxonomy from), and
- *              never on a published row. Typed edits pass nothing here.
- * @throws DraftSaveConflict when the stored body has moved, or the row is gone.
- */
+type BodyVersion = { post_body: string | null; updated_at: string | null }
+function conflictWith(row: BodyVersion | null): never {
+  throw new DraftSaveConflict({
+    kind: row ? 'conflict' : 'gone', theirs: row?.post_body ?? null, theirUpdatedAt: row?.updated_at ?? null,
+  })
+}
+
+function checkBodyVersion(row: BodyVersion | null, base: string | null, stamp: string | null) {
+  if (!row || !stamp || row.updated_at !== stamp || (row.post_body ?? '') !== (base ?? '')) conflictWith(row)
+}
+
 export async function saveDraftBody(
-  id: string,
-  body: string,
-  taxonomy: unknown,
-  base: string | null,
-  baseUpdatedAt: string | null,
+  id: string, body: string, taxonomy: unknown, base: string | null, baseUpdatedAt: string | null,
   also?: { sourceDetail: Record<string, unknown>; readAt: string },
-): Promise<void> {
-  // 1 — pre-flight. A `maybeSingle` so a deleted row is a fact, not an error.
-  const pre = await supabase.from('cb34_p2_safe_drafts')
-    .select('post_body, updated_at')
-    .eq('id', id).is('client_id', null)
-    .maybeSingle()
-  if (pre.error) throw pre.error
-  if (!pre.data) throw new DraftSaveConflict({ kind: 'gone', theirs: null, theirUpdatedAt: null })
-  const stored = (pre.data.post_body ?? null) as string | null
-  if ((stored ?? '') !== (base ?? '')) {
-    throw new DraftSaveConflict({
-      kind: 'conflict',
-      theirs: stored,
-      theirUpdatedAt: (pre.data.updated_at ?? null) as string | null,
-    })
+): Promise<string | void> {
+  const read = async () => {
+    const { data, error } = await supabase.from('cb34_p2_safe_drafts')
+      .select('post_body, updated_at, taxonomy').eq('id', id).is('client_id', null).abortSignal(AbortSignal.timeout(10000)).maybeSingle()
+    if (error) throw error
+    return data
   }
-
-  // 1b — a brain draft: store its current body as the pre-edit original before
-  // the first edit lands, so the server can tell what Ivan changed. Idempotent
-  // (first capture wins). Never blocks the edit: the server still detects the
-  // edit from the released hash.
-  await captureBrainOrigin(id, taxonomy)
-
-  // 2 — the write, gated on updated_at not having moved since the pre-flight
-  // read. Using the PRE-FLIGHT value (not the load-time one) keeps the CAS about
-  // the window this function owns; a bookkeeping write between load and now has
-  // already been forgiven by step 1, which compared the thing that matters.
-  const freshUpdatedAt = also ? also.readAt : (pre.data.updated_at ?? baseUpdatedAt) as string | null
-  let q = supabase.from('carousel_drafts')
-    .update({ post_body: body, taxonomy: stampHumanEdit(taxonomy), ...(also ? { source_detail: also.sourceDetail } : {}) })
-    .eq('id', id).is('client_id', null)
-  if (also) q = q.is('published_at', null)
-  if (freshUpdatedAt) q = q.eq('updated_at', freshUpdatedAt)
-  const { data, error } = await q.select('id')
+  const row = await read()
+  checkBodyVersion(row, base, baseUpdatedAt)
+  if (also && also.readAt !== row!.updated_at) conflictWith(row)
+  // Keep the latest metadata when the operator explicitly resolves a conflict.
+  const currentTaxonomy = 'taxonomy' in row! ? row!.taxonomy : taxonomy
+  await captureBrainOrigin(id, currentTaxonomy)
+  const { data, error, status } = await supabase.from('carousel_drafts')
+    .update({ post_body: body, taxonomy: stampHumanEdit(currentTaxonomy), ...(also ? { source_detail: also.sourceDetail } : {}) })
+    .eq('id', id).is('client_id', null).is('published_at', null)
+    .eq('updated_at', baseUpdatedAt!).select('id,updated_at').abortSignal(AbortSignal.timeout(12000))
+  if (status === 0 || status >= 500 || (!error && !Array.isArray(data))) throw new Error('Couldn’t confirm the save.')
   if (error) throw error
-  if (!data || data.length === 0) {
-    // Zero rows means the predicate stopped matching. Re-read to say WHICH of
-    // the two reasons it was, rather than blaming the operator's session for a
-    // race or a race for an RLS refusal.
-    const post = await supabase.from('cb34_p2_safe_drafts')
-      .select('post_body, updated_at')
-      .eq('id', id).is('client_id', null)
-      .maybeSingle()
-    if (!post.error && !post.data) {
-      throw new DraftSaveConflict({ kind: 'gone', theirs: null, theirUpdatedAt: null })
-    }
-    if (!post.error && post.data && ((post.data.post_body ?? '') !== (base ?? ''))) {
-      throw new DraftSaveConflict({
-        kind: 'conflict',
-        theirs: (post.data.post_body ?? null) as string | null,
-        theirUpdatedAt: (post.data.updated_at ?? null) as string | null,
-      })
-    }
+  if (!data?.length) {
+    checkBodyVersion(await read(), base, baseUpdatedAt)
     throw new Error('Save failed — the database did not accept the edit.')
   }
+  if (data.length !== 1 || !data[0]?.updated_at || data[0].updated_at === baseUpdatedAt || data[0].id !== id) throw new Error('Couldn’t confirm the save.')
+  return data[0].updated_at
 }
 
 // Delete, honestly. The RLS probe (2026-08-03) proved UPDATE on real rows but
@@ -1377,6 +1342,7 @@ export class ClientRpcError extends Error {
 // rather than being smoothed into a generic sentence — an unknown refusal is
 // still a fact and hiding its name makes it unsearchable.
 export const CLIENT_RPC_MESSAGES: Record<string, string> = {
+  version_conflict: 'This post changed. Reopen it to check the latest copy, date and status.',
   stale_draft: 'This draft changed. Open it again and review the latest copy before approving.',
   qa_blocked: 'QA is holding this draft. Resolve the recorded issues before putting it on Jonathan’s board.',
   unsupported_format: 'This format cannot go to the buffer from here.',
@@ -1509,184 +1475,138 @@ export async function scheduleDraftAt(id: string, publishAt: string): Promise<st
   return typeof r.scheduled_at === 'string' ? r.scheduled_at : publishAt
 }
 
-type DateGuard = {
-  draft: Pick<ContentDraft, 'id' | 'client_id' | 'status' | 'post_body' | 'scheduled_at' | 'board_visible' | 'updated_at' | 'published_at'>
+export type DateSnapshot = Pick<ContentDraft, 'id' | 'client_id' | 'status' | 'post_body' | 'scheduled_at' | 'board_visible' | 'updated_at' | 'published_at'>
+export type DateGuard = {
   lane: ContentLane
-  // If present, this is the actual result of the action being undone. A removal returns null.
-  undoFrom?: string | null
+  onReceipt?: (snapshot: DateSnapshot) => void
+} & ({ draft: DateSnapshot } | { expectedDate: string | null; expectedVersion?: string })
+
+function changedPost(): never {
+  throw new ClientRpcError('version_conflict', clientRpcMessage('version_conflict'))
 }
 
-// The date RPC has no version argument. A refresh may have promoted a private
-// draft to the board, turning a simple move into a publishing decision.
-async function verifyDateChange(id: string, { draft, lane, undoFrom }: DateGuard) {
-  const { data: current, error } = await supabase.from('cb34_p2_safe_drafts')
+function sameInstant(a: string | null, b: string | null) {
+  return a === null || b === null ? a === b : Date.parse(a) === Date.parse(b)
+}
+
+async function readDate(id: string): Promise<DateSnapshot | null> {
+  const { data, error } = await supabase.from('cb34_p2_safe_drafts')
     .select('id,client_id,status,post_body,scheduled_at,board_visible,updated_at,published_at')
-    .eq('id', id).maybeSingle()
+    .eq('id', id).abortSignal(AbortSignal.timeout(10000)).maybeSingle()
   if (error) throw new Error('Could not verify the current post. Refresh before changing its date.')
-  const expected = undoFrom === undefined ? draft.scheduled_at : undoFrom
-  const sameDate = expected === null ? current?.scheduled_at === null
-    : !!current?.scheduled_at && Date.parse(current.scheduled_at) === Date.parse(expected)
-  if (!current || id !== draft.id || id !== current.id || current.client_id !== draft.client_id ||
-      draftLane(current) !== lane || current.published_at !== null || draft.published_at ||
-      current.status !== draft.status || current.board_visible !== draft.board_visible ||
-      current.post_body !== draft.post_body || !sameDate ||
-      (undoFrom === undefined && (!draft.updated_at || current.updated_at !== draft.updated_at))) {
-    throw new Error('This post changed. Reopen it to check the latest date and status.')
+  return data
+}
+
+// Plan summaries have the account and prior date. Full editors and Undo
+// additionally pin the exact version reviewed, including fractional seconds.
+async function verifyDateChange(id: string, guard?: DateGuard) {
+  const row = await readDate(id)
+  if (!row || row.id !== id || !row.updated_at || row.published_at !== null ||
+      (guard && draftLane(row) !== guard.lane)) changedPost()
+  if (guard && 'draft' in guard) {
+    const d = guard.draft
+    if (id !== d.id || row.client_id !== d.client_id || d.published_at ||
+        row.status !== d.status || row.board_visible !== d.board_visible ||
+        row.post_body !== d.post_body || !sameInstant(row.scheduled_at, d.scheduled_at) ||
+        row.updated_at !== d.updated_at) changedPost()
+  } else if (guard && (!sameInstant(row.scheduled_at, guard.expectedDate) ||
+      (guard.expectedVersion !== undefined && row.updated_at !== guard.expectedVersion))) changedPost()
+  return row
+}
+
+async function changeDate(id: string, when: string | null, guard?: DateGuard) {
+  const before = await verifyDateChange(id, guard)
+  // A lost response can mean a committed transaction. Check once, never replay
+  // a write or issue an Undo token for an outcome inferred from a later read.
+  const recover = async () => {
+    const after = await readDate(id).catch(() => null)
+    const pull = when === null && draftLane(before) === 'ivan' && before.status === 'scheduled'
+    if (!after || after.id !== id || after.client_id !== before.client_id || after.published_at !== null ||
+        after.post_body !== before.post_body || after.board_visible !== before.board_visible ||
+        !after.updated_at || after.updated_at === before.updated_at || !sameInstant(after.scheduled_at, when) ||
+        (pull ? after.status !== 'review' : !(after.status === before.status ||
+          (when && before.board_visible && draftLane(before) !== 'ivan' && before.status === 'review' && after.status === 'scheduled')))) {
+      throw new Error('Couldn’t confirm the date. Refresh the post before trying again.')
+    }
+    return { at: after.scheduled_at, pulled: pull }
   }
-}
-
-/**
- * Move a draft's DATE, and nothing else. Either lane.
- *
- * The calendar's write path (db/032, live 2026-08-07). It is the same gate and
- * the same shape as scheduleDraftAt above, and the whole difference is what it
- * leaves alone:
- *
- *   operator_set_schedule_date(p_gate text, p_draft_id uuid, p_scheduled_at timestamptz)
- *     · gate first                                  -> 'bad_gate'
- *     · no such row                                 -> 'not_found'
- *     · status not in ('review','scheduled')        -> 'bad_status'
- *     · update set scheduled_at = p_scheduled_at
- *
- * So: no `status='scheduled'`, no `board_visible=true`, and NO client_id test —
- * a row that was not armed stays unarmed, a post that is not on the client's
- * board does not appear on it, and Ivan's own lane is accepted. That is why the
- * calendar can offer a move on both lanes without it being an arming action.
- *
- * scheduleDraftAt stays the ARMING call and keeps its own callers (the draft
- * pane's Schedule button): promoting a client post to the board is a real
- * decision, and this function deliberately cannot make it.
- *
- * @returns the `scheduled_at` the database ended up holding.
- * @throws ClientRpcError carrying the server's own refusal code.
- */
-export async function setScheduleDateAt(id: string, scheduledAt: string, guard?: DateGuard): Promise<string> {
-  if (guard) await verifyDateChange(id, guard)
-  const { data, error } = await supabase.rpc('operator_set_schedule_date', {
-    p_gate: CLIENT_OPS_GATE, p_draft_id: id, p_scheduled_at: scheduledAt,
-  })
+  const response = await Promise.resolve(supabase.rpc('operator_set_schedule_date_checked', {
+    p_gate: CLIENT_OPS_GATE, p_draft_id: id, p_scheduled_at: when,
+    p_expected_client_id: before.client_id, p_expected_updated_at: before.updated_at,
+  }).abortSignal(AbortSignal.timeout(12000))).catch(() => null)
+  if (!response || response.status === 0 || response.status >= 500) return recover()
+  const { data, error } = response
+  if (!error && data?.ok !== false && data?.ok !== true) return recover()
   const r = rpcOk(data, error)
-  return typeof r.scheduled_at === 'string' ? r.scheduled_at : scheduledAt
-}
-
-/**
- * Take the date back off a draft (the calendar's Remove date, and its Undo after
- * dating an undated post). The same gated RPC with a null date.
- *
- * Since 2026-11-14, on one of Ivan's own posts that is already Scheduled this is
- * a PULL: the queued copy is cancelled and the draft goes back to Review with no
- * date (before, the queued copy stayed and the post still went out). The answer
- * says so with `pulled: true`; a put-back date then does not re-queue it.
- */
-export async function clearScheduleDate(id: string, guard?: DateGuard): Promise<{ pulled: boolean }> {
-  if (guard) await verifyDateChange(id, guard)
-  const { data, error } = await supabase.rpc('operator_set_schedule_date', {
-    p_gate: CLIENT_OPS_GATE, p_draft_id: id, p_scheduled_at: null,
+  const at = r.scheduled_at
+  if ((r.id !== undefined && r.id !== id) || (r.client_id !== undefined && r.client_id !== before.client_id) ||
+      typeof r.updated_at !== 'string' || !r.updated_at || r.updated_at === before.updated_at ||
+      (when === null ? at !== null : typeof at !== 'string' || !Number.isFinite(Date.parse(at)))) return recover()
+  if (typeof r.status !== 'string' || !r.status || !(typeof r.board_visible === 'boolean' || r.board_visible === null)) return recover()
+  guard?.onReceipt?.({
+    ...before, updated_at: r.updated_at, scheduled_at: at as string | null,
+    status: r.status, board_visible: r.board_visible,
   })
-  return { pulled: rpcOk(data, error).pulled === true }
+  return { at: at as string | null, pulled: r.pulled === true }
 }
 
-export async function setBoardVisible(id: string, visible: boolean, reviewed?: Pick<ContentDraft, 'client_id' | 'updated_at'>): Promise<void> {
-  // Swish uses the exact timestamp Ivan reviewed; other lanes retain their existing write.
-  if (reviewed?.client_id === 'swishdm') {
-    const { data, error } = await supabase.rpc('swishdm_set_buffer_visibility', {
+export async function setScheduleDateAt(id: string, scheduledAt: string, guard?: DateGuard): Promise<string> {
+  return (await changeDate(id, scheduledAt, guard)).at!
+}
+
+// Removing an armed owner date pulls the queued post. Restoring the date
+// alone would not re-queue it, so callers must not offer Undo for that case.
+export async function clearScheduleDate(id: string, guard?: DateGuard): Promise<{ pulled: boolean }> {
+  return { pulled: (await changeDate(id, null, guard)).pulled }
+}
+
+export async function setBoardVisible(id: string, visible: boolean,
+  reviewed?: Pick<ContentDraft, 'client_id' | 'updated_at' | 'board_visible'>): Promise<string | void> {
+  if (!reviewed?.updated_at || !reviewed.client_id) changedPost()
+  const request = reviewed.client_id === 'swishdm'
+    ? supabase.rpc('swishdm_set_buffer_visibility', {
       p_draft_id: id, p_expected_updated_at: reviewed.updated_at, p_visible: visible,
     })
-    rpcOk(data, error)
-    return
+    : supabase.rpc('operator_set_board_visible_checked', {
+      p_gate: CLIENT_OPS_GATE, p_draft_id: id, p_visible: visible,
+      p_expected_client_id: reviewed.client_id, p_expected_updated_at: reviewed.updated_at,
+    })
+  const { data, error, status } = await request.abortSignal(AbortSignal.timeout(12000))
+  if (status === 0 || status >= 500 || (!error && typeof data?.ok !== 'boolean')) throw new Error('Couldn’t confirm the board change.')
+  const r = rpcOk(data, error)
+  if (typeof r.updated_at === 'string' && r.updated_at && r.board_visible === visible &&
+      (r.id === undefined || r.id === id) && (r.client_id === undefined || r.client_id === reviewed.client_id)) {
+    if (r.updated_at !== reviewed.updated_at) return r.updated_at
+    if (reviewed.client_id === 'swishdm' && r.unchanged === true) return
   }
-  const { data, error } = await supabase.rpc('operator_set_board_visible', {
-    p_gate: CLIENT_OPS_GATE, p_draft_id: id, p_visible: visible,
-  })
-  rpcOk(data, error)
+  throw new Error('Couldn’t confirm the board change.')
 }
 
-/**
- * Save an edited body on a CLIENT row, refusing to clobber a body that moved.
- *
- * Three steps, in this order for a reason:
- *
- *  1. PRE-FLIGHT read of post_body — the same definitive detector the Ivan
- *     lane's saveDraftBody uses, and the one that catches the real case (an
- *     engine landing a rewrite mid-edit).
- *
- *  2. STAMP taxonomy.human_edited FIRST, with a compare-and-swap on updated_at.
- *     Two things ride on the order:
- *       · the CAS closes the read/write window the gated RPC cannot close
- *         itself — it exposes no compare-and-swap of its own. updated_at is
- *         VERIFIED maintained on this table (a no-op PATCH on a client row
- *         moved it from 2026-07-27 to now, probe 2026-08-03), so this is a live
- *         detector here, not the inert fallback the Ivan-lane comment allows for;
- *       · once the flag is set, db/025's trigger refuses every service_role
- *         post_body write on this row — so the window between step 2 and step 3
- *         is protected rather than merely narrow.
- *     operator_edit_draft_body does not stamp this itself, so without step 2 a
- *     client-lane edit would be the ONLY edit in the app the regen guard does
- *     not cover.
- *
- *  3. The BODY write goes through the gated RPC, never a direct PATCH. RLS would
- *     allow the direct write (authenticated is FOR ALL using(true) on this
- *     table, verified live) — but the RPC carries two things a direct write
- *     throws away: the status guard that refuses an edit to an already-published
- *     client post, and the Operator entry it appends to agent_log.
- *
- * @param base the post_body the editor was opened on. Pass what was LOADED.
- * @throws DraftSaveConflict when the stored body moved, or the row is gone.
- * @throws ClientRpcError when the database refuses the edit.
- */
+// The gated edit and human_edited stamp commit together or neither does.
 export async function saveClientDraftBody(
-  id: string,
-  body: string,
-  taxonomy: unknown,
-  base: string | null,
-  baseUpdatedAt: string | null,
+  id: string, body: string, taxonomy: unknown, base: string | null, baseUpdatedAt: string | null,
   expectedClient?: Exclude<ContentLane, 'ivan'>,
-): Promise<void> {
-  const read = () => {
-    const lookup = supabase.from('cb34_p2_safe_drafts').select('post_body, updated_at').eq('id', id)
-    return (expectedClient ? lookup.eq('client_id', expectedClient) : lookup.not('client_id', 'is', null)).maybeSingle()
+): Promise<string | void> {
+  const read = async () => {
+    const lookup = supabase.from('cb34_p2_safe_drafts').select('post_body, updated_at, client_id, taxonomy').eq('id', id)
+    const { data, error } = await (expectedClient ? lookup.eq('client_id', expectedClient) : lookup.not('client_id', 'is', null)).abortSignal(AbortSignal.timeout(10000)).maybeSingle()
+    if (error) throw error
+    if (!data?.client_id || (expectedClient && expectedClient !== data.client_id)) conflictWith(null)
+    return data
   }
-  const pre = await read()
-  if (pre.error) throw pre.error
-  if (!pre.data) throw new DraftSaveConflict({ kind: 'gone', theirs: null, theirUpdatedAt: null })
-  const stored = (pre.data.post_body ?? null) as string | null
-  if ((stored ?? '') !== (base ?? '')) {
-    throw new DraftSaveConflict({
-      kind: 'conflict',
-      theirs: stored,
-      theirUpdatedAt: (pre.data.updated_at ?? null) as string | null,
-    })
-  }
-
-  // A brain draft: capture its pre-edit body first (see saveDraftBody, step 1b).
-  await captureBrainOrigin(id, taxonomy)
-
-  const freshUpdatedAt = (pre.data.updated_at ?? baseUpdatedAt) as string | null
-  let stamp = supabase.from('carousel_drafts')
-    .update({ taxonomy: stampHumanEdit(taxonomy) })
-    .eq('id', id)
-  stamp = expectedClient ? stamp.eq('client_id', expectedClient) : stamp.not('client_id', 'is', null)
-  if (freshUpdatedAt) stamp = stamp.eq('updated_at', freshUpdatedAt)
-  const stamped = await stamp.select('id')
-  if (stamped.error) throw stamped.error
-  if (!stamped.data || stamped.data.length === 0) {
-    // The predicate stopped matching between the read and the write. Say WHICH
-    // of the two reasons it was rather than blaming a race for an RLS refusal.
-    const post = await read()
-    if (!post.error && !post.data) {
-      throw new DraftSaveConflict({ kind: 'gone', theirs: null, theirUpdatedAt: null })
-    }
-    throw new DraftSaveConflict({
-      kind: 'conflict',
-      theirs: (post.data?.post_body ?? null) as string | null,
-      theirUpdatedAt: (post.data?.updated_at ?? null) as string | null,
-    })
-  }
-
-  const { data, error } = await supabase.rpc('operator_edit_draft_body', {
+  const row = await read()
+  checkBodyVersion(row, base, baseUpdatedAt)
+  await captureBrainOrigin(id, 'taxonomy' in row ? row.taxonomy : taxonomy)
+  const { data, error, status } = await supabase.rpc('operator_edit_draft_body_checked', {
     p_gate: CLIENT_OPS_GATE, p_draft_id: id, p_body: body,
-  })
-  rpcOk(data, error)
+    p_expected_client_id: row.client_id, p_expected_updated_at: row.updated_at,
+  }).abortSignal(AbortSignal.timeout(12000))
+  if (status === 0 || status >= 500 || (!error && typeof data?.ok !== 'boolean')) throw new Error('Couldn’t confirm the save.')
+  if (data?.error === 'version_conflict') conflictWith(await read())
+  const r = rpcOk(data, error)
+  if (typeof r.updated_at === 'string' && r.updated_at && r.updated_at !== row.updated_at &&
+      (r.id === undefined || r.id === id) && (r.client_id === undefined || r.client_id === row.client_id)) return r.updated_at
+  throw new Error('Couldn’t confirm the save.')
 }
 
 /**

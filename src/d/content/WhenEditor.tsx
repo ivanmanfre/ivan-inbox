@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKey } from 'react'
 import { createPortal } from 'react-dom'
-import { clearScheduleDate, setScheduleDateAt, type ContentDraft } from '../../lib/content'
+import { clearScheduleDate, setScheduleDateAt, type DateSnapshot, type ContentDraft } from '../../lib/content'
 import { dateUncertain, plainWhy } from './calWhy'
 import { monthLabel } from '../../lib/calendarItems'
 import { moveConfirmCopy, movePublishesForClient } from '../../wb/content/moveConfirm'
@@ -39,13 +39,14 @@ export type WhenProps = {
   /** After a write: the stored day, so the calendar can hold it until the re-read agrees ('' = no date). null = let go of the held day, the write did not happen. */
   onMoved?: (id: string, day: string | null) => void
   /** A tap on a day saves at once (the phone sheet, the Review day picker). */
+  onSavingChange?: (saving: boolean) => void
   commitOnPick?: boolean
 }
 
 const ymOf = (key: string) => ({ y: Number(key.slice(0, 4)), m: Number(key.slice(5, 7)) - 1 })
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 
-export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap = null, onClose, onDone, onPreview, onMoved, commitOnPick = false }: WhenProps) {
+export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap = null, onClose, onDone, onPreview, onMoved, onSavingChange, commitOnPick = false }: WhenProps) {
   const toast = useToast()
   const confirm = useDConfirm()
   const tz = LANE_TZ[lane]
@@ -59,7 +60,14 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
   const [bad, setBad] = useState(false)
   const [month, setMonth] = useState(() => ymOf(initialDay ?? from ?? today))
   const [list, setList] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busy, setSaving] = useState(false)
+  const saving = useRef(false)
+  const setBusy = (value: boolean) => {
+    saving.current = value
+    setSaving(value)
+    onSavingChange?.(value)
+    if (value) setList(false)
+  }
   const [err, setErr] = useState('')
   const [unconfirmed, setUnconfirmed] = useState(false)
   // A background refresh must not silently replace the version that populated the controls.
@@ -68,10 +76,17 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
     opened.client_id !== r.client_id || opened.scheduled_at !== r.scheduled_at ||
     opened.status !== r.status || opened.board_visible !== r.board_visible || opened.published_at !== r.published_at
   const locked = unconfirmed || changed
+  // If the refresh removes this post from its account, the inline error
+  // disappears with the sheet. Carry the warning out only in that case.
+  const warning = useRef<(() => void) | null>(null)
+  useEffect(() => () => { warning.current?.() }, [])
   const writeError = (e: unknown, reason: string) => {
-    if (!dateUncertain(e)) { setErr(`${reason} ${plainWhy(e)}`); return }
-    setErr(`Couldn’t confirm the date. ${plainWhy(e)}`)
+    const stale = e instanceof Error && /this post changed/i.test(e.message)
+    if (!stale && !dateUncertain(e)) { setErr(`${reason} ${plainWhy(e)}`); return }
+    const message = stale ? plainWhy(e) : `Couldn’t confirm the date. ${plainWhy(e)}`
+    setErr(message)
     setUnconfirmed(true)
+    warning.current = () => toast.show({ id: 'date-unconfirmed', message, tone: 'failed' })
     onDone()
   }
   const timeEl = useRef<HTMLInputElement>(null)
@@ -118,8 +133,8 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
     setTime(v); return v
   }
 
-  const undo = async (prev: string | null, undoFrom: string | null) => {
-    const guard = { draft: r, lane, undoFrom }
+  const undo = async (prev: string | null, after: DateSnapshot) => {
+    const guard = { draft: after, lane }
     onMoved?.(r.id, prev ? warsawDay(prev) : '')
     try {
       if (prev) await setScheduleDateAt(r.id, prev, guard)
@@ -134,20 +149,21 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
 
   const save = async (d: string | null = day, time: string | null = parseHm(typed)) => {
     const to = d
-    if (!to || busy || locked) return
+    if (!to || saving.current || locked) return
     if (!time) { setBad(true); return }
     const when = notPastToday(zonedToUtc(to, time, tz), tz)
     if (r.scheduled_at && Date.parse(when) === Date.parse(r.scheduled_at)) { onClose(); return }
     const prev = r.scheduled_at
     setBusy(true); setErr('')
     try {
-      const stored = await setScheduleDateAt(r.id, when, { draft: r, lane })
+      let receipt: DateSnapshot | undefined
+      const stored = await setScheduleDateAt(r.id, when, { draft: r, lane, onReceipt: row => { receipt = row } })
       onMoved?.(r.id, warsawDay(stored))
       toast.show({
         id: `when-${r.id}`,
         message: `${prev ? 'Moved to' : 'Set for'} ${scheduleLabel(stored, lane).label}`,
         sub: `${LANE_NAME[lane]} · the time the database stored`,
-        action: { label: 'Undo', verb: 'undo', run: () => { void undo(prev, stored) } },
+        action: !receipt ? undefined : { label: 'Undo', verb: 'undo', run: () => { void undo(prev, receipt!) } },
       })
       onDone(); onClose()
     } catch (e) {
@@ -156,17 +172,19 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
   }
 
   const removeDate = async () => {
-    if (busy || locked || !r.scheduled_at) return
+    if (saving.current || locked || !r.scheduled_at) return
     const prompt = removeDatePrompt(r, lane)
     if (prompt && !await confirm(prompt)) return
+    if (saving.current) return
     const prev = r.scheduled_at
     setBusy(true); setErr('')
     try {
-      const out = await clearScheduleDate(r.id, { draft: r, lane })
+      let receipt: DateSnapshot | undefined
+      const out = await clearScheduleDate(r.id, { draft: r, lane, onReceipt: row => { receipt = row } })
       onMoved?.(r.id, '')
       // One of his own scheduled posts is pulled: back in Review, so a put-back date would not queue it again (no Undo).
       if (out?.pulled) toast.show({ id: `when-${r.id}`, message: 'Taken off the schedule.', sub: 'Nothing of it is queued now. It is back in Review with no date.' })
-      else toast.show({ id: `when-${r.id}`, message: 'Date removed.', sub: 'It waits under No date yet.', action: { label: 'Undo', verb: 'undo', run: () => { void undo(prev, null) } } })
+      else toast.show({ id: `when-${r.id}`, message: 'Date removed.', sub: 'It waits under No date yet.', action: !receipt ? undefined : { label: 'Undo', verb: 'undo', run: () => { void undo(prev, receipt!) } } })
       onDone(); onClose()
     } catch (e) {
       writeError(e, 'The date was not removed.')
@@ -174,6 +192,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
   }
 
   const timeKeys = (e: RKey<HTMLInputElement>) => {
+    if (busy || locked) return
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault()
       const base = parseHm(typed) ?? hm
@@ -187,6 +206,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
     else if (e.key === 'Tab') setList(false)
   }
   const gridKeys = (e: RKey<HTMLDivElement>) => {
+    if (busy || locked) return
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]
     if (step) {
       e.preventDefault()
@@ -206,7 +226,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
 
   return (
     <div className="wh" data-when onKeyDown={e => {
-      if (e.key === 'Escape' && !list) { e.stopPropagation(); onClose(); return }
+      if (e.key === 'Escape' && !list) { e.stopPropagation(); if (!saving.current) { warning.current = null; onClose() } return }
       // Buttons own Enter. Paging the month or choosing a time is never confirmation.
       if (e.key === 'Enter') e.stopPropagation()
     }}>
@@ -221,18 +241,18 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
 
       <div className="wh-time">
         <div className={`wh-tf${bad ? ' bad' : ''}`}>
-          <input ref={timeEl} data-verb="pick-time" aria-label={`Time, ${LANE_TZ_WORD[lane]}`} value={typed} aria-invalid={bad} disabled={busy} inputMode="numeric" autoComplete="off" spellCheck={false}
+          <input ref={timeEl} data-verb="pick-time" aria-label={`Time, ${LANE_TZ_WORD[lane]}`} value={typed} aria-invalid={bad} disabled={busy || locked} inputMode="numeric" autoComplete="off" spellCheck={false}
             onChange={e => { setTyped(e.target.value); setBad(false); setList(false); const v = parseHm(e.target.value); if (v) setHm(v) }}
             onMouseDown={() => setList(l => !l)} onBlur={() => { window.setTimeout(() => setList(false), 120); readTyped() }} onKeyDown={timeKeys} />
           <span>{lane === 'risedtc' ? <><span className="wh-converted">{hm12(hm)} </span>PT</> : LANE_TZ_WORD[lane]}</span>
           <span className="wh-steps">
-            <button type="button" tabIndex={-1} aria-label="15 minutes later" onMouseDown={e => e.preventDefault()} onClick={() => setTime(stepHm(hm, 15))}>▴</button>
-            <button type="button" tabIndex={-1} aria-label="15 minutes earlier" onMouseDown={e => e.preventDefault()} onClick={() => setTime(stepHm(hm, -15))}>▾</button>
+            <button type="button" disabled={busy || locked} tabIndex={-1} aria-label="15 minutes later" onMouseDown={e => e.preventDefault()} onClick={() => setTime(stepHm(hm, 15))}>▴</button>
+            <button type="button" disabled={busy || locked} tabIndex={-1} aria-label="15 minutes earlier" onMouseDown={e => e.preventDefault()} onClick={() => setTime(stepHm(hm, -15))}>▾</button>
           </span>
           {list && (
             <div ref={listEl} className="wh-list" role="listbox" aria-label="Times">
               {times.map(t => (
-                <button key={t} type="button" role="option" aria-selected={t === hm} onMouseDown={e => e.preventDefault()} onClick={() => { setTime(t); setList(false) }}>
+                <button key={t} type="button" disabled={busy || locked} role="option" aria-selected={t === hm} onMouseDown={e => e.preventDefault()} onClick={() => { setTime(t); setList(false) }}>
                   <span>{lane === 'risedtc' ? hm12(t) : t}</span>{t === fromHm ? <small>current</small> : t === usual ? <small>usual</small> : null}
                 </button>
               ))}
@@ -240,20 +260,20 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
           )}
         </div>
         {[fromHm, usual].filter((x, i, a): x is string => !!x && a.indexOf(x) === i && x !== hm).map(t => (
-          <button key={t} type="button" className="wh-chip" disabled={busy} onClick={() => setTime(t)}>{lane === 'risedtc' ? hm12(t) : t}<small>{t === fromHm ? 'current' : 'usual'}</small></button>
+          <button key={t} type="button" className="wh-chip" disabled={busy || locked} onClick={() => setTime(t)}>{lane === 'risedtc' ? hm12(t) : t}<small>{t === fromHm ? 'current' : 'usual'}</small></button>
         ))}
       </div>
 
       {bad && <p className="wh-say wh-bad" role="alert">Enter a valid time, such as 09:30.</p>}
       <div className="wh-quick">
-        {quick.map(q => <button key={q.key} type="button" className={`wh-chip${day === q.day ? ' on' : ''}`} disabled={busy} data-verb={`when-${q.key}`} data-quick-day={q.day} onClick={() => pickDay(q.day)}>{q.label}<small>{dayLabel(q.day)}</small></button>)}
+        {quick.map(q => <button key={q.key} type="button" className={`wh-chip${day === q.day ? ' on' : ''}`} disabled={busy || locked} data-verb={`when-${q.key}`} data-quick-day={q.day} onClick={() => pickDay(q.day)}>{q.label}<small>{dayLabel(q.day)}</small></button>)}
       </div>
 
       <div className="wh-cal">
         <div className="wh-mh">
-          <button type="button" data-verb="move-prev-month" aria-label="Previous month" onClick={() => page(-1)}>‹</button>
+          <button type="button" disabled={busy || locked} data-verb="move-prev-month" aria-label="Previous month" onClick={() => page(-1)}>‹</button>
           <b>{monthLabel(month.y, month.m)}</b>
-          <button type="button" data-verb="move-next-month" aria-label="Next month" onClick={() => page(1)}>›</button>
+          <button type="button" disabled={busy || locked} data-verb="move-next-month" aria-label="Next month" onClick={() => page(1)}>›</button>
         </div>
         <div ref={gridEl} className="wh-grid" role="listbox" aria-label="Pick a day" onKeyDown={gridKeys}>
           {DOW.map(d => <i key={d} aria-hidden="true">{d}</i>)}
@@ -263,7 +283,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
             const t = taken.get(k)
             const cls = [out ? 'out' : '', past ? 'past' : '', isoDow(k) > 4 ? 'we' : '', k === today ? 'tod' : '', k === from ? 'from' : '', day === k ? 'pick' : '', land === k && day !== k ? 'land' : '', gap === k ? 'gap' : ''].filter(Boolean).join(' ')
             return (
-              <button key={k} type="button" role="option" aria-selected={day === k} tabIndex={day === k || (!day && k === today) ? 0 : -1} className={cls} disabled={busy || past} data-day={k}
+              <button key={k} type="button" role="option" aria-selected={day === k} tabIndex={day === k || (!day && k === today) ? 0 : -1} className={cls} disabled={busy || locked || past} data-day={k}
                 title={k === from ? 'Where it is now' : t ? `Has: ${t}` : gap === k ? 'Empty weekday' : dayLabel(k)}
                 onClick={() => { pickDay(k); if (commitOnPick && !client) void save(k) }} onDoubleClick={() => { pickDay(k); if (!client && !commitOnPick) void save(k) }}>
                 {Number(k.slice(8))}{t && <em aria-hidden="true" />}
@@ -279,7 +299,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
       <div className="wh-foot">
         {r.scheduled_at && !r.published_at && <button type="button" className="wh-link" data-verb="remove-date" disabled={busy || locked} onClick={() => { void removeDate() }}>Remove date</button>}
         <span className="wh-grow" />
-        <button type="button" className="wh-cancel" data-verb="cancel" disabled={busy} onClick={onClose}>{locked ? 'Close editor' : 'Cancel'}</button>
+        <button type="button" className="wh-cancel" data-verb="cancel" disabled={busy} onClick={() => { warning.current = null; onClose() }}>{locked ? 'Close editor' : 'Cancel'}</button>
         <button type="button" className="wh-go" data-verb="move-day" disabled={!land || locked || busy || unchanged || !parseHm(typed)} onClick={() => { void save() }}>
           {busy ? 'Saving…' : client ? copy.confirmText : r.scheduled_at ? 'Move' : 'Set date'}{!client && <kbd>↵</kbd>}
         </button>
@@ -291,6 +311,7 @@ export function WhenEditor({ r, lane, seatRows, initialDay, focus = 'day', gap =
 /** The editor in a small card beside what you clicked (desktop calendar). Outside click or Escape closes it. */
 export function WhenPopover({ anchor, onClose, ...p }: WhenProps & { anchor: DOMRect }) {
   const box = useRef<HTMLDivElement>(null)
+  const [saving, setSaving] = useState(false)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   useLayoutEffect(() => {
     const el = box.current
@@ -303,6 +324,7 @@ export function WhenPopover({ anchor, onClose, ...p }: WhenProps & { anchor: DOM
     setPos({ left, top })
   }, [anchor])
   useEffect(() => {
+    if (saving) return
     const off = (e: PointerEvent) => {
       const t = e.target as Element
       if (box.current?.contains(t) || t.closest?.('.d-toast,.d-confirm')) return
@@ -312,10 +334,10 @@ export function WhenPopover({ anchor, onClose, ...p }: WhenProps & { anchor: DOM
     document.addEventListener('pointerdown', off, true)
     window.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', off, true); window.removeEventListener('keydown', esc) }
-  }, [onClose])
+  }, [onClose, saving])
   return createPortal(
     <div ref={box} className="wh-pop" role="dialog" aria-label={`Date and time · ${LANE_NAME[p.lane]}`} style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }} data-on={pos ? '' : undefined}>
-      <div className="wh-pop-h"><i className={`cv2-seatdot cv2-seatdot-${p.lane}`} aria-hidden="true" /><span>{splitTitleTag(titleOf(p.r)).text}</span><button type="button" aria-label="Close" onClick={onClose}>×</button></div>
-      <WhenEditor {...p} onClose={onClose} />
+      <div className="wh-pop-h"><i className={`cv2-seatdot cv2-seatdot-${p.lane}`} aria-hidden="true" /><span>{splitTitleTag(titleOf(p.r)).text}</span><button type="button" aria-label="Close" disabled={saving} onClick={onClose}>×</button></div>
+      <WhenEditor {...p} onSavingChange={setSaving} onClose={onClose} />
     </div>, document.body)
 }

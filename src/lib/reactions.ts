@@ -357,12 +357,13 @@ export async function approveRiseReaction(
         },
       },
     })
-    .select('id')
+    .select('id,client_id,updated_at')
     .single()
   if (error) throw error
-  const draftId = String((data as { id: string }).id)
+  if (!data?.id || !data.updated_at || data.client_id !== 'risedtc') throw new Error('Couldn’t confirm the new draft. Check the draft list before trying again.')
+  const draftId = String(data.id)
 
-  await setBoardVisible(draftId, true)
+  await setBoardVisible(draftId, true, data)
 
   const { error: closeErr } = await supabase.from('client_ideas')
     .update({ status: 'live', approved_at: new Date().toISOString() })
@@ -413,15 +414,16 @@ export async function approveReaction(
         },
       },
     })
-    .select('id')
+    .select('id,client_id,updated_at')
     .single()
   if (error) throw error
-  const draftId = String((data as { id: string }).id)
+  if (!data?.id || !data.updated_at || data.client_id !== null) throw new Error('Couldn’t confirm the new draft. Check the draft list before trying again.')
+  const draftId = String(data.id)
 
   // Date only. setScheduleDateAt writes scheduled_at and nothing else — no
   // status flip, no board arming — so approving here puts the post on the
   // calendar without publishing it or promoting it anywhere.
-  const at = await setScheduleDateAt(draftId, scheduledAt)
+  const at = await setScheduleDateAt(draftId, scheduledAt, { lane: 'ivan', expectedDate: null, expectedVersion: data.updated_at })
 
   // Close the candidate LAST. If the draft insert or the schedule failed, the
   // row stays on the desk and can be approved again; closing it first would

@@ -78,16 +78,16 @@ describe('This week stack', () => {
   })
 
   it('Put on board asks first (it reaches Mattan), then writes, with Undo on the receipt', async () => {
-    lib.setBoardVisible.mockResolvedValue(undefined)
+    lib.setBoardVisible.mockResolvedValueOnce(at(0)).mockResolvedValueOnce(at(H))
     renderInFrame(<Harness />)
     expect(key('r1')!.textContent).toBe('Put on board')
     fireEvent.click(key('r1')!)
     await screen.findByText('Put this on Mattan’s board?')
     expect(lib.setBoardVisible).not.toHaveBeenCalled()
     fireEvent.click(document.querySelector('[data-verb="confirm"]')!)
-    await waitFor(() => expect(lib.setBoardVisible).toHaveBeenCalledWith('r1', true))
+    await waitFor(() => expect(lib.setBoardVisible).toHaveBeenCalledWith('r1', true, ROWS[2]))
     fireEvent.click(await screen.findByText('Undo'))
-    await waitFor(() => expect(lib.setBoardVisible).toHaveBeenLastCalledWith('r1', false))
+    await waitFor(() => expect(lib.setBoardVisible).toHaveBeenLastCalledWith('r1', false, { ...ROWS[2], updated_at: at(0), board_visible: true }))
   })
 
   it('an Arch card has a date control like the other lanes (2026-10-08)', () => {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { renderInFrame } from '../test-utils'
 // The inline Fix row mounts today's wb components, which read matchMedia (jsdom has none).
 window.matchMedia ??= ((q: string) => ({ matches: false, media: q, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia
@@ -13,16 +14,18 @@ const detail = {
   qa: { score: 88, verdict: 'PASS', feedback: 'Scores:\n  VOICE: 8/10\n  DISTINCT: 4/10\nIssues:\n- Opener reuses a sample.' },
   agent_log: [{ agent: 'QA', body: 'VERDICT: PASS', ts: '2026-09-20T10:00:00Z' }], source_detail: null,
 }
-let current: Record<string, unknown> = detail
+let current: Record<string, unknown> | null = detail
+let detailError: string | null = null
+const newer = '2026-09-26T21:15:00.123456Z'
 
 vi.mock('../../hooks/useContent', () => ({
-  useDraftDetail: () => ({ detail: current, missing: false, loading: false, error: null }),
+  useDraftDetail: () => ({ detail: current, missing: false, loading: !current, error: detailError }),
 }))
 
-const lib = vi.hoisted(() => ({ saveDraftBody: vi.fn(), approveDraft: vi.fn(), skipDraft: vi.fn(), setBoardVisible: vi.fn(), setDraftImage: vi.fn(), setDraftMedia: vi.fn(), setDraftPhotos: vi.fn(), listClientPhotos: vi.fn(), listStills: vi.fn() }))
+const lib = vi.hoisted(() => ({ saveDraftBody: vi.fn(), saveClientDraftBody: vi.fn(), fetchDraftDetail: vi.fn(), approveDraft: vi.fn(), skipDraft: vi.fn(), setBoardVisible: vi.fn(), setDraftImage: vi.fn(), setDraftMedia: vi.fn(), setDraftPhotos: vi.fn(), listClientPhotos: vi.fn(), listStills: vi.fn() }))
 vi.mock('../../lib/content', async orig => {
   const real = await orig<typeof import('../../lib/content')>()
-  return { ...real, saveDraftBody: lib.saveDraftBody, approveDraft: lib.approveDraft, skipDraft: lib.skipDraft, setBoardVisible: lib.setBoardVisible, setDraftImage: lib.setDraftImage, setDraftMedia: lib.setDraftMedia, setDraftPhotos: lib.setDraftPhotos, listClientPhotos: lib.listClientPhotos, listStills: lib.listStills }
+  return { ...real, fetchDraftDetail: lib.fetchDraftDetail, saveClientDraftBody: lib.saveClientDraftBody, saveDraftBody: lib.saveDraftBody, approveDraft: lib.approveDraft, skipDraft: lib.skipDraft, setBoardVisible: lib.setBoardVisible, setDraftImage: lib.setDraftImage, setDraftMedia: lib.setDraftMedia, setDraftPhotos: lib.setDraftPhotos, listClientPhotos: lib.listClientPhotos, listStills: lib.listStills }
 })
 const sa = vi.hoisted(() => ({ scheduleDraft: vi.fn() }))
 vi.mock('./writes', () => ({ scheduleGuarded: sa.scheduleDraft }))
@@ -36,7 +39,7 @@ const props = (over = {}) => ({
   days: [], armed: new Set<string>(), armedFailed: false, ...over,
 })
 
-beforeEach(() => { current = detail; Object.values(lib).forEach(f => f.mockReset()); sa.scheduleDraft.mockReset(); resetDecisionsForTest() })
+beforeEach(() => { detailError = null; current = detail; Object.values(lib).forEach(f => f.mockReset()); sa.scheduleDraft.mockReset(); resetDecisionsForTest() })
 afterEach(cleanup)
 
 describe('draft window', () => {
@@ -160,8 +163,10 @@ describe('draft window', () => {
   })
 
   it('a save conflict never picks a winner; keep mine re-bases on theirs and saves again', async () => {
-    lib.saveDraftBody.mockRejectedValueOnce(new DraftSaveConflict({ kind: 'conflict', theirs: 'THEIR TEXT', theirUpdatedAt: '2026-09-26T21:10:00Z' }))
-    lib.saveDraftBody.mockResolvedValueOnce(undefined)
+    lib.saveDraftBody.mockRejectedValueOnce(new DraftSaveConflict({ kind: 'conflict', theirs: 'THEIR TEXT', theirUpdatedAt: newer }))
+    const freshTaxonomy = { checked: 'latest' }
+    lib.fetchDraftDetail.mockResolvedValueOnce({ ...detail, post_body: 'THEIR TEXT', updated_at: newer, taxonomy: freshTaxonomy })
+    lib.saveDraftBody.mockResolvedValueOnce('2026-09-26T21:16:00Z')
     renderInFrame(<DraftWindow {...props()} />)
     fireEvent.click(document.querySelector('[data-verb="edit"]')!)
     fireEvent.change(document.querySelector('.cn-ed')!, { target: { value: 'MINE' } })
@@ -171,11 +176,11 @@ describe('draft window', () => {
     expect(lib.saveDraftBody.mock.calls[0].slice(0, 4)).toEqual(['d1', 'MINE', detail.taxonomy, 'Para one.\n\nPara two.'])
     fireEvent.click(document.querySelector('[data-verb="keep-mine"]')!)
     await waitFor(() => expect(lib.saveDraftBody).toHaveBeenCalledTimes(2))
-    expect(lib.saveDraftBody.mock.calls[1].slice(0, 4)).toEqual(['d1', 'MINE', detail.taxonomy, 'THEIR TEXT'])
+    expect(lib.saveDraftBody.mock.calls[1]).toEqual(['d1', 'MINE', freshTaxonomy, 'THEIR TEXT', newer])
   })
 
   it('after a save the panel keeps the saved text while the detail is still the old one, and a quick re-edit starts from it', async () => {
-    lib.saveDraftBody.mockResolvedValue(undefined)
+    lib.saveDraftBody.mockResolvedValue(newer)
     renderInFrame(<DraftWindow {...props()} />)
     fireEvent.click(document.querySelector('[data-verb="edit"]')!)
     fireEvent.change(document.querySelector('.cn-ed')!, { target: { value: 'NEW COPY' } })
@@ -189,7 +194,7 @@ describe('draft window', () => {
     fireEvent.change(document.querySelector('.cn-ed')!, { target: { value: 'NEWER COPY' } })
     fireEvent.click(document.querySelector('[data-verb="save"]')!)
     await waitFor(() => expect(lib.saveDraftBody).toHaveBeenCalledTimes(2))
-    expect(lib.saveDraftBody.mock.calls[1].slice(0, 4)).toEqual(['d1', 'NEWER COPY', detail.taxonomy, 'NEW COPY'])
+    expect(lib.saveDraftBody.mock.calls[1]).toEqual(['d1', 'NEWER COPY', detail.taxonomy, 'NEW COPY', newer])
   })
 
   it('schedule asks first, then arms the picked time', async () => {
@@ -207,13 +212,13 @@ describe('draft window', () => {
 
   it('a client row offers Put on his board (confirmed) and never Approve', async () => {
     current = { ...detail, client_id: 'arch', board_visible: false }
-    lib.setBoardVisible.mockResolvedValue(undefined)
+    lib.setBoardVisible.mockResolvedValue(newer)
     renderInFrame(<DraftWindow {...props({ lane: 'arch' })} />)
     expect(document.querySelector('[data-verb="approve"]')).toBeNull()
     fireEvent.click(document.querySelector('[data-verb="board-on"]')!)
     await screen.findByText('Put this on Davorin’s board?')
     fireEvent.click(document.querySelector('[data-verb="confirm"]')!)
-    await waitFor(() => expect(lib.setBoardVisible).toHaveBeenCalledWith('d1', true))
+    await waitFor(() => expect(lib.setBoardVisible).toHaveBeenCalledWith('d1', true, current))
   })
 
   it('HAZARD: no Schedule on a published, errored or generating draft, and the verb refuses', () => {
@@ -510,5 +515,178 @@ describe('draft edit protection', () => {
     fireEvent.click(document.querySelector('[data-verb="close"]')!)
     await waitFor(() => expect(p.onClose).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+})
+
+describe('editor recovery', () => {
+  function surface() {
+    const p = props()
+    let redraw!: () => void
+    function Host() {
+      const [, setTick] = useState(0)
+      redraw = () => setTick(n => n + 1)
+      return <DraftWindow {...p} armed={new Set()} />
+    }
+    renderInFrame(<Host />)
+    return { ...p, refreshView: () => act(() => redraw()) }
+  }
+  const tap = (verb: string) => fireEvent.click(document.querySelector(`[data-verb="${verb}"]`)!)
+  const editor = () => screen.getByRole('textbox', { name: 'Post text' }) as HTMLTextAreaElement
+  const type = (value: string) => fireEvent.change(editor(), { target: { value } })
+
+  it('hides a protected draft during revalidation, guards close and keeps the original edit revision', async () => {
+    lib.saveDraftBody.mockRejectedValue(new DraftSaveConflict({ kind: 'conflict', theirs: detail.post_body, theirUpdatedAt: newer }))
+    const p = surface()
+    tap('edit'); type('Local correction')
+    current = null
+    p.refreshView()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(document.body.textContent).not.toContain('Local correction')
+    detailError = 'Offline'
+    p.refreshView()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(p.onClose).not.toHaveBeenCalled()
+    current = { ...detail, updated_at: newer, taxonomy: { changed: true } }
+    detailError = null
+    tap('retry')
+    expect(editor().value).toBe('Local correction')
+    tap('save')
+    await screen.findByText('This draft changed in the database while you were editing it.')
+    expect(lib.saveDraftBody).toHaveBeenCalledWith(detail.id, 'Local correction', detail.taxonomy, detail.post_body, detail.updated_at)
+  })
+
+  it('keeps new corrections when reconnecting confirms an earlier save, without replaying it', async () => {
+    lib.saveDraftBody.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValueOnce('2026-09-26T21:20:00Z')
+    lib.fetchDraftDetail.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...detail, post_body: 'First edit', updated_at: newer })
+    surface()
+    tap('edit'); type('First edit'); tap('save')
+    await screen.findByRole('button', { name: 'Check again' })
+    type('Second edit')
+    tap('check-write')
+    await screen.findByText(/Previous edit saved/)
+    expect(editor().value).toBe('Second edit')
+    expect(lib.saveDraftBody).toHaveBeenCalledOnce()
+    expect(lib.fetchDraftDetail).toHaveBeenCalledTimes(2)
+    tap('save')
+    await screen.findByText('Saved.')
+    expect(lib.saveDraftBody).toHaveBeenLastCalledWith(detail.id, 'Second edit', detail.taxonomy, 'First edit', newer)
+  })
+
+  it('will not expose a different client’s copy while checking a lost response', async () => {
+    lib.saveClientDraftBody.mockRejectedValue(new Error('Couldn’t confirm the save.'))
+    current = { ...detail, client_id: 'arch' }
+    lib.fetchDraftDetail.mockResolvedValue({ ...current, client_id: 'risedtc', post_body: 'Wrong client text', updated_at: newer })
+    renderInFrame(<DraftWindow {...props({ lane: 'arch' })} />)
+    tap('edit'); type('Mine'); tap('save')
+    await screen.findByRole('button', { name: 'Check again' })
+    expect(lib.saveClientDraftBody).toHaveBeenCalledWith('d1', 'Mine', detail.taxonomy, detail.post_body, detail.updated_at, 'arch')
+    expect(document.body.textContent).not.toContain('Wrong client text')
+    expect(editor().value).toBe('Mine')
+    expect(document.querySelector('[data-verb="keep-mine"]')).toBeNull()
+  })
+
+  it('takes the re-read copy and revision together while the list still has the old version', async () => {
+    lib.saveDraftBody.mockRejectedValueOnce({ message: 'Load failed' }).mockResolvedValueOnce('2026-09-26T21:20:00Z')
+    lib.fetchDraftDetail.mockResolvedValueOnce({ ...detail, post_body: 'Their new copy', updated_at: newer })
+    surface()
+    tap('edit'); type('Mine'); tap('save')
+    await screen.findByText('Their new copy')
+    tap('take-theirs')
+    expect(screen.getByText('Their new copy')).toBeTruthy()
+    tap('edit'); type('New correction'); tap('save')
+    await screen.findByText('Saved.')
+    expect(lib.saveDraftBody).toHaveBeenLastCalledWith(detail.id, 'New correction', detail.taxonomy, 'Their new copy', newer)
+  })
+
+  it('asks again if another edit landed while a conflict was being read', async () => {
+    lib.saveDraftBody.mockRejectedValueOnce(new DraftSaveConflict({ kind: 'conflict', theirs: 'Version two', theirUpdatedAt: newer }))
+    lib.fetchDraftDetail.mockResolvedValueOnce({ ...detail, post_body: 'Version three', updated_at: '2026-09-26T21:15:00.123457Z' })
+    surface()
+    tap('edit'); type('My edit'); tap('save')
+    await screen.findByText('Version two')
+    tap('keep-mine')
+    await screen.findByText('Version three')
+    expect(lib.saveDraftBody).toHaveBeenCalledOnce()
+    expect(editor().value).toBe('My edit')
+  })
+
+  it('Escape on changed copy asks before discarding it', async () => {
+    surface()
+    tap('edit'); type('Do not lose this')
+    fireEvent.keyDown(editor(), { key: 'Escape' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(editor().value).toBe('Do not lose this')
+  })
+
+  it('keeps a picked time across refresh and rechecks an ambiguous schedule without repeating it', async () => {
+    const { refreshView } = surface()
+    const value = '2099-01-05T13:05'
+    const iso = new Date(value).toISOString()
+    sa.scheduleDraft.mockRejectedValueOnce(new Error('Failed to fetch'))
+    lib.fetchDraftDetail.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ ...detail, status: 'scheduled', scheduled_at: iso, updated_at: newer })
+    fireEvent.change(screen.getByLabelText('Publish at'), { target: { value } })
+    refreshView()
+    expect((screen.getByLabelText('Publish at') as HTMLInputElement).value).toBe(value)
+    expect(screen.getByText(/Custom time/)).toBeTruthy()
+    expect(screen.queryByText(/Next free weekday/)).toBeNull()
+    tap('schedule')
+    await screen.findByText('Put this post on LinkedIn?')
+    tap('confirm')
+    await screen.findByRole('button', { name: 'Check again' })
+    expect(sa.scheduleDraft).toHaveBeenCalledWith('d1', iso, detail, expect.any(Function))
+    expect(document.querySelector('[data-verb="schedule"]')).toBeNull()
+    tap('check-write')
+    await screen.findByText('Reschedule')
+    expect(sa.scheduleDraft).toHaveBeenCalledOnce()
+  })
+
+  it('uses the exact reschedule receipt if editing again before the detail catches up', async () => {
+    current = { ...detail, status: 'scheduled', scheduled_at: '2099-01-04T10:00:00Z' }
+    sa.scheduleDraft.mockImplementationOnce(async (_id, scheduled_at, row, receive) => {
+      receive({ ...row, updated_at: newer, scheduled_at })
+      return scheduled_at
+    })
+    lib.saveDraftBody.mockResolvedValueOnce('2026-09-26T21:16:00Z')
+    surface()
+    tap('schedule-open')
+    fireEvent.change(screen.getByLabelText('Publish at'), { target: { value: '2099-01-05T13:05' } })
+    tap('schedule')
+    await screen.findByText('Move this post?')
+    tap('confirm')
+    await screen.findByText(/Armed for/)
+    tap('edit'); type('Changed after scheduling'); tap('save')
+    await screen.findByText('Saved.')
+    expect(lib.saveDraftBody).toHaveBeenCalledWith('d1', 'Changed after scheduling', detail.taxonomy, detail.post_body, newer)
+  })
+
+  it('does not claim a client can see the post after an incomplete board response', async () => {
+    current = { ...detail, client_id: 'arch', board_visible: false }
+    lib.setBoardVisible.mockResolvedValueOnce(undefined)
+    lib.fetchDraftDetail.mockRejectedValueOnce(new Error('offline'))
+    const p = props({ lane: 'arch' })
+    renderInFrame(<DraftWindow {...p} />)
+    tap('board-on')
+    await screen.findByText('Put this on Davorin’s board?')
+    tap('confirm')
+    await screen.findByRole('button', { name: 'Check again' })
+    expect(lib.fetchDraftDetail).toHaveBeenCalledWith(detail.id)
+    expect(screen.queryByText('On Davorin’s board.')).toBeNull()
+    expect(p.onPick).not.toHaveBeenCalled()
+  })
+
+  it('checks a lost board response and offers no undo without a write receipt', async () => {
+    current = { ...detail, client_id: 'arch', board_visible: false }
+    lib.setBoardVisible.mockRejectedValueOnce(new Error('Couldn’t confirm the board change.'))
+    lib.fetchDraftDetail.mockResolvedValueOnce({ ...current, board_visible: true, updated_at: newer })
+    renderInFrame(<DraftWindow {...props({ lane: 'arch' })} />)
+    tap('board-on')
+    await screen.findByText('Put this on Davorin’s board?')
+    tap('confirm')
+    await waitFor(() => expect(document.querySelector('[data-verb="board-off"]')).toBeTruthy())
+    expect(lib.setBoardVisible).toHaveBeenCalledOnce()
+    expect(document.querySelector('[data-verb="undo-board"]')).toBeNull()
   })
 })

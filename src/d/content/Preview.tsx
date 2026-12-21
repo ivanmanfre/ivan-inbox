@@ -87,8 +87,8 @@ export function Conflict({ c, onTheirs, onMine, onDismiss, busy }: { c: SaveConf
   if (c.kind === 'gone') {
     return (
       <div className="cn-conf" role="alert">
-        <b>This draft was deleted while you were editing it.</b>
-        <p>Nothing was written. Your text is still in the editor above; copy it if you want to keep it.</p>
+        <b>This draft is no longer available.</b>
+        <p>Your text is still in the editor above. Copy it before leaving.</p>
         {onDismiss && <div className="cn-ia"><Btn verb="dismiss" onClick={onDismiss}>Dismiss</Btn></div>}
       </div>
     )
@@ -96,11 +96,11 @@ export function Conflict({ c, onTheirs, onMine, onDismiss, busy }: { c: SaveConf
   return (
     <div className="cn-conf" role="alert">
       <b>This draft changed in the database while you were editing it.</b>
-      <p>Nothing was overwritten.{c.theirUpdatedAt ? ` The body was rewritten ${warsawDayTime(c.theirUpdatedAt)}.` : ''} Here is what it holds now, your version is still in the editor above.</p>
+      <p>Your text is still in the editor above.{c.theirUpdatedAt ? ` The draft changed at ${warsawDayTime(c.theirUpdatedAt)}.` : ' Refresh the post to verify its version.'}</p>
       <div className="cn-well">{c.theirs ?? ''}</div>
       <div className="cn-ia">
-        <Btn verb="take-theirs" onClick={onTheirs} disabled={busy}>Take theirs, drop mine</Btn>
-        <Btn primary verb="keep-mine" onClick={onMine} disabled={busy}>Keep mine, overwrite theirs</Btn>
+        <Btn verb="take-theirs" onClick={onTheirs} disabled={busy || !c.theirUpdatedAt}>Take theirs, drop mine</Btn>
+        <Btn primary verb="keep-mine" onClick={onMine} disabled={busy || !c.theirUpdatedAt}>Keep mine, overwrite theirs</Btn>
       </div>
     </div>
   )

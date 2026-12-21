@@ -2,7 +2,7 @@ import { DecisionHistory } from '../../../components/DecisionHistory'
 import { DecisionNote } from '../../../components/DecisionNote'
 import { planDecision } from '../selectionDecision'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { setScheduleDateAt } from '../../../lib/content'
+import { setScheduleDateAt, type DateSnapshot } from '../../../lib/content'
 import { moveSlotWeek, planDay, type PlanRead } from '../../../lib/contentPlan'
 import { dHash } from '../../route'
 import { sourceOf } from '../../../lib/brainPage'
@@ -108,14 +108,17 @@ export function PlanPanel({ item, read, lane, onClose, onChanged }: Props) {
     const when = zonedToUtc(to, hmIn(prev, tz.name), tz.name)
     setBusy(true)
     try {
-      const stored = await setScheduleDateAt(id, when)
+      let receipt: DateSnapshot | undefined
+      const stored = await setScheduleDateAt(id, when, {
+        lane: acct, expectedDate: prev, onReceipt: row => { receipt = row },
+      })
       setMoving(false)
       const said = `${planDay(dayIn(stored, tz.name))} · ${hmIn(stored, tz.name)} ${tz.label}`
       toast.show({
         message: `Moved to ${said}.`, sub: ACCT_NAME[acct],
-        action: {
+        action: !receipt ? undefined : {
           label: 'Undo', verb: 'plan-move-undo', run: () => {
-            void setScheduleDateAt(id, prev)
+            void setScheduleDateAt(id, prev, { lane: acct, draft: receipt! })
               .then(() => toast.show({ message: `Put back on ${planDay(dayIn(prev, tz.name))} · ${hmIn(prev, tz.name)} ${tz.label}.`, sub: ACCT_NAME[acct] }))
               .catch(e => toast.show({ message: moveError(e), tone: 'failed' }))
               .finally(onChanged)

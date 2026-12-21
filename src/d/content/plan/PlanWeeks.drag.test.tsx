@@ -29,7 +29,10 @@ function show(read: PlanRead, onChanged = vi.fn(), onOpen = vi.fn()) {
   return { onChanged, onOpen }
 }
 beforeEach(() => {
-  writes.setScheduleDateAt.mockReset().mockImplementation(async (_id: string, when: string) => when)
+  writes.setScheduleDateAt.mockReset().mockImplementation(async (id, at, guard) => {
+    guard.onReceipt?.({ id, client_id: null, status: 'scheduled', scheduled_at: at, updated_at: '2026-10-14T10:00:00.123456Z' })
+    return at
+  })
   writes.moveSlotWeek.mockReset().mockImplementation(async (_id: string, week: string) => ({ from_week: '2026-10-26', to_week: week }))
   window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia
 })
@@ -50,13 +53,13 @@ describe('PlanWeeks drag', () => {
     dragTo(card, col('2026-10-20'))
     fireEvent.click(card)
     expect(onOpen).not.toHaveBeenCalled()
-    await waitFor(() => expect(writes.setScheduleDateAt).toHaveBeenCalledWith(expect.any(String), '2026-10-20T08:45:00.000Z'))
+    await waitFor(() => expect(writes.setScheduleDateAt).toHaveBeenCalledWith(expect.any(String), '2026-10-20T08:45:00.000Z', { lane: 'ivan', expectedDate: '2026-10-14T08:45:00+00:00', onReceipt: expect.any(Function) }))
     expect(await screen.findByText('Moved to Tue 20 Oct · 10:45 Warsaw.')).toBeTruthy()
     expect(onChanged).toHaveBeenCalled()
     // The engine swallows clicks for 400ms after a drop (the release click); a real Undo tap comes later.
     await new Promise(r => setTimeout(r, 450))
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-    await waitFor(() => expect(writes.setScheduleDateAt).toHaveBeenLastCalledWith(expect.any(String), '2026-10-14T08:45:00+00:00'))
+    await waitFor(() => expect(writes.setScheduleDateAt).toHaveBeenLastCalledWith(expect.any(String), '2026-10-14T08:45:00+00:00', { lane: 'ivan', draft: expect.objectContaining({ scheduled_at: '2026-10-20T08:45:00.000Z', updated_at: '2026-10-14T10:00:00.123456Z' }) }))
   })
   it('a failed write puts the card back and says nothing changed', async () => {
     writes.setScheduleDateAt.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'past_date' }))

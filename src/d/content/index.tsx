@@ -10,6 +10,7 @@ import { useDConfirm } from '../ui/confirm'
 import { useToast } from '../ui/toast'
 import { warsawDayTime } from '../ui/time'
 import { useDayAnchor, useLiveNow } from './useLiveNow'
+import { dateUncertain } from './calWhy'
 import { scheduleGuarded } from './writes'
 import { PostSearch, type PostSearchState } from './PostSearch'
 import { DraftWindow } from './DraftWindow'
@@ -232,8 +233,8 @@ export default function ContentPage({ layout, route, navigate }: PlaceProps) {
     const at = new Date(r.scheduled_at)
     if (isPastSchedule(at.toISOString())) { toast.show({ tone: 'failed', message: 'That time has already passed. Pick a later time.' }); return }
     if (!await confirm({ title: 'Put this post on LinkedIn?', message: `The publisher posts this on ${warsawDayTime(at)} Warsaw.`, confirmText: 'Schedule it', verb: 'confirm' })) return
-    try { const stored = await scheduleGuarded(id, at.toISOString()); toast.show(armedReceipt(at, stored)); refresh() }
-    catch (e) { toast.show({ message: (e as { message?: unknown })?.message && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : 'Could not arm it.', tone: 'failed' }) }
+    try { const stored = await scheduleGuarded(id, at.toISOString(), r); toast.show(armedReceipt(at, stored)); refresh() }
+    catch (e) { refresh(); toast.show({ message: dateUncertain(e) ? 'Could not confirm the schedule. Check the post before trying again.' : (e as { message?: unknown })?.message && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : 'Could not arm it.', tone: 'failed' }) }
   }
   // The open draft stays open behind the move sheet when it is on the same seat (2026-10-09).
   const onMove = (id: string, lane: Lane, target?: string) => go({ move: id, lane, who: pick, ...(target ? { day: target } : {}), ...(day ? { returnDay: day } : {}), ...(draft && lane === qLane ? { draft } : {}) }, 'calendar')

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ContentDraft } from '../../lib/content'
 import { Sheet } from '../ui/Sheet'
 import { FEED, LANE_NAME, splitTitleTag, titleOf, type Lane } from './model'
@@ -14,9 +15,10 @@ export function MovePanel({ r, lane, seatRows, onClose, onDone, initialPick, qui
   initialPick?: string | null
   gap?: string | null
 }) {
+  const [saving, setSaving] = useState(false)
   return (
-    <Sheet open onClose={onClose} title={r.scheduled_at ? 'Change date or time' : 'Give it a date'} sub={`${splitTitleTag(titleOf(r)).text} · ${LANE_NAME[lane]} · ${FEED[lane]}`} className="cn-movesheet">
-      <WhenEditor r={r} lane={lane} seatRows={seatRows} initialDay={initialPick} gap={gap} onClose={onClose} onDone={onDone} commitOnPick={quickCommit} />
+    <Sheet open dismissDisabled={saving} onClose={onClose} title={r.scheduled_at ? 'Change date or time' : 'Give it a date'} sub={`${splitTitleTag(titleOf(r)).text} · ${LANE_NAME[lane]} · ${FEED[lane]}`} className="cn-movesheet">
+      <WhenEditor onSavingChange={setSaving} r={r} lane={lane} seatRows={seatRows} initialDay={initialPick} gap={gap} onClose={onClose} onDone={onDone} commitOnPick={quickCommit} />
     </Sheet>
   )
 }

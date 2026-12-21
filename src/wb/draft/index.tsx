@@ -184,6 +184,7 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
   const [text, setText] = useState(d.post_body ?? '')
   // What the editor was OPENED on — the compare half of the compare-and-swap.
   const baseRef = useRef<string>(d.post_body ?? '')
+  const versionRef = useRef(d.updated_at)
   const [shown, setShown] = useState(d.post_body ?? '')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -209,11 +210,12 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
   }, [d.id, d.post_body, editing])
 
   const startEdit = useCallback(() => {
+    versionRef.current = d.updated_at
     setText(shown)
     setEditing(true)
     setSaved(false)
     setSaveErr('')
-  }, [shown])
+  }, [shown, d.updated_at])
 
   const cancelEdit = useCallback(() => {
     setEditing(false)
@@ -226,8 +228,8 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
     setBusy(true); setSaveErr(''); setConflict(null)
     try {
       await (lane === 'ivan'
-        ? saveDraftBody(d.id, body, d.taxonomy, baseRef.current, d.updated_at)
-        : saveClientDraftBody(d.id, body, d.taxonomy, baseRef.current, d.updated_at))
+        ? saveDraftBody(d.id, body, d.taxonomy, baseRef.current, versionRef.current)
+        : saveClientDraftBody(d.id, body, d.taxonomy, baseRef.current, versionRef.current, lane))
       baseRef.current = body
       setShown(body)
       setEditing(false)
@@ -257,7 +259,9 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
   const keepMine = async () => {
     // Re-base onto what the database holds, then write mine over it. This is a
     // second deliberate act, not a retry of the first.
-    baseRef.current = conflict?.theirs ?? ''
+    if (!conflict?.theirUpdatedAt) return
+    versionRef.current = conflict.theirUpdatedAt
+    baseRef.current = conflict.theirs ?? ''
     setConflict(null)
     await save()
   }
@@ -345,7 +349,7 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
     setPromoting(true); setPromoteErr('')
     setVisible(next)
     try {
-      await setBoardVisible(d.id, next, ...(d.client_id === 'swishdm' ? [d] as const : []))
+      await setBoardVisible(d.id, next, d)
       refresh()
       // Promoting clears the row out of the section it was opened from, so the
       // reader walks on the way approve does. Taking one back is a correction —

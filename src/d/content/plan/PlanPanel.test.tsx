@@ -35,7 +35,10 @@ const keyNames = () => [...document.querySelectorAll<HTMLElement>('.pl2-pn-keys 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-12T10:00:00Z'))
-  api.setScheduleDateAt.mockImplementation(async (_id: string, at: string) => at)
+  api.setScheduleDateAt.mockImplementation(async (id, at, guard) => {
+    guard.onReceipt?.({ id, client_id: null, status: 'scheduled', scheduled_at: at, updated_at: '2026-10-14T10:00:00.123456Z' })
+    return at
+  })
   api.moveSlotWeek.mockImplementation(async (_id: string, week: string) => ({ from_week: '2026-10-26', to_week: week }))
   api.fetchDraftSources.mockResolvedValue(new Map())
 })
@@ -307,12 +310,12 @@ describe('PlanPanel: Move day', () => {
     // the post's own day cannot be picked
     expect((within(picker).getByRole('button', { name: /Thu 15 Oct/ }) as HTMLButtonElement).disabled).toBe(true)
     await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: /Fri 16 Oct/ })) })
-    expect(api.setScheduleDateAt).toHaveBeenCalledWith(it.draftId, '2026-10-16T08:45:00.000Z')
+    expect(api.setScheduleDateAt).toHaveBeenCalledWith(it.draftId, '2026-10-16T08:45:00.000Z', { lane: 'ivan', expectedDate: it.at, onReceipt: expect.any(Function) })
     expect(onChanged).toHaveBeenCalled()
     const toast = await screen.findByText(/Moved to Fri 16 Oct · 10:45 Warsaw\./)
     expect(toast).toBeTruthy()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Undo' })) })
-    expect(api.setScheduleDateAt).toHaveBeenLastCalledWith(it.draftId, it.at)
+    expect(api.setScheduleDateAt).toHaveBeenLastCalledWith(it.draftId, it.at, { lane: 'ivan', draft: expect.objectContaining({ scheduled_at: '2026-10-16T08:45:00.000Z', updated_at: '2026-10-14T10:00:00.123456Z' }) })
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2))
   })
 

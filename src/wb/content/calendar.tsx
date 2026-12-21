@@ -28,7 +28,7 @@ import {
 } from '../../lib/calendarItems'
 import { armingCountWord } from '../../lib/labels'
 import {
-  ClientRpcError, setScheduleDateAt, STAGE_LABEL, type ContentDraft,
+  ClientRpcError, type ContentLane, setScheduleDateAt, STAGE_LABEL, type ContentDraft,
   type ScheduledQueueRow,
 } from '../../lib/content'
 import { scheduleDraft } from '../../lib/studioActions'
@@ -214,11 +214,13 @@ export function ContentCalendar({ rows, queue = [], onOpen, refresh, ivan = fals
     // its confirm says so and names the time (moveConfirm.ts). Same write.
     const when = new Date(publishAtForDay(at, day))
       .toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    const ok = await confirm(moveConfirmCopy(rows.find(r => r.id === id), longDay(day), when))
+    const draft = rows.find(r => r.id === id)
+    if (!draft || draft.scheduled_at !== at) { setErr('This post changed. Refresh the calendar.'); return false }
+    const ok = await confirm(moveConfirmCopy(draft, longDay(day), when))
     if (!ok) return false
     setBusy(true); setErr(null)
     try {
-      const to = await setScheduleDateAt(id, publishAtForDay(at, day))
+      const to = await setScheduleDateAt(id, publishAtForDay(at, day), { draft, lane: (draft.client_id ?? 'ivan') as ContentLane })
       // The weekday guard rewrites the date (weekend -> Monday, a taken day ->
       // the next free weekday) and the RPC returns what it STORED, so the
       // banner names the day the post is really on and says why it moved.

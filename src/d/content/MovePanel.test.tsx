@@ -23,7 +23,10 @@ describe('MovePanel (2026-10-09: opens as a sheet, time first, any month, Undo)'
   beforeEach(() => { cleanup(); lib.setScheduleDateAt.mockReset(); lib.clearScheduleDate.mockReset() })
 
   it('keeps the time set before the day tap, pages months, and the receipt carries Undo', async () => {
-    lib.setScheduleDateAt.mockImplementation(async (_id: string, at: string) => at)
+    lib.setScheduleDateAt.mockImplementation(async (_id, at, guard) => {
+      guard.onReceipt?.({ ...guard.draft, scheduled_at: at, updated_at: '2026-12-01T10:00:01.123456Z' })
+      return at
+    })
     renderInFrame(<MovePanel r={r} lane="risedtc" seatRows={[r]} onClose={vi.fn()} onDone={vi.fn()} quickCommit />)
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(screen.getByText('December 2026')).toBeTruthy()
@@ -33,9 +36,9 @@ describe('MovePanel (2026-10-09: opens as a sheet, time first, any month, Undo)'
     fireEvent.click(document.querySelector('[data-day="2027-01-14"]')!)
     await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledTimes(1))
     // 09:30 Pacific on 14 Jan = 17:30 UTC.
-    expect(lib.setScheduleDateAt.mock.calls[0]).toEqual(['p1', '2027-01-14T17:30:00.000Z', {draft: r, lane: 'risedtc'}])
+    expect(lib.setScheduleDateAt.mock.calls[0]).toEqual(['p1', '2027-01-14T17:30:00.000Z', {draft: r, lane: 'risedtc', onReceipt: expect.any(Function)}])
     fireEvent.click(await screen.findByText('Undo'))
-    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenLastCalledWith('p1', '2026-12-02T15:00:00Z', {draft: r, lane: 'risedtc', undoFrom: '2027-01-14T17:30:00.000Z'}))
+    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenLastCalledWith('p1', '2026-12-02T15:00:00Z', {draft: { ...r, scheduled_at: '2027-01-14T17:30:00.000Z', updated_at: '2026-12-01T10:00:01.123456Z' }, lane: 'risedtc'}))
   })
 
   it('requires an explicit action to publish a dated client post and shows both dates at midnight', () => {
@@ -77,7 +80,7 @@ describe('MovePanel (2026-10-09: opens as a sheet, time first, any month, Undo)'
     fireEvent.click(document.querySelector('[data-day="2026-12-10"]')!)
     expect(lib.setScheduleDateAt).not.toHaveBeenCalled()
     fireEvent.click(document.querySelector('[data-verb="move-day"]')!)
-    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('p1', '2026-12-10T15:00:00.000Z', {draft: r, lane: 'risedtc'}))
+    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('p1', '2026-12-10T15:00:00.000Z', {draft: r, lane: 'risedtc', onReceipt: expect.any(Function)}))
   })
 })
 
@@ -94,7 +97,7 @@ describe('WhenEditor details', () => {
     fireEvent.click(document.querySelector('[data-day="2026-12-12"]')!)
     fireEvent.keyDown(document.querySelector('[data-day="2026-12-12"]')!, { key: 'Enter' })
     // 14:45 Warsaw on Saturday 12 Dec = 13:45 UTC; a weekend is a day like any other.
-    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('p1', '2026-12-12T13:45:00.000Z', {draft: ivan, lane: 'ivan'}))
+    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('p1', '2026-12-12T13:45:00.000Z', {draft: ivan, lane: 'ivan', onReceipt: expect.any(Function)}))
   })
 })
 

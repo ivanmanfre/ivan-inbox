@@ -15,10 +15,11 @@ const db = vi.hoisted(() => {
       state.updates.push({ patch: patch!, filters: { table, ...filters }, landed: ok })
       if (!ok) return { data: [], error: null }
       Object.assign(r!, patch, { updated_at: `t${++state.tick}` })
-      return { data: [{ id: r!.id }], error: null }
+      return { data: [{ id: r!.id, updated_at: r!.updated_at }], error: null }
     }
     const q: Record<string, unknown> = {
-      select: () => (patch ? Promise.resolve(run()) : q),
+      select: () => q,
+      abortSignal: () => patch ? Promise.resolve(run()) : q,
       update: (p: Record<string, unknown>) => { patch = p; return q },
       eq: (k: string, v: unknown) => { filters[k] = v; return q },
       is: (k: string, v: unknown) => { filters[k] = v; return q },
@@ -57,7 +58,9 @@ it('switch to Short, then a typed edit saved with the list’s stale taxonomy: t
   const stale = structuredClone(db.state.row!.taxonomy)                 // what the list still holds until its next read
   await switchDraftCopy('d1', 'short', LONG)
   const edited = `${SHORT} His own line.`
-  await saveDraftBody('d1', edited, stale, SHORT, 't0')                 // the row's in-place editor, a read behind
+  await expect(saveDraftBody('d1', edited, stale, SHORT, 't0')).rejects.toBeInstanceOf(DraftSaveConflict)
+  expect(db.state.updates).toHaveLength(1)
+  await expect(saveDraftBody('d1', edited, stale, SHORT, 't1')).resolves.toBe('t2')
   // the edited short is still the Short side, and Long is still the long text
   expect(copyVersionsOf(db.state.row!.post_body as string, sd())).toEqual({ now: 'short', long: LONG, short: edited })
   expect(await switchDraftCopy('d1', 'long', edited)).toBe(LONG)
@@ -111,5 +114,5 @@ it('the same side is a no-op, and a typed edit still writes only the body and ta
   expect(db.state.updates).toHaveLength(0)
   await saveDraftBody('d1', `${LONG} x`, db.state.row!.taxonomy, LONG, 't0')
   expect(Object.keys(db.state.updates[0].patch).sort()).toEqual(['post_body', 'taxonomy'])
-  expect(db.state.updates[0].filters).not.toHaveProperty('published_at')
+  expect(db.state.updates[0].filters).toHaveProperty('published_at', null)
 })

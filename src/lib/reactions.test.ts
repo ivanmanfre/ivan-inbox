@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { canApprove, nextFreeSlot, toEvidence, REACTION_SLOT_HOUR_UTC } from './reactions'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { approveReaction, approveRiseReaction, type ReactionRow, canApprove, nextFreeSlot, toEvidence, REACTION_SLOT_HOUR_UTC } from './reactions'
 
 describe('nextFreeSlot', () => {
   const now = new Date('2026-08-19T13:00:00Z')
@@ -71,5 +71,92 @@ describe('toEvidence', () => {
     expect(toEvidence(null)).toBeNull()
     expect(toEvidence([])).toBeNull()
     expect(toEvidence({ author: 'levie' })).toBeNull()
+  })
+})
+
+const db = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }))
+vi.mock('./supabase', () => ({ supabase: db }))
+
+describe('reaction draft handoff', () => {
+  const idea: ReactionRow = {
+    lane: 'ivan', id: 'idea', raw_topic: null, source_ref: null, composite_score: null,
+    icp_fit_score: null, why_score: null, ingested_at: null, evidence: null, shot_url: null,
+  }
+  const created = '2026-08-03T10:00:00.654321+00:00'
+  const changed = '2026-08-03T10:00:00.654322+00:00'
+  const target = '2026-09-10T09:00:00Z'
+  const insert = vi.fn()
+  const close = vi.fn()
+  const newlyCreated = { id: 'draft', client_id: null, updated_at: created }
+  const reread = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    insert.mockResolvedValue({ data: newlyCreated, error: null })
+    close.mockResolvedValue({ error: null })
+    reread.mockResolvedValue({
+      data: { ...newlyCreated, published_at: null, scheduled_at: null, board_visible: true, status: 'review', post_body: 'My words' },
+      error: null,
+    })
+    db.from.mockImplementation((table: string) => {
+      if (table === 'carousel_drafts') return {
+        insert: () => ({ select: (columns: string) => {
+          expect(columns.split(',')).toEqual(expect.arrayContaining(['id', 'client_id', 'updated_at']))
+          return { single: insert }
+        } }),
+      }
+      if (table === 'cb34_p2_safe_drafts') {
+        const q = { select: () => q, eq: () => q, abortSignal: () => q, maybeSingle: reread }
+        return q
+      }
+      expect(['client_ideas', 'lm_idea_candidates']).toContain(table)
+      return { update: () => ({ eq: close }) }
+    })
+    db.rpc.mockReturnValue({
+      abortSignal: async () => ({
+        data: { ok: true, id: 'draft', updated_at: changed, scheduled_at: target, status: 'review', board_visible: true },
+        error: null,
+      }),
+    })
+  })
+
+  it('dates the owner draft at its freshly inserted revision and closes the candidate last', async () => {
+    await expect(approveReaction(idea, 'My words', target)).resolves.toEqual({ draftId: 'draft', scheduledAt: target })
+    expect(db.rpc).toHaveBeenCalledExactlyOnceWith('operator_set_schedule_date_checked', {
+      p_gate: 'clientops', p_draft_id: 'draft', p_expected_client_id: null,
+      p_expected_updated_at: created, p_scheduled_at: target,
+    })
+    expect(close).toHaveBeenCalledExactlyOnceWith('id', 'idea')
+    expect(db.rpc.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0])
+  })
+
+  it('leaves the candidate open if the draft changed between insert and schedule', async () => {
+    reread.mockResolvedValue({ data: { ...newlyCreated, updated_at: changed, scheduled_at: null, published_at: null }, error: null })
+    await expect(approveReaction(idea, 'My words', target)).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(db.rpc).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it.each([{ id: null }, { updated_at: null }, { client_id: 'swishdm' }])(
+    'does not promote or close either reaction with an invalid insert receipt %j', async patch => {
+      insert.mockResolvedValueOnce({ data: { ...newlyCreated, ...patch }, error: null })
+      await expect(approveReaction(idea, 'My words', target)).rejects.toThrow(/confirm the new draft/)
+      insert.mockResolvedValueOnce({ data: { ...newlyCreated, client_id: 'risedtc', ...patch }, error: null })
+      await expect(approveRiseReaction({ ...idea, lane: 'risedtc' }, 'My words')).rejects.toThrow(/confirm the new draft/)
+      expect(reread).not.toHaveBeenCalled()
+      expect(db.rpc).not.toHaveBeenCalled()
+      expect(close).not.toHaveBeenCalled()
+    },
+  )
+
+  it('uses the newly inserted Rise revision for the client board and keeps the idea open on conflict', async () => {
+    insert.mockResolvedValue({ data: { ...newlyCreated, client_id: 'risedtc' }, error: null })
+    db.rpc.mockReturnValue({ abortSignal: async () => ({ data: { ok: false, error: 'version_conflict' }, error: null }) })
+    await expect(approveRiseReaction({ ...idea, lane: 'risedtc' }, 'My words')).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(db.rpc).toHaveBeenCalledExactlyOnceWith('operator_set_board_visible_checked', {
+      p_gate: 'clientops', p_draft_id: 'draft', p_expected_client_id: 'risedtc',
+      p_expected_updated_at: created, p_visible: true,
+    })
+    expect(close).not.toHaveBeenCalled()
   })
 })

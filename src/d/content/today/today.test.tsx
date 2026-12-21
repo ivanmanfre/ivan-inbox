@@ -19,11 +19,11 @@ import { resolve } from 'node:path'
 // call (content_card_post), so the client-side approve and schedule writes must never run for a card.
 const lib = vi.hoisted(() => ({
   readTodayCard: vi.fn(), setCardState: vi.fn(), rebaseCard: vi.fn(), fetchIvanSlotRows: vi.fn(), postCard: vi.fn(),
-  fetchIvanArmedDays: vi.fn(), approveReviewDraft: vi.fn(), saveDraftBody: vi.fn(), scheduleGuarded: vi.fn(), setVerdict: vi.fn(),
+  fetchIvanArmedDays: vi.fn(), fetchDraftDetail: vi.fn(), approveReviewDraft: vi.fn(), saveDraftBody: vi.fn(), scheduleGuarded: vi.fn(), setVerdict: vi.fn(),
   answerCard: vi.fn(), weaveCard: vi.fn(), readSwapPlan: vi.fn(), postCardSwap: vi.fn(),
 }))
 vi.mock('../../../lib/contentCard', async orig => ({ ...(await orig<typeof import('../../../lib/contentCard')>()), readTodayCard: lib.readTodayCard, setCardState: lib.setCardState, rebaseCard: lib.rebaseCard, fetchIvanSlotRows: lib.fetchIvanSlotRows, postCard: lib.postCard, answerCard: lib.answerCard, weaveCard: lib.weaveCard, readSwapPlan: lib.readSwapPlan, postCardSwap: lib.postCardSwap }))
-vi.mock('../../../lib/content', async orig => ({ ...(await orig<typeof import('../../../lib/content')>()), fetchIvanArmedDays: lib.fetchIvanArmedDays, approveReviewDraft: lib.approveReviewDraft, saveDraftBody: lib.saveDraftBody }))
+vi.mock('../../../lib/content', async orig => ({ ...(await orig<typeof import('../../../lib/content')>()), fetchIvanArmedDays: lib.fetchIvanArmedDays, fetchDraftDetail: lib.fetchDraftDetail, approveReviewDraft: lib.approveReviewDraft, saveDraftBody: lib.saveDraftBody }))
 vi.mock('../writes', () => ({ scheduleGuarded: lib.scheduleGuarded, archiveStaleDraft: vi.fn() }))
 vi.mock('../../../lib/verdicts', async orig => ({ ...(await orig<typeof import('../../../lib/verdicts')>()), setVerdict: lib.setVerdict }))
 vi.mock('../../../lib/brainPage', async orig => ({ ...(await orig<typeof import('../../../lib/brainPage')>()), fetchDraftSources: vi.fn(() => Promise.resolve(new Map())) }))
@@ -377,13 +377,17 @@ describe('the pick as the first row of Ivan’s Review list', () => {
   })
 
   it('its keys are the row’s own: Approve + schedule is the desk’s one-tap key, never the card’s post call', async () => {
+    const approved = PICK({ status: 'approved', updated_at: '2026-11-12T10:30:00Z' })
+    lib.approveReviewDraft.mockResolvedValueOnce(approved.updated_at)
+    lib.fetchDraftDetail.mockResolvedValueOnce(PICK()).mockResolvedValueOnce(approved)
     await openDesk(card())
     await waitFor(() => expect(verb('card-approve-schedule', rowEl(ID)!)?.disabled).toBe(false))
     expect(verb('card-skip', rowEl(ID)!)).toBeTruthy()
     expect(verb('card-edit', rowEl(ID)!)).toBeTruthy()
     fireEvent.click(verb('card-approve-schedule', rowEl(ID)!)!)
     await act(() => flushDecisions())
-    expect(lib.approveReviewDraft).toHaveBeenCalledWith(ID)
+    expect(lib.approveReviewDraft).toHaveBeenCalledWith(ID, PICK().updated_at)
+    expect(lib.scheduleGuarded).toHaveBeenCalledWith(ID, expect.any(String), approved)
     expect(lib.postCard).not.toHaveBeenCalled()
   })
 

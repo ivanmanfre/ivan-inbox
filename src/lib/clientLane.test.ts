@@ -1,3 +1,4 @@
+import type { DateSnapshot } from './content'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // The client lane's write path (inbox-mattan-lane-actions).
@@ -14,7 +15,7 @@ const steps: Step[] = []
 const rpcCalls: Call[] = []
 let selectQueue: Array<{ data: unknown; error: unknown }> = []
 let writeQueue: Array<{ data: unknown; error: unknown }> = []
-let rpcQueue: Array<{ data: unknown; error: unknown }> = []
+let rpcQueue: Array<{ data: unknown; error: unknown; status?: number }> = []
 
 function builder(table: string) {
   const make = (op: Step['op'], payload?: unknown) => {
@@ -24,6 +25,7 @@ function builder(table: string) {
       eq(k: string, v: unknown) { step.filters[`eq:${k}`] = v; return chain },
       is(k: string, v: unknown) { step.filters[`is:${k}`] = v; return chain },
       not(k: string, o: string, v: unknown) { step.filters[`not:${k}:${o}`] = v; return chain },
+      abortSignal() { return chain },
       select() {
         return op === 'select' ? chain : Promise.resolve(writeQueue.shift() ?? { data: [{ id: 'd1' }], error: null })
       },
@@ -43,7 +45,7 @@ vi.mock('./supabase', () => ({
     from: (t: string) => builder(t),
     rpc: (name: string, args: Record<string, unknown>) => {
       rpcCalls.push({ name, args })
-      return Promise.resolve(rpcQueue.shift() ?? { data: { ok: true }, error: null })
+      return { abortSignal: () => Promise.resolve(rpcQueue.shift() ?? { data: { ok: true, updated_at: NEW }, error: null }) }
     },
   },
 }))
@@ -60,7 +62,10 @@ beforeEach(() => {
   selectQueue = []; writeQueue = []; rpcQueue = []
 })
 
-const OLD = '2026-08-03T10:00:00Z'
+const OLD = '2026-08-03T10:00:00.234567+00:00'
+const NEW = '2026-08-03T10:00:00.234568+00:00'
+const reviewed = { client_id: 'risedtc', updated_at: OLD, board_visible: false }
+const clientRow = { ...reviewed, post_body: 'mine' }
 
 // ---------------------------------------------------------------------------
 
@@ -115,102 +120,118 @@ describe('the delete policy is OURS, and it protects the board', () => {
 // ---------------------------------------------------------------------------
 
 describe('setBoardVisible', () => {
-  it('calls the gated RPC with the gate, the id and the flag', async () => {
-    rpcQueue = [{ data: { ok: true, sync_request_id: 42 }, error: null }]
-    await setBoardVisible('d1', true)
+  it('pins the reviewed client and raw revision and returns the confirmed board version', async () => {
+    rpcQueue = [{ data: { ok: true, sync_request_id: 42, board_visible: true, updated_at: NEW }, error: null }]
+    await expect(setBoardVisible('d1', true, reviewed)).resolves.toBe(NEW)
     expect(rpcCalls).toEqual([{
-      name: 'operator_set_board_visible',
-      args: { p_gate: CLIENT_OPS_GATE, p_draft_id: 'd1', p_visible: true },
+      name: 'operator_set_board_visible_checked',
+      args: { p_gate: CLIENT_OPS_GATE, p_draft_id: 'd1', p_visible: true,
+        p_expected_client_id: 'risedtc', p_expected_updated_at: OLD },
     }])
-  })
-  it('never writes carousel_drafts directly — the whole point of the gated path', async () => {
-    await setBoardVisible('d1', true)
     expect(steps).toEqual([])
   })
-  it('a server refusal throws with the server’s own code, not a generic message', async () => {
-    rpcQueue = [{ data: { ok: false, error: 'not_in_review' }, error: null }]
-    await expect(setBoardVisible('d1', true)).rejects.toBeInstanceOf(ClientRpcError)
-    rpcQueue = [{ data: { ok: false, error: 'not_in_review' }, error: null }]
-    await setBoardVisible('d1', true).catch((e: InstanceType<typeof ClientRpcError>) => {
-      expect(e.code).toBe('not_in_review')
-      expect(e.message).toContain('Needs review')
-    })
+  it('refuses to write without an identified client and a reviewed version', async () => {
+    for (const row of [undefined, { ...reviewed, updated_at: '' }, { ...reviewed, client_id: null }]) {
+      await expect(setBoardVisible('d1', true, row)).rejects.toMatchObject({ code: 'version_conflict' })
+    }
+    expect(steps).toEqual([])
+    expect(rpcCalls).toEqual([])
   })
-  it('an UNKNOWN code keeps its name rather than being smoothed away', () => {
+  it('preserves the server refusal and never falls back to a direct write', async () => {
+    rpcQueue = [{ data: { ok: false, error: 'not_in_review' }, error: null }]
+    await expect(setBoardVisible('d1', true, reviewed)).rejects.toMatchObject({
+      name: 'ClientRpcError', code: 'not_in_review', message: expect.stringContaining('Needs review'),
+    })
+    expect(rpcCalls).toHaveLength(1)
+    expect(steps).toEqual([])
+  })
+  it('an unknown code keeps its name', () => {
     expect(clientRpcMessage('some_new_rule')).toContain('some_new_rule')
   })
-  it('ok:false with no code still throws — a silent false is not a success', async () => {
-    rpcQueue = [{ data: {}, error: null }]
-    await expect(setBoardVisible('d1', false)).rejects.toBeInstanceOf(ClientRpcError)
+  it('ok:false without a code still throws', async () => {
+    rpcQueue = [{ data: { ok: false }, error: null }]
+    await expect(setBoardVisible('d1', false, reviewed)).rejects.toBeInstanceOf(ClientRpcError)
+  })
+  it.each([{ status: 0 }, { status: 502 }, { status: 200 }])('does not retry a missing receipt at $status', async ({ status }) => {
+    rpcQueue = [{ data: {}, error: null, status }]
+    await expect(setBoardVisible('d1', true, reviewed)).rejects.toThrow(/confirm/)
+    expect(rpcCalls).toHaveLength(1)
+    expect(steps).toEqual([])
   })
 })
 
-describe('saveClientDraftBody — the conflict contract survives the gated write', () => {
-  it('stamps the guard first (with a CAS), then writes the body through the RPC', async () => {
-    selectQueue = [{ data: { post_body: 'mine', updated_at: OLD }, error: null }]
-    writeQueue = [{ data: [{ id: 'd1' }], error: null }]
-    rpcQueue = [{ data: { ok: true }, error: null }]
-    await saveClientDraftBody('d1', 'mine, edited', { pillar: 'authority' }, 'mine', OLD)
-
-    const stamp = steps.find(s => s.op === 'update')!
-    // 🔴 The regen guard: operator_edit_draft_body does not set this, so a
-    // client edit would otherwise be the only edit db/025 does not protect.
-    expect((stamp.payload as { taxonomy: Record<string, unknown> }).taxonomy.human_edited).toBe(true)
-    // The pre-existing taxonomy is merged, never clobbered.
-    expect((stamp.payload as { taxonomy: Record<string, unknown> }).taxonomy.pillar).toBe('authority')
-    // The compare-and-swap rides in the predicate, on the PRE-FLIGHT value.
-    expect(stamp.filters['eq:updated_at']).toBe(OLD)
-    // Client rows only.
-    expect(stamp.filters['not:client_id:is']).toBe(null)
-    // The stamp must NOT carry the body — that write is the RPC's.
-    expect((stamp.payload as Record<string, unknown>).post_body).toBeUndefined()
-
+describe('saveClientDraftBody', () => {
+  it('sends the body and version to one checked RPC without a separate taxonomy update', async () => {
+    selectQueue = [{ data: clientRow, error: null }]
+    rpcQueue = [{ data: { ok: true, updated_at: NEW }, error: null }]
+    await expect(saveClientDraftBody('d1', 'mine, edited', { pillar: 'authority' }, 'mine', OLD)).resolves.toBe(NEW)
+    expect(steps.map(s => s.op)).toEqual(['select'])
+    expect(steps[0].filters['not:client_id:is']).toBeNull()
     expect(rpcCalls).toEqual([{
-      name: 'operator_edit_draft_body',
-      args: { p_gate: CLIENT_OPS_GATE, p_draft_id: 'd1', p_body: 'mine, edited' },
+      name: 'operator_edit_draft_body_checked',
+      args: { p_gate: CLIENT_OPS_GATE, p_draft_id: 'd1', p_body: 'mine, edited',
+        p_expected_client_id: 'risedtc', p_expected_updated_at: OLD },
     }])
   })
 
-  it('refuses when the stored body moved underneath the editor, and hands both texts back', async () => {
-    selectQueue = [{ data: { post_body: 'an engine rewrote it', updated_at: OLD }, error: null }]
-    await expect(saveClientDraftBody('d1', 'mine, edited', {}, 'mine', OLD))
-      .rejects.toBeInstanceOf(DraftSaveConflict)
-    // Nothing was written, by either path.
-    expect(steps.filter(s => s.op === 'update')).toEqual([])
-    expect(rpcCalls).toEqual([])
-  })
+  it.each([{ post_body: 'an engine rewrote it' }, { updated_at: NEW }, { updated_at: null }])(
+    'reports a changed or unversioned row before writing %j', async patch => {
+      const row = { ...clientRow, ...patch }
+      selectQueue = [{ data: row, error: null }]
+      await expect(saveClientDraftBody('d1', 'mine, edited', {}, 'mine', OLD)).rejects.toMatchObject({
+        detail: { kind: 'conflict', theirs: row.post_body, theirUpdatedAt: row.updated_at },
+      })
+      expect(steps.map(s => s.op)).toEqual(['select'])
+      expect(rpcCalls).toEqual([])
+    },
+  )
 
-  it('a deleted row is `gone`, not `conflict` — they are different facts', async () => {
-    selectQueue = [{ data: null, error: null }]
-    await saveClientDraftBody('d1', 'x', {}, 'mine', OLD).catch((e: InstanceType<typeof DraftSaveConflict>) => {
-      expect(e.detail.kind).toBe('gone')
+  it.each([null, { ...clientRow, client_id: 'swishdm' }])('hides a deleted or reassigned row %j', async row => {
+    selectQueue = [{ data: row, error: null }]
+    await expect(saveClientDraftBody('d1', 'x', {}, 'mine', OLD, 'risedtc')).rejects.toMatchObject({
+      detail: { kind: 'gone', theirs: null, theirUpdatedAt: null },
     })
     expect(rpcCalls).toEqual([])
   })
 
-  it('a lost compare-and-swap is a conflict, and the body is never sent', async () => {
-    selectQueue = [
-      { data: { post_body: 'mine', updated_at: OLD }, error: null },
-      { data: { post_body: 'theirs', updated_at: '2026-08-03T11:00:00Z' }, error: null },
-    ]
-    writeQueue = [{ data: [], error: null }]   // the CAS matched nothing
-    await saveClientDraftBody('d1', 'mine, edited', {}, 'mine', OLD)
-      .catch((e: InstanceType<typeof DraftSaveConflict>) => {
-        expect(e.detail.kind).toBe('conflict')
-        expect(e.detail.theirs).toBe('theirs')
-      })
-    expect(rpcCalls).toEqual([])
+  it('re-reads a lost compare-and-swap within the same client and never stamps or replays it', async () => {
+    selectQueue = [{ data: clientRow, error: null }, { data: { ...clientRow, post_body: 'theirs', updated_at: NEW }, error: null }]
+    rpcQueue = [{ data: { ok: false, error: 'version_conflict' }, error: null }]
+    const error = await saveClientDraftBody('d1', 'my edit', {}, 'mine', OLD, 'risedtc').catch(e => e)
+    expect(error).toBeInstanceOf(DraftSaveConflict)
+    expect(error.detail).toEqual({ kind: 'conflict', theirs: 'theirs', theirUpdatedAt: NEW })
+    expect(steps.map(s => [s.table, s.op, s.filters['eq:client_id']])).toEqual([
+      ['cb34_p2_safe_drafts', 'select', 'risedtc'], ['cb34_p2_safe_drafts', 'select', 'risedtc'],
+    ])
+    expect(rpcCalls).toHaveLength(1)
   })
 
-  it('a database refusal on the body write surfaces its code', async () => {
-    selectQueue = [{ data: { post_body: 'mine', updated_at: OLD }, error: null }]
-    writeQueue = [{ data: [{ id: 'd1' }], error: null }]
+  it('surfaces a database refusal without leaving a standalone human-edit marker', async () => {
+    selectQueue = [{ data: clientRow, error: null }]
     rpcQueue = [{ data: { ok: false, error: 'not_editable' }, error: null }]
-    await saveClientDraftBody('d1', 'x', {}, 'mine', OLD)
-      .catch((e: InstanceType<typeof ClientRpcError>) => {
-        expect(e.code).toBe('not_editable')
-        expect(e.message).toContain('Needs review or Scheduled')
-      })
+    await expect(saveClientDraftBody('d1', 'x', {}, 'mine', OLD)).rejects.toMatchObject({
+      code: 'not_editable', message: expect.stringContaining('Needs review or Scheduled'),
+    })
+    expect(steps.map(s => s.op)).toEqual(['select'])
+    expect(rpcCalls).toHaveLength(1)
+  })
+
+  it.each([{ id: 'other', updated_at: NEW }, { id: 'd1' }, { id: 'd1', updated_at: OLD }, { client_id: 'swishdm', updated_at: NEW }])(
+    'does not confirm a malformed client edit receipt %j', async receipt => {
+      selectQueue = [{ data: clientRow, error: null }]
+      rpcQueue = [{ data: { ok: true, ...receipt }, error: null }]
+      await expect(saveClientDraftBody('d1', 'my edit', {}, 'mine', OLD, 'risedtc')).rejects.toThrow(/confirm/)
+      expect(rpcCalls).toHaveLength(1)
+      expect(steps.map(s => s.op)).toEqual(['select'])
+    },
+  )
+
+  it.each([0, 504])('never repeats a client save after a lost response at %s', async status => {
+    selectQueue = [{ data: clientRow, error: null }]
+    rpcQueue = [{ data: null, error: { message: 'connection lost' }, status }]
+    await expect(saveClientDraftBody('d1', 'my edit', {}, 'mine', OLD, 'risedtc')).rejects.toThrow(/confirm/)
+    expect(rpcCalls.map(call => call.name)).toEqual(['operator_edit_draft_body_checked'])
+    expect(steps.map(s => s.op)).toEqual(['select'])
   })
 })
 
@@ -281,10 +302,11 @@ describe('Review on the phone', () => {
   const draft = { id: 'd1', client_id: 'risedtc', status: 'review', board_visible: false, published_at: null,
     scheduled_at: null, post_body: 'mine', updated_at: OLD }
   const date = '2027-01-22T17:00:00Z'
-  it('scopes both the read and edit stamp to the requested client', async () => {
+  it('scopes both the read and checked edit to the requested client', async () => {
     selectQueue = [{ data: draft, error: null }]
     await saveClientDraftBody('d1', 'edit', {}, 'mine', OLD, 'risedtc')
-    expect(steps.map(s => s.filters['eq:client_id'])).toEqual(['risedtc', 'risedtc'])
+    expect(steps.map(s => s.filters['eq:client_id'])).toEqual(['risedtc'])
+    expect(rpcCalls[0].args.p_expected_client_id).toBe('risedtc')
   })
   it.each([{id:'other'}, {client_id:'swishdm'}, {board_visible:true}, {published_at:OLD}, {status:'scheduled'},
     {scheduled_at:date}, {updated_at:date}, {post_body:'another draft'}])('refuses a new date after the row changed %j', async patch => {
@@ -292,18 +314,35 @@ describe('Review on the phone', () => {
     await expect(setScheduleDateAt('d1', date, { draft, lane: 'risedtc' })).rejects.toThrow(/changed/)
     expect(rpcCalls).toEqual([])
   })
-  it('blocks Undo after a second move or an unavailable read', async () => {
-    selectQueue = [{ data: { ...draft, scheduled_at: OLD }, error: null }, {data:null, error:{message:'Offline'}}]
-    const guard = { draft, lane: 'risedtc', undoFrom: date } as const
+  it('blocks Undo after a second move, a new revision at the same instant or an unavailable read', async () => {
+    const saved = { ...draft, scheduled_at: date, updated_at: NEW }
+    const guard = { draft: saved, lane: 'risedtc' } as const
+    selectQueue = [
+      { data: { ...saved, scheduled_at: OLD }, error: null },
+      { data: { ...saved, updated_at: '2026-08-03T10:00:00.234569+00:00' }, error: null },
+      { data: null, error: { message: 'Offline' } },
+    ]
+    await expect(clearScheduleDate('d1', guard)).rejects.toThrow(/changed/)
     await expect(clearScheduleDate('d1', guard)).rejects.toThrow(/changed/)
     await expect(clearScheduleDate('d1', guard)).rejects.toThrow(/verify/)
     expect(rpcCalls).toEqual([])
   })
-  it('allows Undo only for the expected stored date, even with its new timestamp', async () => {
-    selectQueue = [{ data: { ...draft, scheduled_at: '2027-01-22T17:00:00+00:00', updated_at:date }, error: null }]
-    await clearScheduleDate('d1', { draft, lane: 'risedtc', undoFrom:date })
+  it('uses the post-write revision, date and promoted status for Undo', async () => {
+    const before = { ...draft, board_visible: true }
+    const saved = { ...before, scheduled_at: date, updated_at: NEW, status: 'scheduled' }
+    const onReceipt = vi.fn<(snapshot: DateSnapshot) => void>()
+    selectQueue = [
+      { data: before, error: null },
+      { data: { ...saved, scheduled_at: '2027-01-22T17:00:00+00:00' }, error: null },
+    ]
+    rpcQueue = [
+      { data: { ok: true, ...saved }, error: null },
+      { data: { ok: true, ...before, updated_at: '2026-08-03T10:00:00.234569+00:00' }, error: null },
+    ]
+    await setScheduleDateAt('d1', date, { draft: before, lane: 'risedtc', onReceipt })
+    expect(onReceipt).toHaveBeenCalledExactlyOnceWith(saved)
+    await clearScheduleDate('d1', { draft: onReceipt.mock.calls[0][0], lane: 'risedtc' })
     expect(steps[0].filters['eq:id']).toBe('d1')
-    expect(rpcCalls).toHaveLength(1)
-    expect(rpcCalls[0].args.p_scheduled_at).toBe(null)
+    expect(rpcCalls.map(c => [c.args.p_scheduled_at, c.args.p_expected_updated_at])).toEqual([[date, OLD], [null, NEW]])
   })
 })

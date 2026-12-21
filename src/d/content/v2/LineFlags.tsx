@@ -57,11 +57,11 @@ export function LineFlagsBlock({ r, flags, sha, body, edit, setEdit, onStartEdit
     if (next === body || busy) return
     setBusy(true)
     try {
-      await saveDraftBody(r.id, next, r.taxonomy, body, r.updated_at ?? null)
+      const stamp = await saveDraftBody(r.id, next, r.taxonomy, body, r.updated_at ?? null)
       onSaved(next)
       onChanged()
-      toast.show({ id: `cut-${r.id}`, message: 'Line cut.', action: { label: 'Undo', verb: 'cut-undo', run: () => {
-        void saveDraftBody(r.id, body, r.taxonomy, next, null).then(() => { onSaved(body); onChanged() })
+      toast.show({ id: `cut-${r.id}`, message: 'Line cut.', action: !stamp ? undefined : { label: 'Undo', verb: 'cut-undo', run: () => {
+        void saveDraftBody(r.id, body, r.taxonomy, next, stamp).then(() => { onSaved(body); onChanged() })
           .catch(e => toast.show({ id: `cut-${r.id}`, message: `Not undone: ${e instanceof Error ? e.message : String(e)}`, tone: 'failed' }))
       } } })
     } catch (e) {

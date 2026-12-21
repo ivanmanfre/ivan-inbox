@@ -15,7 +15,7 @@ function detail(e: unknown): string {
 export function dateUncertain(e: unknown): boolean {
   if (e instanceof ClientRpcError) return false
   const raw = detail(e)
-  return !raw || /failed to fetch|network|load failed|fetch failed|time[ -]?out|timed out|abort|connection (lost|closed)|gateway|offline/i.test(raw)
+  return !raw || /couldn.t confirm|service unavailable|failed to fetch|network|load failed|fetch failed|time[ -]?out|timed out|abort|connection (lost|closed)|gateway|offline/i.test(raw)
 }
 
 export function plainWhy(e: unknown): string {

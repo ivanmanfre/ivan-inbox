@@ -1,5 +1,6 @@
 import { BrainDraftBadge } from './BrainDraftBadge'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { currentUserId } from '../../lib/swr'
 import { useDraftDetail } from '../../hooks/useContent'
 import { useUnsavedNavigation } from '../../hooks/useUnsavedNavigation'
 import { useDConfirm } from '../ui/confirm'
@@ -8,7 +9,7 @@ import {
   pictureEditable, reviewActionable, stageOf, type ContentDraftDetail,
 } from '../../lib/content'
 import { DIcon } from '../ui/icons'
-import { warsawDm, warsawDow } from '../ui/time'
+import { warsawDayTime } from '../ui/time'
 import { Btn, Key } from '../ui/Key'
 import { Empty, Failed, Skeleton } from '../ui/states'
 import { Evidence } from './Evidence'
@@ -43,51 +44,57 @@ type Props = {
   startInEdit?: boolean
 }
 
-export function DraftWindow(p: Omit<Props, 'lane'> & { lane: Lane | null }) {
+type WindowProps = Omit<Props, 'lane'> & { lane: Lane | null }
+
+export function DraftWindow(p: WindowProps) {
+  return <ScopedWindow key={JSON.stringify([currentUserId(), p.lane, p.id])} {...p} />
+}
+
+function ScopedWindow(p: WindowProps) {
   const [reload, setReload] = useState(0)
   const { detail, missing, error } = useDraftDetail(p.id, reload)
   const retry = useCallback(() => setReload(n => n + 1), [])
   const refresh = useCallback(() => { p.refresh(); setReload(n => n + 1) }, [p])
-  const shell = (body: React.ReactNode) => (
+  const matches = detail?.id === p.id && detail.client_id !== undefined && laneOfRow(detail) === p.lane
+  const verified = !error && !missing && p.lane && matches ? detail : null
+  // Guarded drafts clear during focus/realtime checks. Retain the editor's
+  // state and navigation guard, but remove the entire post from the DOM.
+  const [previous, setPrevious] = useState<ContentDraftDetail | null>(null)
+  useLayoutEffect(() => { if (verified) setPrevious(verified) }, [verified])
+  const paused = (close: () => void) => (
     <section className="cn-dw" aria-label="Draft">
-      <div className="cn-dwh"><div className="cn-who"><b>{p.lane ? LANE_NAME[p.lane] + ' draft' : 'Draft'}</b></div><button type="button" className="cn-x" aria-label="Close" onClick={p.onClose}><DIcon name="x" /></button></div>
-      <div className="cn-dwb">{body}</div>
+      <div className="cn-dwh"><div className="cn-who"><b>{p.lane ? LANE_NAME[p.lane] + ' draft' : 'Draft'}</b></div><button type="button" className="cn-x" aria-label="Close" onClick={close}><DIcon name="x" /></button></div>
+      <div className="cn-dwb">
+        {error ? <Failed what="this draft" detail={error} onRetry={retry} />
+          : missing ? <Empty title="This draft is gone." reason="It was deleted or moved out of reach since the list loaded." />
+            : !detail || detail.id !== p.id ? <Skeleton lines={8} label="Reading the draft" />
+              : <Empty title="This draft doesn’t match the selected client." reason="Choose the post again from the correct client’s list."
+                  action={<Btn onClick={close}>Back to posts</Btn>} />}
+      </div>
     </section>
   )
-  if (error) return shell(<Failed what="this draft" detail={error} onRetry={retry} />)
-  if (missing) return shell(<Empty title="This draft is gone." reason="It was deleted or moved out of reach since the list loaded." />)
-  // The detail hook can retain the previous row until its effect starts the next read.
-  if (!detail || detail.id !== p.id) return shell(<Skeleton lines={8} label="Reading the draft" />)
-  if (!p.lane || detail.client_id === undefined || laneOfRow(detail) !== p.lane) {
-    return shell(<Empty title="This draft doesn’t match the selected client." reason="Choose the post again from the correct client’s list."
-      action={<Btn onClick={p.onClose}>Back to posts</Btn>} />)
-  }
-  return <Loaded key={detail.id} {...p} lane={p.lane} d={detail} refresh={refresh} />
+  const row = verified ?? previous
+  if (!row || !p.lane) return paused(p.onClose)
+  return <Loaded {...p} lane={p.lane} detail={row} refresh={refresh} paused={verified ? null : paused} />
 }
 
-
-function Loaded({ d, lane, queue, onPick: pick, onClose: close, refresh, days, armed, armedFailed, startInEdit = false }: Props & { d: ContentDraftDetail }) {
-  const at = queue.indexOf(d.id)
+function Loaded({ detail, lane, queue, onPick: pick, onClose: close, refresh, days, armed, armedFailed, startInEdit = false, paused }:
+  Props & { detail: ContentDraftDetail; paused: ((close: () => void) => React.ReactNode) | null }) {
+  const at = queue.indexOf(detail.id)
   const advance = useCallback(() => {
     const next = at >= 0 && at + 1 < queue.length ? queue[at + 1] : null
     if (next) pick(next); else close()
   }, [at, close, pick, queue])
-  const v = useDraftVerbs(d, lane, advance, refresh)
-  const panel = usePanelLink()
-  // Once per opened draft: the desk's Edit lands in the editor (the same rule as Enter here).
-  const editOnce = useRef(startInEdit)
-  useEffect(() => {
-    if (!editOnce.current) return
-    editOnce.current = false
-    if (lane === 'ivan' || clientEditable(d.status, lane)) v.startEdit()
-  }, [d.status, lane, v])
-  const earlyReads = useEarlyReads([{ ...d, post_body: v.shown }])
+  const v = useDraftVerbs(detail, lane, advance, refresh)
+  const d = v.row
   const confirm = useDConfirm()
-  const dirty = v.editing && (v.text !== v.shown || v.busy)
-  const { canLeave } = useUnsavedNavigation(dirty, useCallback(() => v.busy ? Promise.resolve(false) : confirm({
-    title: 'Discard unsaved edits?', message: 'Your changed copy has not been saved. Keep editing to save it, or discard these changes.',
+  const dirty = v.editing && (v.text !== v.shown || v.busy || !!v.pending)
+  const confirmDiscard = useCallback(() => v.busy ? Promise.resolve(false) : confirm({
+    title: 'Discard unsaved edits?',
+    message: v.pending ? 'The last save is unconfirmed. Leaving discards your local text.' : 'Your changed copy has not been saved. Keep editing to save it, or discard these changes.',
     confirmText: 'Discard edits', cancelText: 'Keep editing', danger: true,
-  }), [confirm, v.busy]))
+  }), [confirm, v.busy, v.pending])
+  const { canLeave } = useUnsavedNavigation(dirty || v.busy, confirmDiscard)
   const onClose = useCallback(() => {
     if (v.busy) return
     if (!dirty) close()
@@ -98,6 +105,40 @@ function Loaded({ d, lane, queue, onPick: pick, onClose: close, refresh, days, a
     if (!dirty) pick(id)
     else void canLeave().then(ok => { if (ok) pick(id) })
   }, [canLeave, dirty, pick, v.busy])
+  const onCancel = () => {
+    if (!dirty) v.cancelEdit()
+    else void confirmDiscard().then(ok => { if (ok) v.cancelEdit() })
+  }
+  const editOnce = useRef(startInEdit)
+  useEffect(() => {
+    if (!editOnce.current || paused) return
+    editOnce.current = false
+    if (lane === 'ivan' || clientEditable(d.status, lane)) v.startEdit()
+  }, [d.status, lane, paused, v])
+  const [dateOpen, setDateOpen] = useState(() => scheduleOpenByDefault(d))
+  const [chosen, setChosen] = useState<{ value: string; prior: string | null } | null>(null)
+  useEffect(() => { setChosen(null) }, [d.scheduled_at])
+  const slot = useMemo(() => (armed ? nextFreeWeekday(armed) : armedFailed ? nextFreeWeekday(new Set()) : null), [armed, armedFailed])
+  const custom = chosen?.prior === d.scheduled_at
+  const when = custom ? chosen.value : localInput(d.scheduled_at ? new Date(d.scheduled_at) : (slot ?? nextFreeWeekday(new Set())).at)
+  if (paused) return paused(onClose)
+  return <Pane {...{ d, v, at, lane, queue, onPick, onClose, refresh, days, armed, armedFailed, dirty, advance, onCancel, dateOpen, setDateOpen, slot, custom, when }}
+    setWhen={value => setChosen({ value, prior: d.scheduled_at })} />
+}
+
+function Pane({ d, v, at, lane, queue, onPick, onClose, refresh, days, armed, armedFailed, dirty, advance, onCancel, dateOpen, setDateOpen, slot, custom, when, setWhen }:
+  Omit<Props, 'id'> & {
+    d: ContentDraftDetail; v: ReturnType<typeof useDraftVerbs>; at: number; dirty: boolean; advance: () => void; onCancel: () => void
+    custom: boolean; dateOpen: boolean; setDateOpen: (open: boolean) => void; slot: ReturnType<typeof nextFreeWeekday> | null; when: string; setWhen: (when: string) => void
+  }) {
+  const panel = usePanelLink()
+  const errorNote = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (!v.err || v.busy) return
+    const frame = requestAnimationFrame(() => errorNote.current?.scrollIntoView?.({ block: 'nearest' }))
+    return () => cancelAnimationFrame(frame)
+  }, [v.err, v.busy])
+  const earlyReads = useEarlyReads([{ ...d, post_body: v.shown }])
   // The Picture row's optimistic picture: shown in the preview from the tap
   // until the refetch lands (or the write fails and the row clears it).
   const [pic, setPic] = useState<string[] | undefined>(undefined)
@@ -106,11 +147,6 @@ function Loaded({ d, lane, queue, onPick: pick, onClose: close, refresh, days, a
   // an armed row, and (27 Sep ruling) not offered at all on a draft that is
   // published, errored, generating, an idea or skipped.
   const schedulable = lane === 'ivan' && canSchedule(d)
-  const [dateOpen, setDateOpen] = useState(() => scheduleOpenByDefault(d))
-  const slot = useMemo(() => (armed ? nextFreeWeekday(armed) : armedFailed ? nextFreeWeekday(new Set()) : null), [armed, armedFailed])
-  const [when, setWhen] = useState(() => localInput(d.scheduled_at ? new Date(d.scheduled_at) : nextFreeWeekday(new Set()).at))
-  useEffect(() => { if (!d.scheduled_at && slot) setWhen(localInput(slot.at)) }, [d.scheduled_at, slot])
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || v.editing) return
@@ -166,8 +202,14 @@ function Loaded({ d, lane, queue, onPick: pick, onClose: close, refresh, days, a
 
   let keys: React.ReactNode
   let foot: React.ReactNode
-  if (v.editing) {
-    keys = <><Key verb="cancel-edit" onClick={v.cancelEdit} disabled={v.busy}>Cancel</Key><Key primary verb="save" onClick={() => v.save()} disabled={v.busy}>{v.busy ? 'Saving…' : 'Save'}</Key></>
+  if (v.pending) {
+    keys = <>
+      {v.editing && <Key verb="cancel-edit" onClick={onCancel} disabled={v.busy}>Cancel</Key>}
+      <Key primary verb="check-write" onClick={v.check} disabled={v.busy}>{v.busy ? 'Checking…' : 'Check again'}</Key>
+    </>
+    foot = null
+  } else if (v.editing) {
+    keys = <><Key verb="cancel-edit" onClick={onCancel} disabled={v.busy}>Cancel</Key><Key primary verb="save" onClick={() => v.save()} disabled={v.busy || !!v.conflict}>{v.busy ? 'Saving…' : 'Save'}</Key></>
     foot = null
   } else if (lane === 'ivan') {
     keys = <>
@@ -178,7 +220,7 @@ function Loaded({ d, lane, queue, onPick: pick, onClose: close, refresh, days, a
         : actionable && <Key primary={!schedulable} verb="approve" onClick={() => v.decide('approve')} disabled={v.busy} sub="no date yet">Approve</Key>}
       {schedulable && (dateOpen ? (
         <Key primary={!judgeable} verb="schedule" onClick={() => v.schedule(whenAt)} disabled={v.busy || Number.isNaN(whenAt.getTime())}
-          sub={Number.isNaN(whenAt.getTime()) ? 'pick a time' : `${warsawDow(whenAt)} ${warsawDm(whenAt)} · ${when.slice(11)}`}>
+          sub={Number.isNaN(whenAt.getTime()) ? 'pick a time' : `${warsawDayTime(whenAt)} Warsaw`}>
           {d.status === 'scheduled' ? 'Reschedule' : 'Schedule'}
         </Key>
       ) : (
@@ -223,26 +265,26 @@ function Loaded({ d, lane, queue, onPick: pick, onClose: close, refresh, days, a
             source check still sits above it, the quiet check lines go under the picture. */}
         {checksFirst && <CopyReadiness {...readiness} dirty={dirty} />}<AboveThePost d={d} stage={stage} lane={lane} picture={pictureEditable(d, lane)} />
         <BrainDraftBadge draft={d} />
-        {lane !== 'ivan' && !v.visible && (stage === 'error' || stage === 'stuck') && <ClientFixRow d={d} lane={lane} onDone={refresh} disabled={v.editing || v.busy} />}
+        {lane !== 'ivan' && !v.pending && !v.visible && (stage === 'error' || stage === 'stuck') && <ClientFixRow d={d} lane={lane} onDone={refresh} disabled={v.editing || v.busy} />}
         <Preview d={pic ? { ...d, image_urls: pic } : d} lane={lane} body={v.shown} editing={v.editing} busy={v.busy} text={v.text} setText={v.setText} full
-          onStartEdit={lane === 'ivan' || clientEditable(d.status, lane) ? v.startEdit : null} onCancel={v.cancelEdit} onSave={() => void v.save()} />
+          onStartEdit={!v.pending && (lane === 'ivan' || clientEditable(d.status, lane)) ? v.startEdit : null} onCancel={onCancel} onSave={() => v.pending ? void v.check() : void v.save()} />
         {v.conflict && <Conflict c={v.conflict} busy={v.busy} onTheirs={v.takeTheirs} onMine={v.keepMine} onDismiss={v.dismissConflict} />}
         {/* THE PICTURE, NEXT TO THE POST IT BELONGS TO, on every lane (29 Sep:
             it sat inside "Fix or remove" on Ivan's lane and did not exist on the
             client lanes). Offered only where db/230 accepts the write, so never
             on a carousel: one pinned photo would replace the whole deck. */}
-        {pictureEditable(d, lane) && !v.editing && (
+        {pictureEditable(d, lane) && !v.editing && !v.pending && (
           <PictureRow d={d} lane={lane} onShow={setPic} onDone={refresh} disabled={v.busy} />
         )}
         {!checksFirst && checksSay && <CopyReadiness {...readiness} dirty={dirty} />}
-        {!v.editing && <Evidence d={d} qaLabel={readiness.qa.label} initial={lane === 'ivan' ? 'qa' : 'src'} noteable={lane === 'ivan'} onNote={refresh} />}
-        {lane === 'ivan' && !v.editing && <FixRow d={d} onDone={refresh} onDeleted={() => { refresh(); advance() }} disabled={v.busy} />}
+        {!v.editing && !v.pending && <Evidence d={d} qaLabel={readiness.qa.label} initial={lane === 'ivan' ? 'qa' : 'src'} noteable={lane === 'ivan'} onNote={refresh} />}
+        {lane === 'ivan' && !v.editing && !v.pending && <FixRow d={d} onDone={refresh} onDeleted={() => { refresh(); advance() }} disabled={v.busy} />}
       </div>
       <div className="cn-dwbar">
         {schedulable && dateOpen && !v.editing && (
-          <ScheduleRow slot={d.scheduled_at ? null : slot} when={when} setWhen={setWhen} days={days} taken={armed} armedFailed={armedFailed} current={d.status === 'scheduled' ? d.scheduled_at : null} />
+          <ScheduleRow custom={custom} disabled={v.busy || !!v.pending} slot={d.scheduled_at ? null : slot} when={when} setWhen={setWhen} days={days} taken={armed} armedFailed={armedFailed} current={d.status === 'scheduled' ? d.scheduled_at : null} />
         )}
-        {v.err && <p className="cn-say cn-bad" role="alert">{v.err}</p>}
+        {v.err && <p ref={errorNote} className="cn-say cn-bad" role="alert">{v.err}</p>}
         {judgeable && entry?.phase === 'failed' && entry.error && <p className="cn-say cn-bad" role="alert">{entry.error}</p>}
         <div className="cn-acts">{keys}</div>
         {foot && <div className="cn-foot">{foot}</div>}

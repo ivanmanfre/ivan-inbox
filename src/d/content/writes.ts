@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase'
-import { SCHEDULABLE, isPastSchedule } from './model'
+import type { ContentDraft } from '../../lib/content'
+import { SCHEDULABLE, canSchedule, isPastSchedule } from './model'
 
 // D Content's one write that is not called straight from lib: today's
 // scheduleDraft (lib/studioActions) with the same table, the same payload
@@ -11,18 +12,33 @@ import { SCHEDULABLE, isPastSchedule } from './model'
 // (past_date): it would publish on the next tick. Returns the scheduled_at the
 // row now holds, because the weekday guard trigger can store another day than
 // the one asked for; callers say that day (armedReceipt), not the requested one.
-export async function scheduleGuarded(id: string, scheduledAtIso: string): Promise<string | null> {
+type ScheduleReview = Pick<ContentDraft, 'id' | 'client_id' | 'status' | 'published_at' | 'scheduled_at' | 'updated_at'>
+export async function scheduleGuarded(id: string, scheduledAtIso: string, reviewed: ScheduleReview,
+  onReceipt?: (row: ScheduleReview) => void): Promise<string> {
+  if (!Number.isFinite(Date.parse(scheduledAtIso))) throw new Error('Pick a valid time.')
   if (isPastSchedule(scheduledAtIso)) throw new Error('That time has already passed. Pick a later time.')
-  const { data, error } = await supabase.from('carousel_drafts')
+  if (!reviewed?.updated_at || reviewed.id !== id || reviewed.client_id !== null || !canSchedule(reviewed)) {
+    throw new Error('Not scheduled. Refresh the draft and review its current status first.')
+  }
+  let write = supabase.from('carousel_drafts')
     .update({ status: 'scheduled', scheduled_at: scheduledAtIso })
     .eq('id', id).is('client_id', null)
     .in('status', [...SCHEDULABLE]).is('published_at', null)
-    .select('id, scheduled_at')
+    .eq('updated_at', reviewed.updated_at).eq('status', reviewed.status)
+  write = reviewed.scheduled_at === null ? write.is('scheduled_at', null) : write.eq('scheduled_at', reviewed.scheduled_at)
+  const { data, error, status } = await write.select('id, client_id, status, published_at, scheduled_at, updated_at').abortSignal(AbortSignal.timeout(12000))
+  if (status === 0 || status >= 500 || (!error && !Array.isArray(data))) throw new Error('Couldn’t confirm the schedule.')
   if (error) throw error
   if (!data || data.length === 0) {
-    throw new Error('Not scheduled. This draft is no longer in review, approved or scheduled (it may have been published, skipped or errored since it loaded).')
+    throw new Error('Not scheduled. This draft changed since you reviewed it. Check its current copy and date.')
   }
-  return (data[0] as { scheduled_at?: string | null }).scheduled_at ?? null
+  const row = data[0]
+  if (data.length !== 1 || row?.id !== id || row.client_id !== null || row.status !== 'scheduled' || row.published_at !== null ||
+      !row.updated_at || row.updated_at === reviewed.updated_at || !row.scheduled_at || !Number.isFinite(Date.parse(row.scheduled_at))) {
+    throw new Error('Couldn’t confirm the schedule.')
+  }
+  onReceipt?.(row)
+  return row.scheduled_at
 }
 
 /**

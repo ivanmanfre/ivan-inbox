@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { localDay } from '../../lib/content'
-import { warsawDm, warsawDow } from '../ui/time'
+import { warsawDayTime } from '../ui/time'
 import type { Slot, WallDay } from './model'
 
 // "Schedule on your feed": the next free weekday (3 days out, 10:45, skipping
@@ -12,7 +12,9 @@ export function localInput(t: Date): string {
   return `${localDay(t)}T${p(t.getHours())}:${p(t.getMinutes())}`
 }
 
-export function ScheduleRow({ slot, when, setWhen, days, taken, armedFailed, current }: {
+export function ScheduleRow({ slot, when, setWhen, days, taken, armedFailed, current, custom = false, disabled = false }: {
+  custom?: boolean
+  disabled?: boolean
   slot: Slot | null
   when: string
   setWhen: (s: string) => void
@@ -27,16 +29,16 @@ export function ScheduleRow({ slot, when, setWhen, days, taken, armedFailed, cur
   const skip = slot && slot.skipped.length
     ? `${slot.skipped[0].day}${slot.skipped.length > 1 ? ` to ${slot.skipped[slot.skipped.length - 1].day}` : ''} ${slot.skipped.length > 1 ? 'are' : 'is'} taken or weekend.`
     : ''
+  const help = current ? `Currently set for ${warsawDayTime(current)} Warsaw.`
+    : custom ? 'Custom time. The publisher may adjust the day if it’s taken.'
+      : armedFailed ? 'Feed unavailable. This time is unchecked.'
+        : slot ? `Next free weekday, 3 days out. ${skip}` : 'Reading your feed…'
   return (
     <div className="cn-sch">
       <div>
         <small className="cn-cap">{current ? 'Scheduled on your feed' : 'Schedule on your feed'}</small>
-        <b>{ok ? `${warsawDow(at)} ${warsawDm(at)}, ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : 'Pick a time'}</b>
-        <span className="cn-why" title={current ? 'Already armed. A new time reschedules it.' : skip}>
-          {current ? 'Already armed. A new time reschedules it.'
-            : armedFailed ? 'Could not read which days your feed holds, so this is 3 days out, unchecked.'
-              : slot ? `Next free weekday, 3 days out. ${skip}` : 'Reading your feed…'}
-        </span>
+        <b>{ok ? `${warsawDayTime(at)} Warsaw` : 'Pick a time'}</b>
+        <span className="cn-why" title={help}>{help}</span>
       </div>
       <div className="cn-mrib" aria-label="Your feed, next two weeks">
         {days.map((d, i) => (
@@ -48,7 +50,7 @@ export function ScheduleRow({ slot, when, setWhen, days, taken, armedFailed, cur
           </Fragment>
         ))}
       </div>
-      <input className="cn-fld" type="datetime-local" aria-label="Publish at" value={when} onChange={e => setWhen(e.target.value)} />
+      <input disabled={disabled} className="cn-fld" type="datetime-local" aria-label="Publish at" value={when} onChange={e => setWhen(e.target.value)} />
     </div>
   )
 }

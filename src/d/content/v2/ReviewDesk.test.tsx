@@ -9,10 +9,10 @@ import { clearBoardState, setBoardState } from '../../../lib/clientBoardState'
 // Write parity for the Brief 4 review desk (SPEC-content §5): the same verdict
 // store, the same schedule / board writes, the reason as the drop's commit, and
 // the seat's next step only once a verdict is SAVED. Every write is mocked.
-const lib = vi.hoisted(() => ({ setVerdict: vi.fn(), scheduleGuarded: vi.fn(), archiveStaleDraft: vi.fn(), approveReviewDraft: vi.fn(), setBoardVisible: vi.fn(), setScheduleDateAt: vi.fn(), deleteDraft: vi.fn(), deleteClientDraft: vi.fn(), saveDraftBody: vi.fn(), saveClientDraftBody: vi.fn() }))
+const lib = vi.hoisted(() => ({ setVerdict: vi.fn(), fetchDraftDetail: vi.fn(), scheduleGuarded: vi.fn(), archiveStaleDraft: vi.fn(), approveReviewDraft: vi.fn(), setBoardVisible: vi.fn(), setScheduleDateAt: vi.fn(), deleteDraft: vi.fn(), deleteClientDraft: vi.fn(), saveDraftBody: vi.fn(), saveClientDraftBody: vi.fn() }))
 vi.mock('../../../lib/verdicts', async orig => ({ ...(await orig<typeof import('../../../lib/verdicts')>()), setVerdict: lib.setVerdict }))
 vi.mock('../writes', () => ({ scheduleGuarded: lib.scheduleGuarded, archiveStaleDraft: lib.archiveStaleDraft }))
-vi.mock('../../../lib/content', async orig => ({ ...(await orig<typeof import('../../../lib/content')>()), setBoardVisible: lib.setBoardVisible, approveReviewDraft: lib.approveReviewDraft, setScheduleDateAt: lib.setScheduleDateAt, deleteDraft: lib.deleteDraft, deleteClientDraft: lib.deleteClientDraft, saveDraftBody: lib.saveDraftBody, saveClientDraftBody: lib.saveClientDraftBody }))
+vi.mock('../../../lib/content', async orig => ({ ...(await orig<typeof import('../../../lib/content')>()), fetchDraftDetail: lib.fetchDraftDetail, setBoardVisible: lib.setBoardVisible, approveReviewDraft: lib.approveReviewDraft, setScheduleDateAt: lib.setScheduleDateAt, deleteDraft: lib.deleteDraft, deleteClientDraft: lib.deleteClientDraft, saveDraftBody: lib.saveDraftBody, saveClientDraftBody: lib.saveClientDraftBody }))
 vi.mock('../../../lib/brainPage', async orig => ({ ...(await orig<typeof import('../../../lib/brainPage')>()), fetchDraftSources: vi.fn(() => Promise.resolve(new Map())) }))
 vi.mock('../useEarlyReads', () => ({ useEarlyReads: () => new Map() }))
 
@@ -57,7 +57,7 @@ const verb = (root: ParentNode | null, v: string) => root?.querySelector(`[data-
 const saveOk = (id: string, v: string, o: { reasons?: string[] }) => Promise.resolve({ draft_id: id, verdict: v, reasons: o.reasons ?? [] })
 
 beforeEach(() => {
-  lib.setVerdict.mockReset(); lib.scheduleGuarded.mockReset(); lib.setBoardVisible.mockReset()
+  lib.fetchDraftDetail.mockReset(); lib.setVerdict.mockReset(); lib.scheduleGuarded.mockReset(); lib.setBoardVisible.mockReset()
   lib.setScheduleDateAt.mockReset(); lib.deleteDraft.mockReset(); lib.deleteClientDraft.mockReset(); lib.archiveStaleDraft.mockReset(); lib.approveReviewDraft.mockReset(); resetReservedForTest()
   resetVerdictsForTest(); resetDecisionsForTest()
   for (const client of ['risedtc', 'arch', 'swishdm']) clearBoardState(client)
@@ -95,7 +95,7 @@ describe('client posts stay accessible after promotion', () => {
     fireEvent.click(document.querySelector('[data-day="2030-10-23"]')!)
     expect(lib.setScheduleDateAt).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /^Schedule to post/ }))
-    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('board', '2030-10-23T14:00:00.000Z', {draft: expect.objectContaining({id: 'board'}), lane: 'risedtc'}))
+    await waitFor(() => expect(lib.setScheduleDateAt).toHaveBeenCalledWith('board', '2030-10-23T14:00:00.000Z', { draft: expect.objectContaining({ id: 'board', updated_at: at(-H) }), lane: 'risedtc', onReceipt: expect.any(Function) }))
     expect(lib.scheduleGuarded).not.toHaveBeenCalled()
     expect(lib.setBoardVisible).not.toHaveBeenCalled()
   })
@@ -582,6 +582,8 @@ describe('approve + schedule in one tap (review 2026-11-06 #15)', () => {
   const hist = Array.from({ length: 4 }, (_, i) => row({ id: `p${i}`, status: 'published', published_at: '2026-09-1' + i + 'T11:00:00Z', scheduled_at: '2026-09-1' + i + 'T11:00:00Z' }))
   it('names the seat\'s real slot, holds 8 s, then approves and schedules; Approve only sits in the menu', async () => {
     lib.setVerdict.mockImplementation(saveOk)
+    const approved = { ...ROWS[0], status: 'approved', updated_at: at(0) }
+    lib.fetchDraftDetail.mockResolvedValueOnce(ROWS[0]).mockResolvedValueOnce(approved)
     lib.scheduleGuarded.mockResolvedValue('2026-10-02T11:00:00.000Z')
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW)
     try {
@@ -597,7 +599,19 @@ describe('approve + schedule in one tap (review 2026-11-06 #15)', () => {
       await act(() => flushDecisions())
       expect(lib.setVerdict).toHaveBeenCalledWith('b1', 'keep', expect.anything())
       // 13:00 Warsaw (CEST) whatever the test machine's zone
-      expect(lib.scheduleGuarded).toHaveBeenCalledWith('b1', '2026-10-02T11:00:00.000Z')
+      expect(lib.scheduleGuarded).toHaveBeenCalledWith('b1', '2026-10-02T11:00:00.000Z', approved)
+    } finally { vi.useRealTimers() }
+  })
+  it('does not post a newer edit that arrived while approving', async () => {
+    lib.setVerdict.mockImplementation(saveOk)
+    lib.fetchDraftDetail.mockResolvedValueOnce(ROWS[0]).mockResolvedValueOnce({ ...ROWS[0], status: 'approved', post_body: 'Replacement' })
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW)
+    try {
+      renderInFrame(<Harness />)
+      fireEvent.click(verb(card('b1'), 'card-approve-schedule')!)
+      await act(() => flushDecisions())
+      expect(lib.setVerdict).toHaveBeenCalledOnce()
+      expect(lib.scheduleGuarded).not.toHaveBeenCalled()
     } finally { vi.useRealTimers() }
   })
   it('Undo inside the window writes nothing', async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { approveReviewDraft, setBoardVisible } from '../../lib/content'
+import { approveReviewDraft, fetchDraftDetail, setBoardVisible, type ContentDraft } from '../../lib/content'
 import { setVerdict } from '../../lib/verdicts'
 import { useDConfirm } from '../ui/confirm'
 import { useToast } from '../ui/toast'
@@ -7,6 +7,7 @@ import { HOLD_MS, holdDecision, undoDecision } from './decisions'
 import { OWNER, POSS, armedReceipt, isPastSchedule, nextSpacedSlot, type Lane, type Slot, type SlotHm } from './model'
 import { zonedToUtc } from './laneTime'
 import type { WeekCard } from './weekModel'
+import { dateUncertain } from './calWhy'
 import { scheduleGuarded } from './writes'
 import { judge, shownForMs } from './verdictStore'
 import { warsawDm, warsawDow, warsawHm } from '../ui/time'
@@ -19,11 +20,31 @@ export const slotWords = (at: Date) => `${warsawDow(at)} ${warsawDm(at)} · ${wa
  *  approveDraft. Returns the scheduled_at the row now holds. Throws ApprovedNotScheduled when only the first half
  *  landed. */
 export class ApprovedNotScheduled extends Error {}
-export async function approveThenSchedule(id: string, viaVerdict: boolean, at: Date): Promise<string | null> {
+export async function approveThenSchedule(reviewed: ContentDraft, viaVerdict: boolean, at: Date): Promise<string | null> {
+  const { id } = reviewed
+  // The card was held for Undo. Check its revision before approval, then use the
+  // version approval actually produced only if the post and date still match.
+  const before = await fetchDraftDetail(id)
+  if (!before?.updated_at || reviewed.client_id !== null || before.id !== id || before.client_id !== null ||
+      before.updated_at !== reviewed.updated_at || before.status !== reviewed.status || before.published_at ||
+      isPastSchedule(at.toISOString())) throw new Error('Review this post and time again before approving.')
+  let approvedVersion: string | undefined
   if (viaVerdict) await setVerdict(id, 'keep', { msToVerdict: shownForMs(id) })
-  else await approveReviewDraft(id)
-  try { return await scheduleGuarded(id, at.toISOString()) }
-  catch (e) { throw new ApprovedNotScheduled(e instanceof Error ? e.message : 'Could not schedule it.') }
+  else approvedVersion = await approveReviewDraft(id, reviewed.updated_at)
+  try {
+    const row = await fetchDraftDetail(id)
+    if (!row || row.id !== id || row.client_id !== null || row.status !== 'approved' || row.published_at ||
+        (!viaVerdict && row.updated_at !== approvedVersion) ||
+        row.post_body !== reviewed.post_body || row.scheduled_at !== reviewed.scheduled_at ||
+        row.type !== reviewed.type || (row.video_url ?? null) !== (reviewed.video_url ?? null) ||
+        JSON.stringify(row.image_urls) !== JSON.stringify(reviewed.image_urls)) {
+      throw new Error('This post changed. Review it again before scheduling.')
+    }
+    return await scheduleGuarded(id, at.toISOString(), row)
+  } catch (e) {
+    if (dateUncertain(e)) throw e
+    throw new ApprovedNotScheduled(e instanceof Error ? e.message : 'Could not schedule it.')
+  }
 }
 
 // RESERVED SLOTS (cross-review 2026-11-06): a held "Approve + schedule" keeps its time taken until the write lands
@@ -61,7 +82,7 @@ export function useApproveSchedule(onChanged: () => void) {
   const toast = useToast()
   const confirm = useDConfirm()
   return useCallback(async (d: {
-    id: string; status: string; viaVerdict: boolean; poland?: boolean
+    id: string; status: string; viaVerdict: boolean; poland?: boolean; reviewed?: ContentDraft
     /** The held write in place of approveThenSchedule (the day's card: one database call that checks, approves,
      *  schedules and marks the card in one transaction). Returns the scheduled_at the row holds. */
     write?: () => Promise<string | null>
@@ -79,9 +100,19 @@ export function useApproveSchedule(onChanged: () => void) {
     let stored: string | null = null
     reserveSlot(id, { at: at.toISOString(), poland: !!d.poland })
     holdDecision(id, 'approve', {
-      write: async () => { stored = d.write ? await d.write() : await approveThenSchedule(id, d.viaVerdict, at) },
+      write: async () => {
+        if (d.write) stored = await d.write()
+        else if (d.reviewed?.id === id) stored = await approveThenSchedule(d.reviewed, d.viaVerdict, at)
+        else throw new Error('Open the latest copy before approving.')
+      },
       onCommitted: () => { toast.show(armedReceipt(at, stored)); onChanged(); setTimeout(() => releaseSlot(id), 30_000) },
       onFailed: e => {
+        if (dateUncertain(e)) {
+          toast.show({ tone: 'failed', message: 'Could not confirm the post. Check its status and date before trying again.' })
+          setTimeout(() => releaseSlot(id), 30_000)
+          onChanged()
+          return
+        }
         releaseSlot(id)
         const msg = e instanceof Error ? e.message : 'That did not go through.'
         toast.show(e instanceof ApprovedNotScheduled
@@ -145,7 +176,7 @@ export function useWeekVerbs({ ids, onChanged, onOpen, setBusy }: {
   const oneTap = useApproveSchedule(onChanged)
   const approveSchedule = useCallback(async (c: WeekCard, at: Date) => {
     if (c.lane !== 'ivan') return
-    if (await oneTap({ id: c.r.id, status: c.r.status, viaVerdict: c.judge }, at)) advance(c.r.id)
+    if (await oneTap({ id: c.r.id, status: c.r.status, viaVerdict: c.judge, reviewed: c.r }, at)) advance(c.r.id)
   }, [advance, oneTap])
 
   const board = useCallback(async (c: WeekCard) => {
@@ -159,17 +190,23 @@ export function useWeekVerbs({ ids, onChanged, onOpen, setBusy }: {
     if (!ok) return
     setBusy(c.r.id)
     try {
-      await setBoardVisible(c.r.id, true, ...(c.r.client_id === 'swishdm' ? [c.r] as const : []))
+      const stamp = await setBoardVisible(c.r.id, true, c.r)
+      if (lane !== 'swishdm' && (!stamp || stamp === c.r.updated_at)) throw new Error('Couldn’t confirm the board change.')
       toast.show({
         message: `On ${POSS[lane]} board.`, sub: `${OWNER[lane]} decides from there.`,
-        action: lane === 'swishdm' ? undefined : { label: 'Undo', verb: 'undo-board', run: () => {
-          setBoardVisible(c.r.id, false).then(() => { toast.show({ message: `Off ${POSS[lane]} board.`, sub: 'Nothing was deleted.' }); onChanged() })
-            .catch(e => toast.show({ tone: 'failed', message: e instanceof Error ? e.message : 'Could not take it off.' }))
+        action: lane === 'swishdm' || !stamp ? undefined : { label: 'Undo', verb: 'undo-board', run: () => {
+          setBoardVisible(c.r.id, false, { ...c.r, updated_at: stamp, board_visible: true }).then(updated => {
+            if (!updated || updated === stamp) throw new Error('Couldn’t confirm the board change.')
+            toast.show({ message: `Off ${POSS[lane]} board.`, sub: 'Nothing was deleted.' })
+            onChanged()
+          })
+            .catch(e => { onChanged(); toast.show({ tone: 'failed', message: dateUncertain(e) ? 'Check the board before trying again.' : e instanceof Error ? e.message : 'Could not take it off.' }) })
         } },
       })
       onChanged(); advance(c.r.id)
     } catch (e) {
-      toast.show({ tone: 'failed', message: e instanceof Error ? e.message : 'Could not put it on the board.' })
+      onChanged()
+      toast.show({ tone: 'failed', message: dateUncertain(e) ? 'Check the board before trying again.' : e instanceof Error ? e.message : 'Could not put it on the board.' })
     } finally { setBusy(null) }
   }, [advance, confirm, onChanged, setBusy, toast])
 
@@ -185,8 +222,8 @@ export function useWeekVerbs({ ids, onChanged, onOpen, setBusy }: {
     })
     if (!ok) return
     setBusy(c.r.id)
-    try { const stored = await scheduleGuarded(c.r.id, at.toISOString()); toast.show(armedReceipt(at, stored)); onChanged(); advance(c.r.id) }
-    catch (e) { toast.show({ tone: 'failed', message: (e as { message?: unknown })?.message && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : 'Could not arm it.' }) }
+    try { const stored = await scheduleGuarded(c.r.id, at.toISOString(), c.r); toast.show(armedReceipt(at, stored)); onChanged(); advance(c.r.id) }
+    catch (e) { onChanged(); toast.show({ tone: 'failed', message: dateUncertain(e) ? 'Could not confirm the schedule. Check the post before trying again.' : (e as { message?: unknown })?.message && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : 'Could not arm it.' }) }
     finally { setBusy(null) }
   }, [advance, confirm, onChanged, onOpen, setBusy, toast])
 

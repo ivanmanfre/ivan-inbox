@@ -37,7 +37,7 @@ describe('queue row writes (today’s inline Approve / Skip / To board / Delete)
     renderInFrame(<Queue lane="arch" setLane={vi.fn()} seat={seat} fresh={[row({ client_id: 'arch' })]} older={[]} counts={{ ivan: 0, risedtc: 0, arch: 1 , swishdm: 0}} openId={null} onOpen={vi.fn()} />)
     fireEvent.click(document.querySelector('[data-verb="row-board"]')!)
     fireEvent.click(await screen.findByText('Put it on his board'))
-    await waitFor(() => expect(lib.setBoardVisible).toHaveBeenCalledWith('r1', true))
+    await waitFor(() => expect(lib.setBoardVisible).toHaveBeenCalledWith('r1', true, row({ client_id: 'arch' })))
   })
 })
 

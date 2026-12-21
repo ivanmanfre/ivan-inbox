@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { LANE_DEFAULT_HM, LANE_TZ, hmIn, dayIn, notPastToday, zonedToUtc } from './laneTime'
 import { monthLabel, monthWeeks } from '../../lib/calendarItems'
-import { clearScheduleDate, setScheduleDateAt, type ContentDraft } from '../../lib/content'
+import { clearScheduleDate, setScheduleDateAt, type DateSnapshot, type ContentDraft } from '../../lib/content'
 import { supabase } from '../../lib/supabase'
 import { moveConfirmCopy, movePublishesForClient } from '../../wb/content/moveConfirm'
 import { WhenPopover } from './WhenEditor'
@@ -295,14 +295,15 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
     setMoved(m => new Map(m).set(id, to))
     setSel(to)
     try {
-      const stored = await setScheduleDateAt(id, when, { draft: r, lane })
+      let receipt: DateSnapshot | undefined
+      const stored = await setScheduleDateAt(id, when, { draft: r, lane, onReceipt: row => { receipt = row } })
       const landed = warsawDay(stored)
       if (landed !== to) setMoved(m => new Map(m).set(id, landed))
       toast.show({
         message: `Moved to ${scheduleLabel(stored, lane).label}.`,
         sub: Date.parse(stored) !== Date.parse(when) ? 'Showing the saved date and time.'
           : when !== kept ? `${hmIn(kept, tz)} already went by today, so it posts in an hour.` : LANE_NAME[lane],
-        action: { label: 'Undo', verb: 'undo', run: () => { void undo(r, lane, stored) } },
+        action: !receipt ? undefined : { label: 'Undo', verb: 'undo', run: () => { void undo(r, lane, receipt!) } },
         ...(v2 && !phone ? { also: { label: 'Change time', verb: 'change-time', run: () => openWhen(id, lane, 'time', dayIn(stored, tz)) } } : {}),
       })
       onChanged()
@@ -313,9 +314,9 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
     }
   }, [rows, confirm, toast, onChanged, v2, phone]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const undo = async (draft: ContentDraft, lane: Lane, undoFrom: string | null) => {
+  const undo = async (draft: ContentDraft, lane: Lane, after: DateSnapshot) => {
     const { id, scheduled_at: prev } = draft
-    const guard = { draft, lane, undoFrom }
+    const guard = { draft: after, lane }
     setMoved(m => new Map(m).set(id, prev ? warsawDay(prev) : ''))
     try {
       if (prev) await setScheduleDateAt(id, prev, guard)
@@ -337,10 +338,11 @@ export function Calendar({ data, items, now, phone, pick, linkedDay, setPick, on
     if (prompt && !await confirm(prompt)) return
     setMoved(m => new Map(m).set(id, ''))
     try {
-      const out = await clearScheduleDate(id, { draft: r, lane })
+      let receipt: DateSnapshot | undefined
+      const out = await clearScheduleDate(id, { draft: r, lane, onReceipt: row => { receipt = row } })
       // One of his own scheduled posts is pulled: back in Review, so a put-back date would not queue it again (no Undo).
       if (out?.pulled) toast.show({ id: `when-${id}`, message: 'Taken off the schedule.', sub: 'Nothing of it is queued now. It is back in Review with no date.' })
-      else toast.show({ id: `when-${id}`, message: 'Date removed.', sub: `${LANE_NAME[lane]} · it waits under No date yet`, action: { label: 'Undo', verb: 'undo', run: () => { void undo(r, lane, null) } } })
+      else toast.show({ id: `when-${id}`, message: 'Date removed.', sub: `${LANE_NAME[lane]} · it waits under No date yet`, action: !receipt ? undefined : { label: 'Undo', verb: 'undo', run: () => { void undo(r, lane, receipt!) } } })
       onChanged()
     } catch (e) {
       setMoved(m => { const n = new Map(m); n.delete(id); return n })

@@ -114,3 +114,36 @@
    column with auto margins, so it shrank to the textarea's own width. Full width, same type as the post, grows with it. */
 .cn-dw .cn-li{width:100%}
 .cn-dw .cn-ed{font-size:15px;line-height:1.55;padding:12px 16px;min-height:420px;field-sizing:content}
+
+/* The phone scrolls the whole post behind its navigation. Keep the title
+   legible over the editor and leave room for the keyboard and tab bar. */
+:root[data-skin-on~='shell'][data-layout='phone'] .d-phone:has(.cn-dw) .d-ptop.po-bar{
+  background:var(--ds-canvas,var(--bg));color:var(--t1);
+}
+.d-phone .cn-dw :is(.cn-ed,.cn-conf,.cn-dwbar,.cn-fld){
+  scroll-margin-block:calc(var(--sat,0px) + var(--po-bar-h,52px) + 12px) var(--po-chrome-bottom,100px);
+}
+.d-phone .cn-dw .cn-ed{min-height:clamp(200px,38dvh,420px);font-size:16px}
+.d-phone .cn-dw .cn-edk{display:none}
+.d-phone .cn-dw .cn-well{overflow-wrap:anywhere}
+.d-phone .cn-dw .cn-conf .cn-ia{display:grid;grid-template-columns:minmax(0,1fr)}
+.d-phone .cn-dw .cn-conf .d-btn{min-height:44px;height:auto;white-space:normal;padding:8px 12px}
+/* Leave the next action visible below a failed save on short screens. */
+.d-phone .cn-dwbar [role="alert"]{scroll-margin-block-end:min(28dvh,180px)}
+.d-phone .cn-dw .cn-acts .d-key{min-height:44px;flex:1 1 88px;max-width:100%}
+.d-phone .cn-dw .cn-acts [data-verb]:is([data-verb^='board-'],[data-verb^='schedule']){flex-basis:100%}
+.d-phone .cn-dw .cn-acts .d-face{grid-template-columns:minmax(0,1fr)}
+.d-phone .cn-dw .cn-acts .d-face>span{max-width:100%;white-space:normal;line-height:1.2}
+.d-phone .cn-dw .cn-acts .d-face small{margin-top:2px}
+.d-phone .cn-dw .cn-sch{grid-template-columns:minmax(0,1fr);gap:10px}
+.d-phone .cn-dw .cn-sch .cn-cap{margin-top:0}
+.d-phone .cn-dw .cn-sch .cn-mrib{grid-column:1;grid-row:auto;justify-content:space-between}
+.d-phone .cn-dw .cn-sch .cn-fld{height:44px;max-width:100%;font-size:16px}
+.d-phone .cn-dw .cn-foot button{min-height:44px}
+.d-phone .cn-dw .cn-sch .cn-why{-webkit-line-clamp:2}
+.d-phone .cn-dw .cn-evh{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+.d-phone .cn-dw .cn-evh button{
+  display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;min-height:44px;
+  padding:10px 0;white-space:normal;overflow-wrap:anywhere;line-height:1.25;
+}
+.d-phone .cn-dw .cn-evh em{margin:0;font-size:12px;line-height:1.25}
