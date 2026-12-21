@@ -172,7 +172,7 @@ function DraftCard({ r, lane, src, srcLoading, open, onOpen, onChanged }: {
     return () => io.disconnect()
   }, [id])
   const use = async () => {
-    if (lane !== 'swishdm') { judge(id, 'keep', { lane, title, onCommitted: onChanged }); return }
+    if (lane !== 'swishdm') { judge(id, 'keep', { reviewed: r, lane, title, onCommitted: onChanged }); return }
     if (approving || !await confirm({ title: 'Put this on Jonathan’s board?', message: 'Jonathan sees this finished draft in his buffer for review. Nothing is scheduled or published.', confirmText: 'Put it on his board' })) return
     setApproving(true)
     try {

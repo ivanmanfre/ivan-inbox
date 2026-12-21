@@ -816,37 +816,39 @@ export async function approveReviewDraft(id: string, version: string): Promise<s
   if (error) throw error
   if (data?.length === 0) throw new Error('Not approved. This draft changed since you reviewed it.')
   if (data?.length !== 1 || data[0].id !== id || data[0].status !== 'approved' ||
-      !data[0].updated_at || data[0].updated_at === version) throw new Error('Couldn’t confirm the approval.')
+      typeof data[0].updated_at !== 'string' || !Number.isFinite(Date.parse(data[0].updated_at)) || data[0].updated_at === version) throw new Error('Couldn’t confirm the approval.')
   return data[0].updated_at
 }
 
-export async function approveDraft(id: string): Promise<void> {
-  const { data, error } = await supabase.from('carousel_drafts')
-    .update({ status: 'approved' })
-    .eq('id', id).is('client_id', null)
-    .select('id')
+export const SKIP_STATUS = 'disqualified'
+export type DecisionReview = Pick<ContentDraft, 'id' | 'client_id' | 'status' | 'updated_at'>
+
+// The eight-second Undo window can outlive an edit, publication or another decision.
+// Compare the version the operator actually saw, including on immediate or bulk writes.
+async function decideReviewed(id: string, reviewed: DecisionReview, next: 'approved' | typeof SKIP_STATUS) {
+  if (!reviewed?.updated_at || reviewed.id !== id || reviewed.client_id !== null ||
+      !reviewActionable(reviewed.status, 'ivan')) changedPost()
+  const { data, error, status } = await supabase.from('carousel_drafts')
+    .update({ status: next })
+    .eq('id', id).is('client_id', null).is('published_at', null)
+    .eq('status', reviewed.status).eq('updated_at', reviewed.updated_at)
+    .select('id,client_id,status,updated_at').abortSignal(AbortSignal.timeout(12000))
+  if (status === 0 || status >= 500) throw new Error('Couldn’t confirm the decision. Refresh the post before trying again.')
   if (error) throw error
-  // Zero rows = the post is not an Ivan-lane draft this write owns (e.g. an editorial-native row,
-  // client_id='ivan', which runs its own statuses). Say so instead of reporting a silent success.
-  if (!data || data.length === 0) throw new Error('This post could not be updated from here.')
+  if (data?.length === 0) changedPost()
+  const row = data?.[0]
+  if (data?.length !== 1 || row?.id !== id || row.client_id !== null || row.status !== next ||
+      typeof row.updated_at !== 'string' || !Number.isFinite(Date.parse(row.updated_at)) || row.updated_at === reviewed.updated_at) {
+    throw new Error('Couldn’t confirm the decision. Refresh the post before trying again.')
+  }
 }
 
-// The dashboard's 's' key "skip" is session-local only — it adds the id to a
-// React Set and writes nothing (PostWorkSurface.tsx:240-244), so it evaporates
-// on reload. Its real persisted equivalent is the 'r' key, reject:
-// setStatus(id, 'disqualified') (PostWorkSurface.tsx:236). This is that write,
-// which is why skipping here is a durable decision and needs a confirm sheet.
-export const SKIP_STATUS = 'disqualified'
+export function approveDraft(id: string, reviewed: DecisionReview) {
+  return decideReviewed(id, reviewed, 'approved')
+}
 
-export async function skipDraft(id: string): Promise<void> {
-  const { data, error } = await supabase.from('carousel_drafts')
-    .update({ status: SKIP_STATUS })
-    .eq('id', id).is('client_id', null)
-    .select('id')
-  if (error) throw error
-  // Zero rows = the post is not an Ivan-lane draft this write owns (e.g. an editorial-native row,
-  // client_id='ivan', which runs its own statuses). Say so instead of reporting a silent success.
-  if (!data || data.length === 0) throw new Error('This post could not be updated from here.')
+export function skipDraft(id: string, reviewed: DecisionReview) {
+  return decideReviewed(id, reviewed, SKIP_STATUS)
 }
 
 // ---------- restart-to-idea (old-board parity 3b) ----------
@@ -1342,6 +1344,8 @@ export class ClientRpcError extends Error {
 // rather than being smoothed into a generic sentence — an unknown refusal is
 // still a fact and hiding its name makes it unsearchable.
 export const CLIENT_RPC_MESSAGES: Record<string, string> = {
+  posting: 'The publisher already picked up this post. Check the original time before trying again.',
+  already_published: 'This post has already gone out. Refresh to see the published copy.',
   version_conflict: 'This post changed. Reopen it to check the latest copy, date and status.',
   stale_draft: 'This draft changed. Open it again and review the latest copy before approving.',
   qa_blocked: 'QA is holding this draft. Resolve the recorded issues before putting it on Jonathan’s board.',
@@ -1479,7 +1483,7 @@ export type DateSnapshot = Pick<ContentDraft, 'id' | 'client_id' | 'status' | 'p
 export type DateGuard = {
   lane: ContentLane
   onReceipt?: (snapshot: DateSnapshot) => void
-} & ({ draft: DateSnapshot } | { expectedDate: string | null; expectedVersion?: string })
+} & ({ draft: DateSnapshot } | { expectedDate: string | null; expectedVersion: string })
 
 function changedPost(): never {
   throw new ClientRpcError('version_conflict', clientRpcMessage('version_conflict'))
@@ -1497,35 +1501,38 @@ async function readDate(id: string): Promise<DateSnapshot | null> {
   return data
 }
 
-// Plan summaries have the account and prior date. Full editors and Undo
-// additionally pin the exact version reviewed, including fractional seconds.
-async function verifyDateChange(id: string, guard?: DateGuard) {
+// Every calendar, plan and Undo action must match its original revision.
+async function verifyDateChange(id: string, guard: DateGuard) {
   const row = await readDate(id)
   if (!row || row.id !== id || !row.updated_at || row.published_at !== null ||
-      (guard && draftLane(row) !== guard.lane)) changedPost()
-  if (guard && 'draft' in guard) {
+      !guard || draftLane(row) !== guard.lane) changedPost()
+  if ('draft' in guard) {
     const d = guard.draft
     if (id !== d.id || row.client_id !== d.client_id || d.published_at ||
         row.status !== d.status || row.board_visible !== d.board_visible ||
         row.post_body !== d.post_body || !sameInstant(row.scheduled_at, d.scheduled_at) ||
         row.updated_at !== d.updated_at) changedPost()
-  } else if (guard && (!sameInstant(row.scheduled_at, guard.expectedDate) ||
-      (guard.expectedVersion !== undefined && row.updated_at !== guard.expectedVersion))) changedPost()
+  } else if (row.client_id !== (guard.lane === 'ivan' ? null : guard.lane) ||
+      !sameInstant(row.scheduled_at, guard.expectedDate) || !guard.expectedVersion ||
+      row.updated_at !== guard.expectedVersion) changedPost()
   return row
 }
 
-async function changeDate(id: string, when: string | null, guard?: DateGuard) {
+async function changeDate(id: string, when: string | null, guard: DateGuard) {
   const before = await verifyDateChange(id, guard)
   // A lost response can mean a committed transaction. Check once, never replay
   // a write or issue an Undo token for an outcome inferred from a later read.
+  const pull = when === null && draftLane(before) === 'ivan' && before.status === 'scheduled'
+  const expectedStatus = pull ? 'review'
+    : when && before.client_id === 'risedtc' && before.board_visible && before.status === 'review' ? 'scheduled' : before.status
   const recover = async () => {
     const after = await readDate(id).catch(() => null)
-    const pull = when === null && draftLane(before) === 'ivan' && before.status === 'scheduled'
+    // A draft-only read cannot prove that the queued publication was cancelled.
+    if (pull) throw new Error('Couldn’t confirm cancellation. Check the publishing queue before trying again.')
     if (!after || after.id !== id || after.client_id !== before.client_id || after.published_at !== null ||
         after.post_body !== before.post_body || after.board_visible !== before.board_visible ||
-        !after.updated_at || after.updated_at === before.updated_at || !sameInstant(after.scheduled_at, when) ||
-        (pull ? after.status !== 'review' : !(after.status === before.status ||
-          (when && before.board_visible && draftLane(before) !== 'ivan' && before.status === 'review' && after.status === 'scheduled')))) {
+        typeof after.updated_at !== 'string' || !Number.isFinite(Date.parse(after.updated_at)) ||
+        after.updated_at === before.updated_at || !sameInstant(after.scheduled_at, when) || after.status !== expectedStatus) {
       throw new Error('Couldn’t confirm the date. Refresh the post before trying again.')
     }
     return { at: after.scheduled_at, pulled: pull }
@@ -1539,24 +1546,26 @@ async function changeDate(id: string, when: string | null, guard?: DateGuard) {
   if (!error && data?.ok !== false && data?.ok !== true) return recover()
   const r = rpcOk(data, error)
   const at = r.scheduled_at
-  if ((r.id !== undefined && r.id !== id) || (r.client_id !== undefined && r.client_id !== before.client_id) ||
-      typeof r.updated_at !== 'string' || !r.updated_at || r.updated_at === before.updated_at ||
+  if (r.id !== id || r.client_id !== before.client_id ||
+      typeof r.updated_at !== 'string' || !Number.isFinite(Date.parse(r.updated_at)) || r.updated_at === before.updated_at ||
       (when === null ? at !== null : typeof at !== 'string' || !Number.isFinite(Date.parse(at)))) return recover()
-  if (typeof r.status !== 'string' || !r.status || !(typeof r.board_visible === 'boolean' || r.board_visible === null)) return recover()
-  guard?.onReceipt?.({
+  if (r.status !== expectedStatus || r.board_visible !== before.board_visible ||
+      !(typeof r.board_visible === 'boolean' || r.board_visible === null)) return recover()
+  if (r.pulled !== pull || (pull && (r.status !== 'review' || before.client_id !== null))) return recover()
+  if (!pull) guard.onReceipt?.({
     ...before, updated_at: r.updated_at, scheduled_at: at as string | null,
     status: r.status, board_visible: r.board_visible,
   })
   return { at: at as string | null, pulled: r.pulled === true }
 }
 
-export async function setScheduleDateAt(id: string, scheduledAt: string, guard?: DateGuard): Promise<string> {
+export async function setScheduleDateAt(id: string, scheduledAt: string, guard: DateGuard): Promise<string> {
   return (await changeDate(id, scheduledAt, guard)).at!
 }
 
 // Removing an armed owner date pulls the queued post. Restoring the date
 // alone would not re-queue it, so callers must not offer Undo for that case.
-export async function clearScheduleDate(id: string, guard?: DateGuard): Promise<{ pulled: boolean }> {
+export async function clearScheduleDate(id: string, guard: DateGuard): Promise<{ pulled: boolean }> {
   return { pulled: (await changeDate(id, null, guard)).pulled }
 }
 
@@ -1620,30 +1629,35 @@ export async function saveClientDraftBody(
  * Same hard-delete-then-archive contract as the Ivan lane's deleteDraft, and
  * the same honesty: an unverified write is a failure, never a "Deleted".
  */
-export async function deleteClientDraft(id: string, taxonomy: unknown): Promise<'deleted' | 'disqualified'> {
+export async function deleteClientDraft(id: string, taxonomy: unknown,
+  reviewed: Pick<ContentDraft, 'client_id' | 'updated_at'>): Promise<'deleted' | 'disqualified'> {
+  if (!reviewed?.updated_at || !reviewed.client_id || !['risedtc', 'arch', 'swishdm'].includes(reviewed.client_id)) changedPost()
+  const { client_id: client, updated_at: version } = reviewed
   const cur = await supabase.from('carousel_drafts')
-    .select('board_visible').eq('id', id).not('client_id', 'is', null)
+    .select('client_id,board_visible,updated_at,published_at,taxonomy').eq('id', id).eq('client_id', client)
     .maybeSingle()
   if (cur.error) throw cur.error
-  if (!cur.data) throw new Error('This draft is no longer in the database.')
-  if (cur.data.board_visible === true) {
-    throw new Error(
-      'This draft is on the client’s board. Take it off the board first — deleting it here '
-      + 'would leave a copy of it on his board with nothing to clean it up.',
-    )
-  }
-  const del = await supabase.from('carousel_drafts')
-    .delete()
-    .eq('id', id).not('client_id', 'is', null)
-    .select('id')
-  if (!del.error && del.data && del.data.length > 0) return 'deleted'
+  if (!cur.data) throw new Error('This draft is no longer available for this account.')
+  if (cur.data.board_visible === true) throw new Error('This draft is on the client’s board. Take it off the board first.')
+  if (cur.data.client_id !== client || cur.data.updated_at !== version || cur.data.published_at !== null) changedPost()
+  // Promotion and deletion can race even after this read. Both mutations must
+  // match the original account, version and private state. NULL is private too.
+  const del = await supabase.from('carousel_drafts').delete()
+    .eq('id', id).eq('client_id', client).eq('updated_at', version)
+    .not('board_visible', 'is', true).is('published_at', null).select('id')
+  if (del.error && !['23503', '42501'].includes(del.error.code)) throw new Error('Couldn’t confirm deletion. Refresh the post before trying again.')
+  if (!del.error && del.data?.length === 1 && del.data[0]?.id === id) return 'deleted'
+  if (!del.error && del.data?.length !== 0) throw new Error('Couldn’t confirm deletion. Refresh the post before trying again.')
   const upd = await supabase.from('carousel_drafts')
-    .update({ status: SKIP_STATUS, taxonomy: stampOperatorDelete(taxonomy) })
-    .eq('id', id).not('client_id', 'is', null)
-    .select('id')
+    .update({ status: SKIP_STATUS, taxonomy: stampOperatorDelete('taxonomy' in cur.data ? cur.data.taxonomy : taxonomy) })
+    .eq('id', id).eq('client_id', client).eq('updated_at', version)
+    .not('board_visible', 'is', true).is('published_at', null).select('id,status,updated_at')
   if (upd.error) throw upd.error
-  if (!upd.data || upd.data.length === 0) {
-    throw new Error('Delete failed — the row was neither removed nor archived.')
+  if (upd.data?.length === 0) throw new Error('The draft changed or is protected. It was neither removed nor archived.')
+  if (upd.data?.length !== 1 || upd.data[0].id !== id || upd.data[0].status !== SKIP_STATUS ||
+      typeof upd.data[0].updated_at !== 'string' || !Number.isFinite(Date.parse(upd.data[0].updated_at)) ||
+      upd.data[0].updated_at === version) {
+    throw new Error('Couldn’t confirm the archive. Check the latest post.')
   }
   return 'disqualified'
 }

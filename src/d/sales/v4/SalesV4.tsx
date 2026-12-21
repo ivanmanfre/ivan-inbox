@@ -8,7 +8,8 @@ import { useReportFailed } from '../../shell/health'
 import { AnswerRow } from '../../ui/AnswerRow'
 import { DIcon } from '../../ui/icons'
 import { Failed, Skeleton } from '../../ui/states'
-import { CallsOnRecord, useArchiveFilters } from './Calls'
+import { CallsOnRecord } from './Calls'
+import { filterRecordings, useArchiveFilters } from './archiveFilters'
 import { Window } from './Window'
 import { Schedule } from './Schedule'
 import { SalesPulseStrip } from './SalesPulseStrip'
@@ -70,12 +71,17 @@ function SalesMain({ layout, route, navigate, filters }: PlaceProps & { filters:
   const want = route.query.get('call')
   const wanted = want ? byId.get(want) ?? null : null
   const seg = archiveTab(route.query.get('seg') ?? (want ? null : filters.segment.current), wanted)
-  const queue = lists[seg]
+  const pickedWeek = filters.segment.current === seg ? filters.pickedWeek : null
+  const filteredQueue = useMemo(() => filterRecordings(lists[seg], filters.query, pickedWeek), [lists, seg, filters.query, pickedWeek])
+  // A direct link can open a historical recording outside the active archive.
+  // Show it alone instead of counting it as position zero in an unrelated list.
+  const standalone = wanted && !filteredQueue.includes(wanted) && (layout === 'phone' || !lists[seg].includes(wanted))
+  const queue = useMemo(() => standalone && wanted ? [wanted] : filteredQueue, [standalone, wanted, filteredQueue])
   const sendsRecorded = lists.sales.some(c => c.follow_up_sent === true)
   const pattern = useMemo(() => reviewPattern(lists.sales), [lists.sales])
   // Today's "This call didn't load": the address names a call the archive read does not hold.
   const missing = Boolean(want) && !wanted && data.state.calls === 'ok'
-  const open = wanted ?? (layout === 'desktop' && !missing ? queue[0] ?? null : null)
+  const open = wanted && queue.includes(wanted) ? wanted : (layout === 'desktop' && !missing ? queue[0] ?? null : null)
   const [tokens, setTokens] = useSalesTokens()
   const shownF = useMemo(() => filterFortnight(f, tokens), [f, tokens])
   const shownEvents = useMemo(() => Object.values(shownF).flat().map(r => r.ev), [shownF])
@@ -83,11 +89,21 @@ function SalesMain({ layout, route, navigate, filters }: PlaceProps & { filters:
   const at = open ? queue.findIndex(c => c.id === open.id) + 1 : 0
   const go = useCallback((s: ArchiveTab, call?: string | null) => navigate(dHash('sales', null, call ? { seg: s, call } : { seg: s })), [navigate])
   const step = useCallback((d: 1 | -1) => {
+    if (!at) return
     const i = at - 1 + d
     if (i >= 0 && i < queue.length) go(seg, queue[i].id)
   }, [at, queue, seg, go])
   const failedReads = (data.state.events === 'failed' ? 1 : 0) + (data.state.packs === 'failed' ? 1 : 0) + (data.state.calls === 'failed' ? 1 : 0)
   useReportFailed('sales', failedReads)
+
+  const showReport = (id: string) => {
+    const row = byId.get(id)
+    if (row && !filteredQueue.includes(row)) {
+      filters.setQuery('')
+      filters.setPickedWeek(null)
+    }
+    navigate(dHash('sales', null, { call: id }))
+  }
 
   const handleRefresh = () => {
     data.retry()
@@ -143,11 +159,11 @@ function SalesMain({ layout, route, navigate, filters }: PlaceProps & { filters:
     : data.state.events === 'loading' ? <Skeleton lines={5} label="Reading the calendar" />
       : <>
         {soft && <div className="sl-warn">{soft}<button type="button" data-verb="retry" onClick={data.retry}>Read again</button></div>}
-        <Schedule f={f} shown={shownF} now={data.now} next={n} idx={idx} packs={packsIn} tools={<SalesFilter tokens={tokens} setTokens={setTokens} />} filtered={tokenLine(tokens)} clear={() => setTokens([])} report={id => navigate(dHash('sales', null, { call: id }))} packsFailed={data.state.packs === 'failed' && data.packs.length === 0} />
+        <Schedule f={f} shown={shownF} now={data.now} next={n} idx={idx} packs={packsIn} tools={<SalesFilter tokens={tokens} setTokens={setTokens} />} filtered={tokenLine(tokens)} clear={() => setTokens([])} report={showReport} packsFailed={data.state.packs === 'failed' && data.packs.length === 0} />
       </>
 
   const calls = (limit?: number) => (
-    <CallsOnRecord filters={filters} lists={lists} state={data.state.calls} seg={seg} setSeg={s => go(s)} openId={open?.id ?? null}
+    <CallsOnRecord filters={filters} filteredQueue={filteredQueue} lists={lists} state={data.state.calls} seg={seg} setSeg={s => go(s)} openId={open?.id ?? null}
       onOpen={id => go(seg, id)} now={data.now} onRetry={data.retry} limit={limit} />
   )
 

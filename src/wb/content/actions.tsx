@@ -43,8 +43,8 @@ function playBeat(from: HTMLElement | null, then: () => void): void {
 
 /** Approve and Skip. The only two status writes the Content tab makes, and
     neither one publishes anything. */
-export function ReviewActions({ id, onDone, demoteApprove }: {
-  id: string
+export function ReviewActions({ d, onDone, demoteApprove }: {
+  d: ContentDraft
   onDone: () => void
   /** Approve on a row that already failed is not the recommended action. It
       stays available and stops wearing the primary weight. */
@@ -69,7 +69,7 @@ export function ReviewActions({ id, onDone, demoteApprove }: {
     if (!ok) return
     setBusy(true); setError('')
     try {
-      await (kind === 'approve' ? approveDraft(id) : skipDraft(id))
+      await (kind === 'approve' ? approveDraft(d.id, d) : skipDraft(d.id, d))
       // The beat plays only on APPROVE — intensity in proportion to rarity; a
       // skip just leaves.
       if (kind === 'approve') playBeat(rootRef.current, onDone)
@@ -215,7 +215,7 @@ export function RowDelete({ d, lane, onDone }: { d: ContentDraft; lane: ContentL
     if (!ok) return
     setBusy(true); setErr('')
     try {
-      await (lane !== 'ivan' ? deleteClientDraft(d.id, d.taxonomy) : deleteDraft(d.id, d.taxonomy))
+      await (lane !== 'ivan' ? deleteClientDraft(d.id, d.taxonomy, d) : deleteDraft(d.id, d.taxonomy))
       onDone()
     } catch (er) {
       setErr(er instanceof Error ? er.message : 'Could not delete')

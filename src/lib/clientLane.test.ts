@@ -236,30 +236,65 @@ describe('saveClientDraftBody', () => {
 })
 
 describe('deleteClientDraft', () => {
-  it('re-reads board_visible and refuses a promoted row — a UI-only guard is not a guard', async () => {
-    selectQueue = [{ data: { board_visible: true }, error: null }]
-    await expect(deleteClientDraft('d1', {})).rejects.toThrow(/on the client’s board/)
-    expect(steps.filter(s => s.op === 'delete')).toEqual([])
+  const row = { ...reviewed, published_at: null, taxonomy: { source: 'current' } }
+  const filters = {
+    'eq:id': 'd1', 'eq:client_id': 'risedtc', 'eq:updated_at': OLD,
+    'not:board_visible:is': true, 'is:published_at': null,
+  }
+  const archive = { id: 'd1', status: 'disqualified', updated_at: NEW }
+
+  it('re-reads board visibility and refuses a promoted row', async () => {
+    selectQueue = [{ data: { ...row, board_visible: true }, error: null }]
+    await expect(deleteClientDraft('d1', {}, reviewed)).rejects.toThrow(/on the client’s board/)
+    expect(steps.map(s => s.op)).toEqual(['select'])
   })
-  it('hard-deletes a never-promoted row', async () => {
-    selectQueue = [{ data: { board_visible: false }, error: null }]
+  it.each([{ client_id: null }, { client_id: 'ivan' }, { updated_at: '' }])('refuses an unverified delete %j', async patch => {
+    await expect(deleteClientDraft('d1', {}, { ...reviewed, ...patch })).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(steps).toEqual([])
+  })
+  it.each([{ client_id: 'swishdm' }, { updated_at: NEW }, { published_at: NEW }])('leaves a changed draft alone %j', async patch => {
+    selectQueue = [{ data: { ...row, ...patch }, error: null }]
+    await expect(deleteClientDraft('d1', {}, reviewed)).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(steps.map(s => s.op)).toEqual(['select'])
+  })
+  it('hard-deletes only the same private, unpublished revision', async () => {
+    selectQueue = [{ data: row, error: null }]
     writeQueue = [{ data: [{ id: 'd1' }], error: null }]
-    expect(await deleteClientDraft('d1', {})).toBe('deleted')
+    expect(await deleteClientDraft('d1', {}, reviewed)).toBe('deleted')
+    expect(steps[0].filters).toEqual({ 'eq:id': 'd1', 'eq:client_id': 'risedtc' })
+    expect(steps[1]).toMatchObject({ op: 'delete', filters })
   })
-  it('falls back to an archived row when the hard delete lands nothing', async () => {
-    selectQueue = [{ data: { board_visible: null }, error: null }]
-    writeQueue = [
-      { data: [], error: null },              // DELETE filtered away
-      { data: [{ id: 'd1' }], error: null },  // the archive write landed
-    ]
-    expect(await deleteClientDraft('d1', {})).toBe('disqualified')
-    const upd = steps.find(s => s.op === 'update')!
-    expect((upd.payload as { taxonomy: Record<string, unknown> }).taxonomy.deleted_by_operator).toBe(true)
-  })
-  it('throws when NEITHER write landed — an unverified delete is never a success', async () => {
-    selectQueue = [{ data: { board_visible: false }, error: null }]
+  it.each([{ data: [], error: null }, { data: null, error: { code: '23503' } }, { data: null, error: { code: '42501' } }])(
+    'guards both delete and fallback archive and keeps current taxonomy %j', async refusal => {
+      selectQueue = [{ data: { ...row, board_visible: null }, error: null }]
+      writeQueue = [refusal, { data: [archive], error: null }]
+      expect(await deleteClientDraft('d1', { source: 'older' }, reviewed)).toBe('disqualified')
+      expect(steps[1]).toMatchObject({ op: 'delete', filters })
+      expect(steps[2]).toMatchObject({
+        op: 'update', filters, payload: { status: 'disqualified', taxonomy: { deleted_by_operator: true, source: 'current' } },
+      })
+    },
+  )
+  it.each([{ data: null, error: null }, { data: [{ id: 'other' }], error: null }, { data: null, error: { code: 'timeout' } }])(
+    'does not try to archive after an uncertain delete %j', async response => {
+      selectQueue = [{ data: row, error: null }]
+      writeQueue = [response]
+      await expect(deleteClientDraft('d1', {}, reviewed)).rejects.toThrow(/confirm deletion/)
+      expect(steps.map(s => s.op)).toEqual(['select', 'delete'])
+    },
+  )
+  it.each([{ id: 'other' }, { status: 'review' }, { updated_at: OLD }, { updated_at: null }, { updated_at: 'invalid' }])(
+    'requires a matching archive receipt %j', async patch => {
+      selectQueue = [{ data: row, error: null }]
+      writeQueue = [{ data: [], error: null }, { data: [{ ...archive, ...patch }], error: null }]
+      await expect(deleteClientDraft('d1', {}, reviewed)).rejects.toThrow(/confirm the archive/)
+    },
+  )
+  it('refuses a row promoted after the preflight even if neither write returns an error', async () => {
+    selectQueue = [{ data: row, error: null }]
     writeQueue = [{ data: [], error: null }, { data: [], error: null }]
-    await expect(deleteClientDraft('d1', {})).rejects.toThrow(/neither removed nor archived/)
+    await expect(deleteClientDraft('d1', {}, reviewed)).rejects.toThrow(/neither removed nor archived/)
+    expect(steps.slice(1).map(s => s.filters)).toEqual([filters, filters])
   })
 })
 
@@ -336,12 +371,14 @@ describe('Review on the phone', () => {
       { data: { ...saved, scheduled_at: '2027-01-22T17:00:00+00:00' }, error: null },
     ]
     rpcQueue = [
-      { data: { ok: true, ...saved }, error: null },
-      { data: { ok: true, ...before, updated_at: '2026-08-03T10:00:00.234569+00:00' }, error: null },
+      { data: { ok: true, pulled: false, ...saved }, error: null },
+      { data: { ok: true, pulled: false, ...saved, scheduled_at: null, updated_at: '2026-08-03T10:00:00.234569+00:00' }, error: null },
     ]
     await setScheduleDateAt('d1', date, { draft: before, lane: 'risedtc', onReceipt })
     expect(onReceipt).toHaveBeenCalledExactlyOnceWith(saved)
-    await clearScheduleDate('d1', { draft: onReceipt.mock.calls[0][0], lane: 'risedtc' })
+    const cleared = vi.fn()
+    await clearScheduleDate('d1', { draft: onReceipt.mock.calls[0][0], lane: 'risedtc', onReceipt: cleared })
+    expect(cleared).toHaveBeenCalledExactlyOnceWith({ ...saved, scheduled_at: null, updated_at: '2026-08-03T10:00:00.234569+00:00' })
     expect(steps[0].filters['eq:id']).toBe('d1')
     expect(rpcCalls.map(c => [c.args.p_scheduled_at, c.args.p_expected_updated_at])).toEqual([[date, OLD], [null, NEW]])
   })

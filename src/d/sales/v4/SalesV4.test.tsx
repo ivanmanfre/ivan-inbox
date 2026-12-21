@@ -14,10 +14,10 @@ const mk = (id: string, ivanPct: number | null): CallRow => ({
   source: 'ivan-listener', meeting_type: 'sales_call', brief: null,
 })
 const calls = [
-  mk('a', 70), mk('b', null),
+  mk('a', 70), { ...mk('b', null), summary: 'Renewal', date: '2026-11-03T13:00:00Z' },
   { ...mk('client', null), source: 'fathom-risedtc' },
   { ...mk('client-copy', null), source: 'fathom-risedtc' },
-  { ...mk('checkin', null), meeting_type: 'client_checkin' },
+  { ...mk('checkin', null), meeting_type: 'client_checkin', summary: 'Renewal' },
   { ...mk('unclear', null), meeting_type: null, title: 'Meeting with Ivan' },
 ]
 vi.mock('../../../lib/supabase', () => ({
@@ -75,6 +75,38 @@ it('preserves the phone search and selected Warsaw week when returning from a re
   view.rerender(page('seg=sales'))
   expect(document.querySelector<HTMLInputElement>('.sl5-search')?.value).toBe('Ada')
   expect(document.querySelector('[aria-label^="Week of 2026-11-09"]')?.getAttribute('aria-pressed')).toBe('true')
+})
+
+it('steps through search matches only and keeps position in that set on the phone', () => {
+  const navigate = vi.fn()
+  const page = (q: string) => <SalesPage layout="phone" route={route(q)} navigate={navigate} />
+  const view = render(page('seg=all'))
+  fireEvent.change(document.querySelector('.sl5-search')!, { target: { value: ' renewal ' } })
+  expect([...document.querySelectorAll('[data-call]')].map(row => row.getAttribute('data-call'))).toEqual(['checkin', 'b'])
+  view.rerender(page('seg=all&call=checkin'))
+  expect(document.querySelector('.sl-back')?.textContent).toContain('1 of 2')
+  expect(document.querySelector<HTMLButtonElement>('[data-verb="prev-call"]')?.disabled).toBe(true)
+  fireEvent.click(document.querySelector('[data-verb="next-call"]')!)
+  expect(navigate).toHaveBeenLastCalledWith(expect.stringContaining('call=b'))
+  view.rerender(page('seg=all&call=b'))
+  expect(document.querySelector('.sl-back')?.textContent).toContain('2 of 2')
+  expect(document.querySelector<HTMLButtonElement>('[data-verb="next-call"]')?.disabled).toBe(true)
+  fireEvent.keyDown(window, { key: 'k' })
+  expect(navigate).toHaveBeenLastCalledWith(expect.stringContaining('call=checkin'))
+})
+
+it('selects only visible recordings on desktop and never steps out of a filtered week', () => {
+  const navigate = vi.fn()
+  render(<SalesPage layout="desktop" route={route('seg=sales&call=a')} navigate={navigate} />)
+  fireEvent.click(document.querySelector('[aria-label^="Week of 2026-11-02"]')!)
+  expect(document.querySelector('[data-open-call="b"]')).toBeTruthy()
+  expect(document.querySelector('nav[aria-label="Step through calls"] small')?.textContent).toBe('1 of 1')
+  fireEvent.keyDown(window, { key: 'j' })
+  fireEvent.keyDown(window, { key: 'k' })
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.change(document.querySelector('.sl5-search')!, { target: { value: 'unmatched' } })
+  expect(document.querySelector('[data-open-call]')).toBeNull()
+  expect(screen.getByText('No matching recordings.')).toBeTruthy()
 })
 
 it('the alternate Sales layout uses the same client archive', () => {

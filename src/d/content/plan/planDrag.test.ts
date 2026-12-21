@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PlanRead } from '../../../lib/contentPlan'
 import ivanFx from './fixtures/ivan.json'
 import { itemsOf, type PlanItem } from './planBrain'
-import { dropLabel, dropPlan, refuseWhy, weekOf } from './planDrag'
+import { dropLabel, dropPlan, moveKey, refuseWhy, weekOf } from './planDrag'
 
 const items = itemsOf(structuredClone(ivanFx) as unknown as PlanRead)
 const tz = { name: 'Europe/Warsaw', label: 'Warsaw' }
@@ -20,6 +20,17 @@ describe('planDrag', () => {
     const p = dropPlan(at('2026-10-14'), 'ivan', tz, '2026-10-20', '2026-10-12', NOW)
     expect(p).toMatchObject({ kind: 'post', when: '2026-10-20T08:45:00.000Z', prev: '2026-10-14T08:45:00+00:00' })
     expect(dropLabel(at('2026-10-14'), 'ivan', tz, '2026-10-20', '2026-10-12', NOW)).toBe('Tue 20 Oct · 10:45 Warsaw')
+  })
+  it('pins the full revision so a same-date edit invalidates an open picker or active drag', () => {
+    const item = at('2026-10-14')
+    const newer = { ...item, post: { ...item.post!, updated_at: '2026-10-12T08:44:00.123457+00:00' } }
+    expect(moveKey(item)).not.toBe(moveKey(newer))
+    expect(dropPlan(newer, 'ivan', tz, '2026-10-20', '2026-10-12', NOW)).toMatchObject({ version: newer.post.updated_at })
+  })
+  it.each([undefined, null, '', 'not-a-revision'])('fails closed without a usable draft revision (%s)', updated_at => {
+    const item = at('2026-10-14')
+    const old = { ...item, post: { ...item.post!, updated_at } }
+    expect(dropPlan(old, 'ivan', tz, '2026-10-20', '2026-10-12', NOW)).toMatchObject({ kind: 'none', why: expect.stringMatching(/Refresh/) })
   })
   it('a time already gone by today lands in an hour', () => {
     const p = dropPlan(at('2026-10-14'), 'ivan', tz, '2026-10-12', '2026-10-12', NOW)

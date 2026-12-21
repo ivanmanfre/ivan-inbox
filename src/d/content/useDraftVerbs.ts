@@ -172,8 +172,9 @@ export function useDraftVerbs(detail: ContentDraftDetail, lane: Lane, advance: (
     setErr('')
     const id = d.id
     holdDecision(id, kind, {
+      reviewed: d,
       onCommitted: refresh,
-      onFailed: e => toast.show({ tone: 'failed', message: e instanceof Error ? e.message : `The ${kind} did not go through.`, sub: 'It is back in review.' }),
+      onFailed: e => { refresh(); toast.show({ tone: 'failed', message: e instanceof Error ? e.message : 'Check the latest post.' }) },
     })
     toast.show({
       id: `decide-${id}`, ms: HOLD_MS,
@@ -182,7 +183,7 @@ export function useDraftVerbs(detail: ContentDraftDetail, lane: Lane, advance: (
       action: { label: 'Undo', verb: 'undo-decision', run: () => { if (!undoDecision(id)) toast.show({ message: 'Too late to undo: it was already written.' }) } },
     })
     advance()
-  }, [advance, busy, confirm, d.id, d.status, editing, pending, refresh, toast])
+  }, [advance, busy, confirm, d, editing, pending, refresh, toast])
 
   const schedule = useCallback(async (at: Date) => {
     if (editing || busy || pending || saving.current) return
@@ -277,7 +278,7 @@ export function useDraftVerbs(detail: ContentDraftDetail, lane: Lane, advance: (
     }
     setErr('')
     const id = d.id
-    judge(id, kind, { lane, title: titleOf(d), onCommitted: refresh })
+    judge(id, kind, { reviewed: d, lane, title: titleOf(d), onCommitted: refresh })
     toast.show({
       id: `verdict-${id}`, ms: VERDICT_HOLD_MS,
       message: kind === 'keep' ? 'Approved.' : 'Dropped.',
@@ -295,9 +296,9 @@ export function useDraftVerbs(detail: ContentDraftDetail, lane: Lane, advance: (
     })
     if (!ok) return
     setBusy(true); setErr('')
-    try { await deleteClientDraft(d.id, d.taxonomy); toast.show({ message: 'Deleted.' }); refresh(); advance() }
+    try { await deleteClientDraft(d.id, d.taxonomy, d); toast.show({ message: 'Deleted.' }); refresh(); advance() }
     catch (e) { fail(e, 'delete') } finally { setBusy(false) }
-  }, [advance, busy, confirm, d.id, d.taxonomy, editing, lane, pending, refresh, toast])
+  }, [advance, busy, confirm, d, editing, lane, pending, refresh, toast])
 
   const dismissConflict = useCallback(() => setConflict(null), [])
   return { row: d, pending, check, editing, text, setText, shown, conflict, busy, err, visible, startEdit, cancelEdit, save, takeTheirs: () => resolveConflict(false), keepMine: () => resolveConflict(true), dismissConflict, decide, verdict, schedule, board, removeClient }

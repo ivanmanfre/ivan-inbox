@@ -13,18 +13,18 @@ const weeks = ['this', 'next', 'after'].map((which, i) => ({
 beforeEach(() => rpc.mockReset())
 
 describe('SwishDM onboarding reads', () => {
-  it('reads an unscheduled held plan through the read-only seat RPC', async () => {
+  it('reads an unscheduled held plan through the versioned plan RPC', async () => {
     rpc.mockResolvedValue({ data: { ok: true, account: 'swishdm', state: 'awaiting_cadence', weeks, done: [], warnings: [], held_drafts: [{ id: 'held-1', title: 'Held draft' }] }, error: null })
     const plan = await fetchPlan('swishdm')
-    expect(rpc).toHaveBeenCalledWith('content_plan_week_onboarding', { p_account: 'swishdm' })
+    expect(rpc).toHaveBeenCalledWith('content_plan_week_checked', { p_account: 'swishdm' })
     expect(plan.held_drafts).toEqual([{ id: 'held-1', title: 'Held draft' }])
     expect(plan.weeks.every(w => w.planned.length === 0 && w.posts.length === 0)).toBe(true)
   })
 
-  it.each(['ivan', 'risedtc', 'arch'] as const)('keeps %s on its existing plan RPC', async lane => {
+  it.each(['ivan', 'risedtc', 'arch'] as const)('requests the reviewed post versions for %s', async lane => {
     rpc.mockResolvedValue({ data: { ok: true, account: lane, weeks, done: [], warnings: [] }, error: null })
     await fetchPlan(lane)
-    expect(rpc).toHaveBeenCalledWith('content_plan_week', { p_account: lane })
+    expect(rpc).toHaveBeenCalledWith('content_plan_week_checked', { p_account: lane })
   })
 
   it('reads only SwishDM decision history through the read-only seat RPC', async () => {

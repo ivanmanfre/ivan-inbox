@@ -298,6 +298,46 @@ describe('PlanPanel: keys', () => {
 })
 
 describe('PlanPanel: Move day', () => {
+  it('does not offer a write for a post without a verified revision', () => {
+    const r = ivan()
+    const item = byTitle(r, /Why your LinkedIn messages get ignored/)
+    delete item.post!.updated_at
+    show(r, item)
+    expect(keyNames()).toEqual(['Open draft'])
+    expect(api.setScheduleDateAt).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [new Error('Couldn’t confirm the date.'), /Couldn’t confirm the move/],
+    [Object.assign(new Error(), { code: 'version_conflict' }), /This post changed/],
+  ] as const)('checks the plan after an uncertain or stale write without replaying it (%s)', async (error, line) => {
+    api.setScheduleDateAt.mockRejectedValueOnce(error)
+    const r = ivan()
+    const { onChanged } = show(r, byTitle(r, /Why your LinkedIn messages get ignored/))
+    fireEvent.click(screen.getByRole('button', { name: 'Move day' }))
+    const picker = screen.getByRole('group', { name: 'Move day' })
+    await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: /Fri 16 Oct/ })) })
+    expect(await screen.findByText(line)).toBeTruthy()
+    expect(screen.queryByText(/Nothing changed/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    expect(onChanged).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('button', { name: 'Move day' })).toBeNull()
+    expect(api.setScheduleDateAt).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not mint an Undo token from a post-read without a write receipt', async () => {
+    api.setScheduleDateAt.mockResolvedValueOnce('2026-10-16T08:45:00.000Z')
+    const r = ivan()
+    const { onChanged } = show(r, byTitle(r, /Why your LinkedIn messages get ignored/))
+    fireEvent.click(screen.getByRole('button', { name: 'Move day' }))
+    const picker = screen.getByRole('group', { name: 'Move day' })
+    await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: /Fri 16 Oct/ })) })
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+
   it('a dated post moves to the picked day at the same local time; Undo puts the old time back', async () => {
     const r = ivan()
     const it = byTitle(r, /Why your LinkedIn messages get ignored/)
@@ -310,7 +350,7 @@ describe('PlanPanel: Move day', () => {
     // the post's own day cannot be picked
     expect((within(picker).getByRole('button', { name: /Thu 15 Oct/ }) as HTMLButtonElement).disabled).toBe(true)
     await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: /Fri 16 Oct/ })) })
-    expect(api.setScheduleDateAt).toHaveBeenCalledWith(it.draftId, '2026-10-16T08:45:00.000Z', { lane: 'ivan', expectedDate: it.at, onReceipt: expect.any(Function) })
+    expect(api.setScheduleDateAt).toHaveBeenCalledWith(it.draftId, '2026-10-16T08:45:00.000Z', { lane: 'ivan', expectedVersion: '2026-10-12T08:44:00.123456+00:00', expectedDate: it.at, onReceipt: expect.any(Function) })
     expect(onChanged).toHaveBeenCalled()
     const toast = await screen.findByText(/Moved to Fri 16 Oct · 10:45 Warsaw\./)
     expect(toast).toBeTruthy()

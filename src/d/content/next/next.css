@@ -40,3 +40,9 @@
   :root[data-skin-on~='content.review'] .cv2-next-status{font-size:14px;line-height:20px}
   :root[data-skin-on~='content.review'] .cv2-next-note{font-size:13px;line-height:18px}
 }
+
+/* A missing Pull receipt stays visible even when the post leaves this list. */
+:root[data-skin-on~='content.review'] .cv2-next-warning{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding:12px;border-radius:10px;background:var(--ds-sev-attention-soft);color:var(--ds-text-1);font:400 14px/20px var(--ds-font)}
+:root[data-skin-on~='content.review'] .cv2-next-warning > div{flex:1 1 270px;min-width:0}
+:root[data-skin-on~='content.review'] .cv2-next-warning p{margin:2px 0 0}
+.d-phone .cv2-next-warning .cv2-k{flex:1 1 auto;min-height:44px}

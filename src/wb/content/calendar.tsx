@@ -31,7 +31,7 @@ import {
   ClientRpcError, type ContentLane, setScheduleDateAt, STAGE_LABEL, type ContentDraft,
   type ScheduledQueueRow,
 } from '../../lib/content'
-import { scheduleDraft } from '../../lib/studioActions'
+import { scheduleGuarded } from '../../d/content/writes'
 import { useConfirm } from '../chrome/ConfirmSheet'
 import { moveConfirmCopy } from './moveConfirm'
 import { ScheduleZone } from './scheduleZone'
@@ -258,8 +258,10 @@ export function ContentCalendar({ rows, queue = [], onOpen, refresh, ivan = fals
     if (!ok) return
     setBusy(true)
     try {
-      await scheduleDraft(it.id, it.at)
-      setDone(`Armed for ${absStamp(it.at)}.`)
+      const draft = rows.find(row => row.id === it.id)
+      if (!draft || draft.scheduled_at !== it.at) throw new Error('Refresh the calendar and check this post again.')
+      const stored = await scheduleGuarded(it.id, it.at, draft)
+      setDone(`Armed for ${absStamp(stored)}.`)
       refresh()
     } catch (e) {
       setErr(e instanceof ClientRpcError || e instanceof Error ? e.message : 'Arming failed.')

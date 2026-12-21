@@ -94,7 +94,7 @@ describe('draft window', () => {
     expect(await screen.findByText('Approved.')).toBeTruthy()
     expect(lib.approveDraft).not.toHaveBeenCalled()
     await flushDecisions()
-    expect(lib.approveDraft).toHaveBeenCalledWith('d1')
+    expect(lib.approveDraft).toHaveBeenCalledWith('d1', expect.objectContaining({ id: 'd1', updated_at: expect.any(String) }))
   })
 
   it('Undo on the approve receipt means nothing is ever written', async () => {

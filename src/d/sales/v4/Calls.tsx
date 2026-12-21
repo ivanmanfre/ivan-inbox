@@ -1,28 +1,19 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { talkLine, type CallRow } from '../../../lib/transcripts'
 import { warsawDm } from '../../ui/time'
 import { Segmented } from '../../../ds/Segmented'
-import { callsByWeek, inCallWeek, otherPerson } from './model'
+import { callsByWeek, otherPerson } from './model'
 import type { ReadState } from '../useSalesData'
 import { archiveActions, ARCHIVE_TABS, clientRecorder, type ArchiveTab } from '../archive'
+import type { useArchiveFilters } from './archiveFilters'
 
-// Keep search in memory while the phone switches between the list and a transcript.
-export function useArchiveFilters() {
-  const [query, setQuery] = useState('')
-  const [pickedWeek, setPickedWeek] = useState<string | null>(null)
-  const [more, setMore] = useState(false)
-  const segment = useRef<ArchiveTab | null>(null)
-  return { query, setQuery, pickedWeek, setPickedWeek, more, setMore, segment }
-}
-
-export function CallsOnRecord({ filters, lists, state, seg, setSeg, openId, onOpen, onRetry, limit, now = new Date() }: {
-  filters?: ReturnType<typeof useArchiveFilters>
+export function CallsOnRecord({ filters, filteredQueue, lists, state, seg, setSeg, openId, onOpen, onRetry, limit, now = new Date() }: {
+  filters: ReturnType<typeof useArchiveFilters>; filteredQueue: CallRow[]
   lists: Record<ArchiveTab, CallRow[]>; state: ReadState; seg: ArchiveTab; setSeg: (tab: ArchiveTab) => void
   openId: string | null; onOpen: (id: string) => void; onRetry: () => void; limit?: number; now?: Date
 }) {
   const box = useRef<HTMLElement>(null)
-  const local = useArchiveFilters()
-  const { query, setQuery, pickedWeek, setPickedWeek, more, setMore, segment } = filters ?? local
+  const { query, setQuery, pickedWeek, setPickedWeek, more, setMore, segment } = filters
   useEffect(() => {
     if (segment.current !== seg) { setPickedWeek(null); setMore(false) }
     segment.current = seg
@@ -36,15 +27,6 @@ export function CallsOnRecord({ filters, lists, state, seg, setSeg, openId, onOp
   const known = state === 'ok' || lists.all.length > 0
   const weeks = useMemo(() => callsByWeek(queue, now, state), [queue, now, state])
   const max = Math.max(1, ...(weeks?.map(w => w.n) ?? []))
-  const filteredQueue = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return queue.filter(c => {
-      if (pickedWeek && !inCallWeek(c.date, pickedWeek)) return false
-      if (!q) return true
-      const hay = `${otherPerson(c)} ${c.title ?? ''} ${c.summary ?? ''} ${c.brief?.next_step ?? ''} ${clientRecorder(c) ?? ''}`.toLowerCase()
-      return hay.includes(q)
-    })
-  }, [queue, query, pickedWeek])
   const shown = limit && !more ? filteredQueue.slice(0, limit) : filteredQueue
   return (
     <section className="sl4-rec" aria-label="Calls on record" ref={box}>

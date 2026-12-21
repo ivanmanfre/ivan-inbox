@@ -32,7 +32,7 @@ function builder(table: string) {
 
 vi.mock('./supabase', () => ({ supabase: { from: (t: string) => builder(t) } }))
 
-const { approveReviewDraft, saveDraftBody, saveClientDraftBody, DraftSaveConflict } = await import('./content')
+const { approveDraft, skipDraft, approveReviewDraft, saveDraftBody, saveClientDraftBody, DraftSaveConflict } = await import('./content')
 
 beforeEach(() => { steps.length = 0; selectQueue = []; updateQueue = [] })
 
@@ -220,9 +220,63 @@ describe('Approval as the first step of scheduling', () => {
     expect(steps[0].filters).toEqual({ 'eq:id': 'd1', 'eq:updated_at': OLD, 'eq:status': 'review',
       'is:published_at': null, 'is:scheduled_at': null, 'is:client_id': null })
   })
+  it.each([
+    { id: 'other' }, { status: 'review' }, { updated_at: OLD }, { updated_at: undefined }, { updated_at: 'invalid' },
+  ])('withholds the scheduling version after an invalid approval receipt %j', async patch => {
+    updateQueue = [{ data: [{ id: 'd1', status: 'approved', updated_at: NEW, ...patch }], error: null }]
+    await expect(approveReviewDraft('d1', OLD)).rejects.toThrow(/confirm/)
+    expect(steps).toHaveLength(1)
+  })
+
   it('refuses a concurrent change and never retries approval', async () => {
     updateQueue = [{ data: [], error: null }]
     await expect(approveReviewDraft('d1', OLD)).rejects.toThrow('changed')
+    expect(steps).toHaveLength(1)
+  })
+})
+
+describe.each([
+  { decide: approveDraft, next: 'approved' },
+  { decide: skipDraft, next: 'disqualified' },
+])('guarded owner decision to $next', ({ decide, next }) => {
+  const reviewed = { id: 'd1', client_id: null, status: 'review', updated_at: OLD }
+  const saved = { ...reviewed, status: next, updated_at: NEW }
+
+  it.each(['review', 'error'])('uses the exact reviewed state and version when committing a %s row', async status => {
+    updateQueue = [{ data: [saved], error: null }]
+    await expect(decide('d1', { ...reviewed, status })).resolves.toBeUndefined()
+    expect(steps).toEqual([{
+      table: 'carousel_drafts', op: 'update', payload: { status: next }, signal: expect.any(AbortSignal),
+      filters: { 'eq:id': 'd1', 'is:client_id': null, 'is:published_at': null, 'eq:status': status, 'eq:updated_at': OLD },
+    }])
+  })
+
+  it.each([{ id: 'other' }, { updated_at: '' }, { client_id: 'risedtc' }, { client_id: 'ivan' }, { status: 'scheduled' }])(
+    'refuses a missing revision or a non-actionable review %j', async patch => {
+      await expect(decide('d1', { ...reviewed, ...patch })).rejects.toMatchObject({ code: 'version_conflict' })
+      expect(steps).toEqual([])
+    },
+  )
+
+  it('does not re-read and retry a stale decision after the Undo window', async () => {
+    updateQueue = [{ data: [], error: null }]
+    await expect(decide('d1', reviewed)).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(steps).toHaveLength(1)
+    expect(steps[0].filters['eq:updated_at']).toBe(OLD)
+  })
+
+  it.each([
+    { id: 'another' }, { client_id: 'arch' }, { status: 'review' }, { updated_at: OLD },
+    { updated_at: undefined }, { updated_at: 'invalid' },
+  ])('does not report a malformed or unrelated receipt as saved %j', async patch => {
+    updateQueue = [{ data: [{ ...saved, ...patch }], error: null }]
+    await expect(decide('d1', reviewed)).rejects.toThrow(/confirm/)
+    expect(steps).toHaveLength(1)
+  })
+
+  it.each([0, 504])('does not replay an uncertain write after HTTP status %s', async status => {
+    updateQueue = [{ data: null, error: { message: 'unavailable' }, status }]
+    await expect(decide('d1', reviewed)).rejects.toThrow(/confirm/)
     expect(steps).toHaveLength(1)
   })
 })

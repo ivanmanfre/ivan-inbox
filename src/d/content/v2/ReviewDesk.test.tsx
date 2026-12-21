@@ -581,8 +581,8 @@ describe('approve + schedule in one tap (review 2026-11-06 #15)', () => {
   // Ivan's real history: most posts went out at 13:00 here, so the key must name 13:00, not the fixed 10:45.
   const hist = Array.from({ length: 4 }, (_, i) => row({ id: `p${i}`, status: 'published', published_at: '2026-09-1' + i + 'T11:00:00Z', scheduled_at: '2026-09-1' + i + 'T11:00:00Z' }))
   it('names the seat\'s real slot, holds 8 s, then approves and schedules; Approve only sits in the menu', async () => {
-    lib.setVerdict.mockImplementation(saveOk)
     const approved = { ...ROWS[0], status: 'approved', updated_at: at(0) }
+    lib.setVerdict.mockResolvedValueOnce({ draft_updated_at: approved.updated_at })
     lib.fetchDraftDetail.mockResolvedValueOnce(ROWS[0]).mockResolvedValueOnce(approved)
     lib.scheduleGuarded.mockResolvedValue('2026-10-02T11:00:00.000Z')
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW)
@@ -602,9 +602,9 @@ describe('approve + schedule in one tap (review 2026-11-06 #15)', () => {
       expect(lib.scheduleGuarded).toHaveBeenCalledWith('b1', '2026-10-02T11:00:00.000Z', approved)
     } finally { vi.useRealTimers() }
   })
-  it('does not post a newer edit that arrived while approving', async () => {
-    lib.setVerdict.mockImplementation(saveOk)
-    lib.fetchDraftDetail.mockResolvedValueOnce(ROWS[0]).mockResolvedValueOnce({ ...ROWS[0], status: 'approved', post_body: 'Replacement' })
+  it.each([{ post_body: 'Replacement', updated_at: at(0) }, { updated_at: at(1) }])('does not post a newer edit that arrived while approving %j', async patch => {
+    lib.setVerdict.mockResolvedValueOnce({ draft_updated_at: at(0) })
+    lib.fetchDraftDetail.mockResolvedValueOnce(ROWS[0]).mockResolvedValueOnce({ ...ROWS[0], status: 'approved', ...patch })
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW)
     try {
       renderInFrame(<Harness />)

@@ -19,9 +19,9 @@ export const AUTH_MS = 30_000
 /** RPCs whose own statement_timeout is 15-20 s (pg_proc.proconfig, 2026-10-21): 20 s would cut them. */
 export const SLOW_RPC_MS = 45_000
 const SLOW_RPCS = new Set([
-  'swishdm_set_buffer_visibility', 'inbox_phone_ranked_ideas_r2', 'operator_ranked_ideas', 'content_plan_week',
+  'swishdm_set_buffer_visibility', 'inbox_phone_ranked_ideas_r2', 'operator_ranked_ideas', 'content_plan_week', 'content_plan_week_checked',
   'cb33_results', 'cb33_draft_reads', 'cb34_scoreboard', 'cb34_repeat_engagers', 'cb34_outlier_labels',
-  'cb34_outlier_label_set', 'cb34_outlier_label_undo', 'cb39_verdicts', 'cb39_to_judge', 'cb39_verdict_set',
+  'cb34_outlier_label_set', 'cb34_outlier_label_undo', 'cb39_verdicts', 'cb39_to_judge', 'cb39_verdict_set', 'cb39_approve_checked',
   'hot_now_skip', 'hot_now_cards',
 ])
 

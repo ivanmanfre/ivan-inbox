@@ -18,8 +18,8 @@ const draft: DateSnapshot = {
   post_body: 'Reviewed words', scheduled_at: null, updated_at: old,
 }
 const read = (row: DateSnapshot | null): Result => ({ data: row, error: null })
-const receipt = (at: string | null, patch: Partial<DateSnapshot> = {}): Result => ({
-  data: { ok: true, scheduled_at: at, updated_at: saved, status: 'review', board_visible: false, ...patch }, error: null,
+const receipt = (at: string | null, patch: Partial<DateSnapshot> & { pulled?: boolean } = {}): Result => ({
+  data: { ok: true, id: draft.id, client_id: draft.client_id, pulled: false, scheduled_at: at, updated_at: saved, status: 'review', board_visible: false, ...patch }, error: null,
 })
 
 vi.mock('./supabase', () => ({
@@ -124,8 +124,8 @@ describe('scheduleDraftAt — the refusals, in the server’s own words', () => 
 describe('setScheduleDateAt — checked calendar write', () => {
   it.each([null, 'ivan', 'risedtc'] as const)('uses the exact stored client %s and raw preflight version', async client_id => {
     readQueue = [read({ ...draft, client_id })]
-    rpcQueue = [receipt(target)]
-    await setScheduleDateAt('d', target)
+    rpcQueue = [receipt(target, { client_id })]
+    await setScheduleDateAt('d', target, { lane: client_id ?? 'ivan', draft: { ...draft, client_id } })
     expect(reads).toEqual(['d'])
     expect(rpcCalls).toEqual([{
       name: 'operator_set_schedule_date_checked',
@@ -155,17 +155,42 @@ describe('setScheduleDateAt — checked calendar write', () => {
   })
 
   it.each([
-    { lane: 'ivan', expectedDate: target }, { lane: 'risedtc', expectedDate: null },
+    { lane: 'ivan', expectedDate: target, expectedVersion: old },
+    { lane: 'risedtc', expectedDate: null, expectedVersion: old },
+    { lane: 'ivan', expectedDate: null, expectedVersion: '' },
     { lane: 'ivan', expectedDate: null, expectedVersion: saved },
   ] as const)('refuses a stale plan summary without writing %j', async guard => {
     await expect(setScheduleDateAt('d', target, guard)).rejects.toMatchObject({ code: 'version_conflict' })
     expect(rpcCalls).toEqual([])
   })
 
+  it('refuses an explicit ivan client row when the Plan expected the owner', async () => {
+    readQueue = [read({ ...draft, client_id: 'ivan' })]
+    await expect(setScheduleDateAt('d', target, {
+      lane: 'ivan', expectedDate: null, expectedVersion: old,
+    })).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(rpcCalls).toEqual([])
+  })
+
+  it('refuses a legacy Plan caller that only guarded the date, even on an exact date match', async () => {
+    readQueue = [read({ ...draft, scheduled_at: target })]
+    // @ts-expect-error A stale bundle can still supply an unversioned summary at runtime.
+    await expect(setScheduleDateAt('d', saved, { lane: 'ivan', expectedDate: target })).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(rpcCalls).toEqual([])
+  })
+
+  it('does not arm a client draft changed at the same date, even by one microsecond', async () => {
+    readQueue = [read({ ...draft, client_id: 'swishdm', board_visible: true, scheduled_at: target, updated_at: saved })]
+    await expect(setScheduleDateAt('d', '2026-09-02T09:00:00Z', {
+      lane: 'swishdm', expectedDate: target, expectedVersion: old,
+    })).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(rpcCalls).toEqual([])
+  })
+
   it.each([null, { ...draft, updated_at: '' }, { ...draft, published_at: target }])(
     'does not write without a live, versioned and unpublished row %j', async row => {
       readQueue = [read(row)]
-      await expect(setScheduleDateAt('d', target)).rejects.toMatchObject({ code: 'version_conflict' })
+      await expect(setScheduleDateAt('d', target, { lane: 'ivan', draft })).rejects.toMatchObject({ code: 'version_conflict' })
       expect(rpcCalls).toEqual([])
     },
   )
@@ -182,7 +207,7 @@ describe('setScheduleDateAt — checked calendar write', () => {
 
   it('surfaces a database error', async () => {
     rpcQueue = [{ data: null, error: { message: 'permission denied' }, status: 403 }]
-    await expect(setScheduleDateAt('d', target)).rejects.toThrow('permission denied')
+    await expect(setScheduleDateAt('d', target, { lane: 'ivan', draft })).rejects.toThrow('permission denied')
     expect(reads).toEqual(['d'])
     expect(rpcCalls).toHaveLength(1)
   })
@@ -196,9 +221,13 @@ describe('lost or partial schedule confirmations', () => {
     { data: null, error: { message: 'gateway timeout' }, status: 504 },
     { data: { ok: true }, error: null },
     receipt(target, { id: 'another' }), receipt(target, { client_id: 'risedtc' }),
+    receipt(target, { id: undefined }), receipt(target, { client_id: undefined }),
+    receipt(target, { pulled: undefined }), receipt(target, { pulled: true }),
+    receipt(target, { status: undefined }), receipt(target, { board_visible: undefined }),
+    receipt(target, { updated_at: undefined }), receipt('invalid time'),
+    receipt(target, { status: 'published' }), receipt(target, { board_visible: true }),
+    receipt(target, { updated_at: 'invalid' }),
     receipt(target, { updated_at: old }), receipt(null),
-    { data: { ok: true, updated_at: saved, scheduled_at: target, status: 'review' }, error: null },
-    { data: { ok: true, updated_at: saved, scheduled_at: target, board_visible: false }, error: null },
   ])('checks the post exactly once and never gives Undo a guessed revision %j', async response => {
     const onReceipt = vi.fn()
     readQueue = [read(draft), read(after)]
@@ -210,7 +239,7 @@ describe('lost or partial schedule confirmations', () => {
   })
 
   it.each([
-    null, draft, { ...after, updated_at: old }, { ...after, id: 'other' }, { ...after, client_id: 'risedtc' },
+    null, draft, { ...after, updated_at: old }, { ...after, updated_at: 'invalid' }, { ...after, id: 'other' }, { ...after, client_id: 'risedtc' },
     { ...after, board_visible: true }, { ...after, status: 'scheduled' }, { ...after, published_at: target },
     { ...after, post_body: 'changed elsewhere' }, { ...after, scheduled_at: '2026-09-02T09:00:00Z' },
   ])('does not infer success from a missing or conflicting post %j', async row => {
@@ -223,11 +252,26 @@ describe('lost or partial schedule confirmations', () => {
     expect(onReceipt).not.toHaveBeenCalled()
   })
 
-  it('recognizes a scheduled owner post returned to review after a pull and offers no Undo', async () => {
+  it.each([
+    new Error('connection lost'), receipt(null), receipt(null, { pulled: undefined }),
+    receipt(null, { pulled: true, status: 'scheduled' }), receipt(null, { pulled: true, id: undefined }),
+    receipt(null, { pulled: true, client_id: undefined }), receipt(null, { pulled: true, updated_at: old }),
+  ])('cannot confirm a queue cancellation just because the draft returned to review %j', async response => {
     const armed = { ...draft, scheduled_at: target, status: 'scheduled' }
     const onReceipt = vi.fn()
     readQueue = [read(armed), read({ ...draft, updated_at: saved })]
-    rpcQueue = [new Error('connection lost')]
+    rpcQueue = [response]
+    await expect(clearScheduleDate('d', { lane: 'ivan', draft: armed, onReceipt })).rejects.toThrow(/confirm cancellation/)
+    expect(reads).toEqual(['d', 'd'])
+    expect(rpcCalls).toHaveLength(1)
+    expect(onReceipt).not.toHaveBeenCalled()
+  })
+
+  it('accepts a confirmed owner queue cancellation without offering an Undo', async () => {
+    const armed = { ...draft, scheduled_at: target, status: 'scheduled' }
+    const onReceipt = vi.fn()
+    readQueue = [read(armed)]
+    rpcQueue = [receipt(null, { pulled: true })]
     await expect(clearScheduleDate('d', { lane: 'ivan', draft: armed, onReceipt })).resolves.toEqual({ pulled: true })
     expect(rpcCalls).toHaveLength(1)
     expect(rpcCalls[0].args.p_scheduled_at).toBeNull()
@@ -256,7 +300,7 @@ describe('the calendar move, end to end at the wire', () => {
   })
 
   it('a CLIENT review row takes the same path — one write, one function', async () => {
-    rpcQueue = [receipt('2026-08-19T14:30:00Z')]
+    rpcQueue = [receipt('2026-08-19T14:30:00Z', { client_id: 'risedtc' })]
     await move({ status: 'review', client_id: 'risedtc' }, '2026-08-12T10:30:00Z', '2026-08-19')
     expect(rpcCalls).toHaveLength(1)
     expect(rpcCalls[0].name).toBe('operator_set_schedule_date_checked')
@@ -270,7 +314,7 @@ describe('the calendar move, end to end at the wire', () => {
 
   it('🔴 bad_status reaches the operator as a SENTENCE, not as a raw code', async () => {
     rpcQueue = [{ data: { ok: false, error: 'bad_status', status: 'published' }, error: null }]
-    const e = await setScheduleDateAt('d', '2026-09-01T09:00:00Z').catch(err => err) as { code: string; message: string }
+    const e = await setScheduleDateAt('d', target, { lane: 'ivan', draft }).catch(err => err) as { code: string; message: string }
     expect(e).toBeInstanceOf(ClientRpcError)
     expect(e.code).toBe('bad_status')
     // this string is what the calendar renders in .ops-err
@@ -283,7 +327,7 @@ describe('the calendar move, end to end at the wire', () => {
   it('not_found and bad_gate keep their own sentences too', async () => {
     for (const code of ['not_found', 'bad_gate']) {
       rpcQueue = [{ data: { ok: false, error: code }, error: null }]
-      const e = await setScheduleDateAt('d', '2026-09-01T09:00:00Z').catch(err => err) as { code: string; message: string }
+      const e = await setScheduleDateAt('d', target, { lane: 'ivan', draft }).catch(err => err) as { code: string; message: string }
       expect(e.code).toBe(code)
       expect(e.message).toBe(clientRpcMessage(code))
     }

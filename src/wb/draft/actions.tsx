@@ -17,7 +17,8 @@ import {
   localDay, normalizeImageUrls, restartDraftToIdea, searchStills, setDraftImage, singlePhoto, STILL_FOLDERS,
   type ContentDraft, type ContentDraftDetail, type ContentLane, type Still, type StillFolder,
 } from '../../lib/content'
-import { appendAgentNote, clearHumanEdit, planRegen, regenerateDraft, scheduleDraft } from '../../lib/studioActions'
+import { scheduleGuarded } from '../../d/content/writes'
+import { appendAgentNote, clearHumanEdit, planRegen, regenerateDraft } from '../../lib/studioActions'
 import { absTime } from '../../exp/v2c/fmt'
 import './draft.css'
 
@@ -218,8 +219,8 @@ export function ScheduleDraft({ d, onDone, onArmed }: {
     if (!ok) return
     setBusy(true); setErr(''); setNote('')
     try {
-      await scheduleDraft(d.id, at.toISOString())
-      setNote(`Armed for ${at.toLocaleString()}.`)
+      const stored = await scheduleGuarded(d.id, at.toISOString(), d)
+      setNote(`Armed for ${new Date(stored).toLocaleString()}.`)
       onDone()
       if (!already) onArmed?.()
     } catch (e) {
@@ -459,7 +460,7 @@ export function DeleteClientDraft({ d, lane, onDone }: {
   const run = async () => {
     setBusy(true); setErr('')
     try {
-      await deleteClientDraft(d.id, d.taxonomy)
+      await deleteClientDraft(d.id, d.taxonomy, d)
       onDone()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not delete')

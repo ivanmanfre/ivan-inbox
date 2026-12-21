@@ -30,7 +30,7 @@ describe('queue row writes (today’s inline Approve / Skip / To board / Delete)
     expect(await screen.findByText('Skipped.')).toBeTruthy()
     expect(lib.skipDraft).not.toHaveBeenCalled()
     await flushDecisions()
-    expect(lib.skipDraft).toHaveBeenCalledWith('r1')
+    expect(lib.skipDraft).toHaveBeenCalledWith('r1', expect.objectContaining({ id: 'r1', updated_at: expect.any(String) }))
   })
   it('To board on a client row writes setBoardVisible(true) after the confirm', async () => {
     lib.setBoardVisible.mockResolvedValue(undefined)

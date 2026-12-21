@@ -85,21 +85,44 @@ export async function keepNext(shown: NextShown, bodySha: string, files: KeepFil
   throw new Error(error.message || 'Not kept.')
 }
 
-/** His Pull of one upcoming post. `shown`: the row he was looking at (its queue row and the slot it showed him). The
- *  database refuses (next_changed) when the post moved or is no longer waiting, and (next_busy) while it is being
- *  published. On success nothing of it is queued any more and the draft is back in Review with no date. */
-export async function pullNext(shown: Pick<NextPost, 'queue_id' | 'slot_at'>, reason?: string | null): Promise<void> {
+export type PullTarget = Pick<NextPost, 'draft_id' | 'queue_id' | 'slot_at'>
+
+// PostgreSQL preserves six fractional digits. Compare the whole second in UTC,
+// then the fraction separately so a one-microsecond change cannot pass.
+function slotInstant(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6}))?(Z|[+-]\d\d:\d\d)$/.exec(value)
+  if (!match) return null
+  const [, local, fraction = '', zone] = match
+  const time = Date.parse(local + zone)
+  if (!Number.isFinite(time) || new Date(local + 'Z').toISOString().slice(0, 19) !== local) return null
+  return String(time) + '.' + fraction.padEnd(6, '0')
+}
+
+function confirmsPull(data: unknown, shown: PullTarget): boolean {
+  const receipt = data as Record<string, unknown> | null
+  const slot = slotInstant(shown.slot_at)
+  return !!receipt && receipt.ok === true && receipt.pulled === true && receipt.id === shown.draft_id &&
+    slot != null && slotInstant(receipt.was_at) === slot && receipt.status === 'review' && receipt.scheduled_at === null &&
+    typeof receipt.queue_cancelled === 'number' && Number.isSafeInteger(receipt.queue_cancelled) && receipt.queue_cancelled > 0
+}
+
+/** A missing or mismatched receipt leaves the outcome unknown. Only a missing
+ *  signature proves that an older server never started the call with a reason. */
+export async function pullNext(shown: PullTarget, reason?: string | null): Promise<void> {
+  if (!shown.draft_id || !shown.queue_id || !slotInstant(shown.slot_at)) {
+    throw new NextRefused('Refresh this post to check its scheduled time.', 'next_changed')
+  }
   const args = { p_queue: shown.queue_id, p_slot_at: shown.slot_at }
   const why = (reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
-  // His optional reason lands in content_owner_pulls.reason (db/20261117a_pull_reason.sql). Until that migration is
-  // applied the function has no reason argument and the database answers PGRST202: the Pull itself must still go
-  // through, so it is retried without the reason.
-  let { error } = await supabase.rpc('content_next_pull', why ? { ...args, p_reason: why } : args)
-  if (error && why && (error as { code?: string }).code === 'PGRST202') {
-    ;({ error } = await supabase.rpc('content_next_pull', args))
+  let result = await supabase.rpc('content_next_pull', why ? { ...args, p_reason: why } : args)
+  if (why && result.error?.code === 'PGRST202' && result.data == null && (result.status == null || result.status === 404)) {
+    result = await supabase.rpc('content_next_pull', args)
   }
-  if (!error) return
-  const hint = (error as { hint?: string | null }).hint ?? ''
-  if (/^next_/.test(hint)) throw new NextRefused(error.message, hint)
-  throw new Error(error.message || 'Not pulled.')
+  const { data, error, status } = result
+  const transportFailed = status === 0 || status >= 500
+  if (!transportFailed && error?.hint?.startsWith('next_')) throw new NextRefused(error.message, error.hint)
+  if (error || (status != null && (status < 200 || status >= 300)) || !confirmsPull(data, shown)) {
+    throw new Error('Could not confirm cancellation. Check the post’s schedule.')
+  }
 }

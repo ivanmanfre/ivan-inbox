@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 import type { Lane } from '../d/content/model'
 import { CLIENT_OPS_GATE } from './content'
 
-// Content plan read model (db/252 content_plan_week): the next two weeks per account, each slot with its
+// Content plan read model (content_plan_week_checked): the next two weeks per account, each slot with its
 // reason and evidence, topics already done, written drafts waiting, and warnings. Read only.
 export type PlanEvidence = { type: string; label: string; ref?: string; at?: string; quote?: string | null }
 // db/259: the content brain data per item, the plan-level brain strip. Optional: older reads carry none of it.
@@ -32,6 +32,8 @@ export type BrainStrip = {
   note: string | null
 }
 export type PlanPost = {
+  /** The draft revision from this same read. A queue-only row has no revision to move. */
+  updated_at?: string | null
   kind: 'post'; draft_id?: string; queue_id?: string; title: string; day: string; at: string; status: string
   format: string | null; picture: string; lead_magnet: boolean; founder: boolean; evidence: PlanEvidence[]
   brain?: PlanBrain
@@ -69,7 +71,7 @@ export function parsePlan(data: unknown, lane: Lane): PlanRead {
 }
 
 export async function fetchPlan(lane: Lane, signal?: AbortSignal): Promise<PlanRead> {
-  const q = supabase.rpc(lane === 'swishdm' ? 'content_plan_week_onboarding' : 'content_plan_week', { p_account: lane })
+  const q = supabase.rpc('content_plan_week_checked', { p_account: lane })
   const { data, error } = await (signal ? q.abortSignal(signal) : q)
   if (error) throw new Error(error.message || 'The plan could not load.')
   return parsePlan(data, lane)

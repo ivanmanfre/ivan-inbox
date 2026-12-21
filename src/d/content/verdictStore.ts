@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { setVerdict, type SavedVerdict, type Verdict } from '../../lib/verdicts'
+import { setVerdict, type VerdictReview, type SavedVerdict, type Verdict } from '../../lib/verdicts'
 
 // ONE-TAP APPROVE / DROP WITH UNDO (run 39). The same hold model as Approve/Skip
 // (decisions.ts): the tap is HELD for the Undo window and written when it ends,
@@ -36,7 +36,7 @@ export type Judged = {
   msToVerdict?: number
 }
 
-type Entry = Judged & { movedOn?: boolean; timer: ReturnType<typeof setTimeout> | null; onCommitted?: () => void }
+type Entry = Judged & { reviewed?: VerdictReview; movedOn?: boolean; timer: ReturnType<typeof setTimeout> | null; onCommitted?: () => void }
 
 const entries = new Map<string, Entry>()
 const shownAt = new Map<string, number>()
@@ -81,7 +81,7 @@ async function commit(id: string): Promise<void> {
   e.phase = 'saving'; e.error = null
   publish()
   try {
-    const saved = await setVerdict(id, e.verdict, { reasons: e.reasons, note: e.note, invocation: e.invocation, msToVerdict: e.msToVerdict })
+    const saved = await setVerdict(id, e.verdict, { reviewed: e.reviewed, reasons: e.reasons, note: e.note, invocation: e.invocation, msToVerdict: e.msToVerdict })
     const cur = entries.get(id)
     if (!cur) return
     cur.phase = 'saved'; cur.saved = saved
@@ -109,7 +109,7 @@ async function saveReason(id: string): Promise<void> {
   e.reasonSaving = true; e.error = null
   publish()
   try {
-    const saved = await setVerdict(id, e.verdict, { reasons: e.reasons, note: e.note })
+    const saved = await setVerdict(id, e.verdict, { reviewed: e.reviewed, reasons: e.reasons, note: e.note })
     const cur = entries.get(id)
     if (!cur) return
     cur.saved = saved; cur.reasonSaving = false; cur.collapsed = true
@@ -123,7 +123,7 @@ async function saveReason(id: string): Promise<void> {
 }
 
 /** One tap: hold Approve or Drop for the Undo window, then write it. A second tap on the same card is ignored. */
-export function judge(id: string, verdict: Verdict, meta: { lane: Judged['lane']; title: string; ms?: number; onCommitted?: () => void }): void {
+export function judge(id: string, verdict: Verdict, meta: { reviewed?: VerdictReview; lane: Judged['lane']; title: string; ms?: number; onCommitted?: () => void }): void {
   const prev = entries.get(id)
   if (prev && prev.phase !== 'failed') return
   if (prev?.timer) clearTimeout(prev.timer)
@@ -133,6 +133,7 @@ export function judge(id: string, verdict: Verdict, meta: { lane: Judged['lane']
   const e: Entry = {
     id, verdict, lane: meta.lane, title: meta.title, phase: 'held', reasons: [], note: null, reasonSaving: false,
     error: null, saved: null, collapsed: false, invocation: prev?.invocation ?? uuid(), at: Date.now(), timer: null,
+    reviewed: meta.reviewed && { id: meta.reviewed.id, client_id: meta.reviewed.client_id, updated_at: meta.reviewed.updated_at },
     onCommitted: meta.onCommitted,
     msToVerdict: seen === undefined ? undefined : Math.max(0, Date.now() - seen),
   }

@@ -13,6 +13,7 @@ import { Seg, SeatAv } from '../v2/ui'
 import { BrainStrip, IdeaStockPopover } from './BrainStrip'
 import { PlanList, useEntered } from './PlanList'
 import { PlanPanel } from './PlanPanel'
+import { usePlanMoveLocks } from './usePlanMoves'
 import { CalendarChipsProvider, CalendarPanel, useCalendarPanel } from './CalendarPanel'
 import { PlanWeeks, type ArchFillMeter, type PolandMeter } from './PlanWeeks'
 import { FillUnsure, commitArchFill, fetchArchFill, undoArchFill, type ArchFillRead } from '../../../lib/archFill'
@@ -179,6 +180,7 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
   const [stockOpen, setStockOpen] = useState(false)
   const [insightsOpen, setInsightsOpen] = useState(showInsights)
   const stockTrigger = useRef<HTMLElement | null>(null)
+  const moveLocks = usePlanMoveLocks()
   const retry = useCallback(() => setTick(t => t + 1), [])
   const openItem = useCallback((it: PlanItem) => { opener.current = it.key; setOpen(it) }, [])
   const closePanel = useCallback(() => setOpen(null), [])
@@ -227,8 +229,9 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
   const answer = useMemo(() => (r ? answerOf(r) : null), [r])
   // The same posts answerOf counts, soonest first (no day yet last).
   const waiting = useMemo(() => items.filter(i => i.st === 'review').sort((a, b) => (a.day ?? '~').localeCompare(b.day ?? '~')), [items])
-  // The open item as the latest read has it (a move re-reads the plan); the clicked copy if it left the plan.
-  const shown = useMemo(() => (open ? all.find(i => i.key === open.key) ?? open : null), [open, all])
+  // Never offer a move from a card that has disappeared since the user opened it.
+  const shown = useMemo(() => (open ? all.find(i => i.key === open.key) ?? null : null), [open, all])
+  useEffect(() => { if (open && !shown) setOpen(null) }, [open, shown])
   const hasStock = !!(r && Array.isArray(r.brain_strip?.idea_stock) && r.brain_strip!.idea_stock.length)
   const warnings = useMemo(() => (r ? (Array.isArray(r.warnings) ? r.warnings : []).map(w => ({ w, x: warningOf(w) })).filter(v => v.x.text) : []), [r])
 
@@ -366,7 +369,7 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
 
   // Weeks gets every item of the three weeks (past days of this week keep their posts); List starts from today.
   const body = !r ? null
-    : view === 'weeks' && !phone ? <PlanWeeks key={`weeks:${r.account}`} read={r} items={all} today={r.today} onOpen={openItem} onChanged={retry} hover={!open} poland={meter} archFill={fillMeter} />
+    : view === 'weeks' && !phone ? <PlanWeeks locks={moveLocks} key={`weeks:${r.account}`} read={r} items={all} today={r.today} onOpen={openItem} onChanged={retry} hover={!open} poland={meter} archFill={fillMeter} />
       : <PlanList key={`list:${r.account}`} read={r} items={items} phone={phone} onOpen={openItem} />
 
   return <div className={`cv2 pl2${phone ? ' pl2-phone' : ''}`} data-motion={level} data-open={open?.key}>
@@ -409,7 +412,7 @@ export function PlanV2({ lane, setLane, verdicts, showInsights = false, ivanRows
             {lane === 'ivan' && <CalendarPanel state={panel} />}
             {body}
           </CalendarChipsProvider>
-          {shown && <PlanPanel key={shown.key} item={shown} read={r} lane={lane} onClose={closePanel} onChanged={retry} />}
+          {shown && <PlanPanel locks={moveLocks} key={shown.key} item={shown} read={r} lane={lane} onClose={closePanel} onChanged={retry} />}
         </>}
     <section className="pl2-insights" aria-label="Content Brain insights">
       <button type="button" className="pl2-insights-toggle" aria-expanded={insightsOpen} aria-controls="pl2-insights-body" onClick={() => setInsightsOpen(x => !x)}>Content Brain insights <span aria-hidden="true">{insightsOpen ? '⌃' : '⌄'}</span></button>

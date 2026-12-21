@@ -10,7 +10,8 @@ import riseFull from './fixtures/risedtc.json'
 import ivanFx from './fixtures/ivan.json'
 import archFx from './fixtures/arch.json'
 
-const api = vi.hoisted(() => ({ fetchPlan: vi.fn(), moveSlotWeek: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchPlan: vi.fn(), moveSlotWeek: vi.fn(), setScheduleDateAt: vi.fn() }))
+vi.mock('../../../lib/content', async o => ({ ...await o<typeof import('../../../lib/content')>(), setScheduleDateAt: api.setScheduleDateAt }))
 vi.mock('../../../lib/contentPlan', async o => ({ ...await o<typeof import('../../../lib/contentPlan')>(), fetchPlan: api.fetchPlan, moveSlotWeek: api.moveSlotWeek }))
 vi.mock('../../../lib/contentPlanPanel', async o => ({ ...await o<typeof import('../../../lib/contentPlanPanel')>(), fetchCalendarPanel: () => Promise.reject(new Error('no panel in this test')) }))
 import { PlanV2, firstOpenDay } from './PlanV2'
@@ -323,6 +324,42 @@ describe('PlanV2', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(row.querySelector('.pl2-row-b'))
+  })
+
+  it('shares a pending move and a stale automatic reread across the panel and Weeks until the user checks again', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-12T10:00:00Z'))
+    try {
+      const match = /Why your LinkedIn messages get ignored/
+      const first = ivan(), stale = ivan(), latest = ivan()
+      latest.weeks[0].posts.find(p => match.test(p.title))!.updated_at = '2026-10-12T08:44:00.123457+00:00'
+      api.fetchPlan.mockResolvedValueOnce(first).mockResolvedValueOnce(stale).mockResolvedValueOnce(latest)
+      const pending = deferred<string>()
+      api.setScheduleDateAt.mockReturnValueOnce(pending.promise)
+      renderInFrame(<Harness start="ivan" />)
+      await waitFor(() => expect(document.querySelector('.pl2-card')).toBeTruthy())
+      const button = (verb: string) => document.querySelector<HTMLButtonElement>(`[data-verb="${verb}"]`)
+      fireEvent.click(cardOf(match))
+      fireEvent.click(button('plan-move')!)
+      const day = document.querySelector<HTMLButtonElement>('[data-verb="plan-move-day"][aria-label="Fri 16 Oct"]')!
+      fireEvent.click(day)
+      expect(day.disabled).toBe(true)
+      expect(cardOf(match).dataset.calRefuse).toMatch(/Saving/)
+      fireEvent.click(day)
+      await act(async () => { pending.reject(new Error('Couldn’t confirm the date.')) })
+      expect(api.fetchPlan).toHaveBeenCalledTimes(2)
+      expect(cardOf(match).dataset.calRefuse).toMatch(/Check the latest plan/)
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(cardOf(match))
+      expect(button('plan-move')).toBeNull()
+      await act(async () => { fireEvent.click(button('plan-check')!) })
+      expect(api.fetchPlan).toHaveBeenCalledTimes(3)
+      expect(button('plan-move')!).toBeTruthy()
+      expect(cardOf(match).dataset.calRefuse).toBeUndefined()
+      expect(api.setScheduleDateAt).toHaveBeenCalledTimes(1)
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('a move re-reads the plan and keeps the panel open on the fresh data; a seat switch closes it', async () => {

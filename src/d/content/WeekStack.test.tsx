@@ -73,7 +73,7 @@ describe('This week stack', () => {
     renderInFrame(<Harness onChanged={onChanged} />)
     fireEvent.click(key('i2')!)
     await flushDecisions()
-    expect(lib.approveDraft).toHaveBeenCalledWith('i2')
+    expect(lib.approveDraft).toHaveBeenCalledWith('i2', expect.objectContaining({ id: 'i2', updated_at: expect.any(String) }))
     expect(onChanged).toHaveBeenCalled()
   })
 

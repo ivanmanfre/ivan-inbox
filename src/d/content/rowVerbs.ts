@@ -48,8 +48,9 @@ export function useRowVerbs(onDone: () => void) {
     if (busy) return
     if (v === 'approve' || v === 'skip') {
       holdDecision(d.id, v, {
+        reviewed: d,
         onCommitted: onDone,
-        onFailed: e => toast.show({ message: e instanceof Error ? e.message : 'That did not go through.', sub: 'It is back in review.', tone: 'failed' }),
+        onFailed: e => { onDone(); toast.show({ message: e instanceof Error ? e.message : 'Check the latest post.', tone: 'failed' }) },
       })
       toast.show({
         id: `decide-${d.id}`, ms: HOLD_MS, message: v === 'approve' ? 'Approved.' : 'Skipped.',
@@ -75,7 +76,7 @@ export function useRowVerbs(onDone: () => void) {
     setBusy(d.id)
     try {
       if (v === 'board') await setBoardVisible(d.id, true, d)
-      else await (lane !== 'ivan' ? deleteClientDraft(d.id, d.taxonomy) : deleteDraft(d.id, d.taxonomy, why))
+      else await (lane !== 'ivan' ? deleteClientDraft(d.id, d.taxonomy, d) : deleteDraft(d.id, d.taxonomy, why))
       toast.show({ message: v === 'board' ? `On ${LANE_POSSESSIVE[lane]} board.` : 'Deleted.' })
       onDone(); window.dispatchEvent(new Event('wb-rows-changed'))
     } catch (e) {

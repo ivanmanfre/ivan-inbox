@@ -244,7 +244,7 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
         setSaveErr(e instanceof Error ? e.message : 'Save failed')
       }
     } finally { setBusy(false) }
-  }, [d.id, d.taxonomy, d.updated_at, lane, text, refresh])
+  }, [d.id, d.taxonomy, lane, text, refresh])
 
   // Resolving a conflict is an explicit act with two named outcomes.
   const takeTheirs = () => {
@@ -302,14 +302,14 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
     if (!ok) return
     setActing(true); setActErr('')
     try {
-      await (kind === 'approve' ? approveDraft(d.id) : skipDraft(d.id))
+      await (kind === 'approve' ? approveDraft(d.id, d) : skipDraft(d.id, d))
       refresh()
       if (nextId) onPick(nextId)
       else onClose()
     } catch (e) {
       setActErr(e instanceof Error ? e.message : `Could not ${kind}`)
     } finally { setActing(false) }
-  }, [actionable, acting, confirm, d.id, d.status, nextId, onPick, onClose, refresh])
+  }, [actionable, acting, confirm, d, nextId, onPick, onClose, refresh])
 
   // ---- the CLIENT decision: promote / take back --------------------------
   //
@@ -361,7 +361,7 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
         ? e.message
         : 'Could not change the board visibility')
     } finally { setPromoting(false) }
-  }, [confirm, d.id, lane, nextId, onClose, onPick, promoting, refresh])
+  }, [confirm, d, lane, nextId, onClose, onPick, promoting, refresh])
 
   // OPEN by default on a row that is waiting to be armed: needs review →
   // scheduled is the walk Ivan makes on every row, and a disclosure in front
@@ -441,10 +441,10 @@ function Body({ d, lane, queue, refresh, onClose, onPick, mobile }: {
     // a link rather than a raw urn print. The urn stays reachable on hover.
     const url = linkedInPostUrl(d.source_post_id)
     source.push(['Spun from post', url
-      ? <a className="a-dw-link" href={url} target="_blank" rel="noreferrer" title={d.source_post_id}>
+      ? <a key="source" className="a-dw-link" href={url} target="_blank" rel="noreferrer" title={d.source_post_id}>
         View the live post
       </a>
-      : <span title={d.source_post_id}>Live post (link unavailable)</span>])
+      : <span key="source" title={d.source_post_id}>Live post (link unavailable)</span>])
   }
   if (taxonomyValue(d.taxonomy, 'auto_promoted')) {
     source.push(['Auto-promoted', taxonomyValue(d.taxonomy, 'auto_promoted')])

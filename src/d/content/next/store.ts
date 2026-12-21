@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { clearConfirmedPulls, resetPullsForTest } from './pulls'
 import { readNextPosts, type NextPost } from '../../../lib/contentNext'
 
 // THE POSTS GOING OUT NEXT, ONE READ FOR THE CONTENT PAGE (db: content_next_posts). The landing and Ivan's Review list
@@ -32,7 +33,11 @@ function timed<T>(p: Promise<T>, ms: number): Promise<T> {
 export function refreshNextPosts(): Promise<NextPost[] | null> {
   if (inflight) return inflight
   inflight = timed(readNextPosts(), READ_MS)
-    .then(posts => { publish({ posts, loaded: true, failed: false, version: snap.version + 1 }); return posts as NextPost[] | null },
+    .then(posts => {
+      publish({ posts, loaded: true, failed: false, version: snap.version + 1 })
+      clearConfirmedPulls(posts)
+      return posts as NextPost[] | null
+    },
       e => { console.warn('[d] next posts read failed', e instanceof Error ? e.message : e); publish({ ...snap, loaded: true, failed: true, version: snap.version + 1 }); return null })
     .finally(() => {
       inflight = null
@@ -66,6 +71,7 @@ export function useNextPosts(): NextSnap {
 
 /** Tests only. */
 export function resetNextPostsForTest(next: Partial<NextSnap> = {}): void {
+  resetPullsForTest()
   inflight = null
   if (settle != null) { clearTimeout(settle); settle = null }
   snap = { posts: [], loaded: false, failed: false, version: 0, ...next }

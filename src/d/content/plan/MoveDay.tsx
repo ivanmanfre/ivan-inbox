@@ -22,7 +22,7 @@ type Props = { item: PlanItem; read: PlanRead; onPick: (iso: string) => void; on
 
 export function MoveDay({ item, read, onPick, onCancel, busy = false }: Props) {
   const tz = tzOf(read)
-  const cancel = <button type="button" className="cv2-k cv2-k-q" data-verb="plan-move-cancel" onClick={onCancel}>Cancel</button>
+  const cancel = <button type="button" className="cv2-k cv2-k-q" data-verb="plan-move-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
 
   if (item.kind === 'planned') {
     const weeks = Array.isArray(read.weeks) ? read.weeks : []

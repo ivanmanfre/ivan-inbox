@@ -53,7 +53,7 @@ describe('PlanWeeks drag', () => {
     dragTo(card, col('2026-10-20'))
     fireEvent.click(card)
     expect(onOpen).not.toHaveBeenCalled()
-    await waitFor(() => expect(writes.setScheduleDateAt).toHaveBeenCalledWith(expect.any(String), '2026-10-20T08:45:00.000Z', { lane: 'ivan', expectedDate: '2026-10-14T08:45:00+00:00', onReceipt: expect.any(Function) }))
+    await waitFor(() => expect(writes.setScheduleDateAt).toHaveBeenCalledWith(expect.any(String), '2026-10-20T08:45:00.000Z', { lane: 'ivan', expectedVersion: '2026-10-12T08:44:00.123456+00:00', expectedDate: '2026-10-14T08:45:00+00:00', onReceipt: expect.any(Function) }))
     expect(await screen.findByText('Moved to Tue 20 Oct · 10:45 Warsaw.')).toBeTruthy()
     expect(onChanged).toHaveBeenCalled()
     // The engine swallows clicks for 400ms after a drop (the release click); a real Undo tap comes later.
@@ -68,6 +68,18 @@ describe('PlanWeeks drag', () => {
     dragTo(card, col('2026-10-20'))
     expect(await screen.findByText('That time has already passed. Nothing changed.')).toBeTruthy()
     await waitFor(() => expect(col('2026-10-14').querySelector('.pl2-card')).not.toBeNull())
+  })
+  it('re-reads after a lost response and keeps the original card locked against another drop', async () => {
+    writes.setScheduleDateAt.mockRejectedValueOnce(new Error('Couldn’t confirm the date.'))
+    const { onChanged } = show(ivan())
+    dragTo(col('2026-10-14').querySelector('.pl2-card')!, col('2026-10-20'))
+    expect(await screen.findByText(/Couldn’t confirm the move/)).toBeTruthy()
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    const stale = col('2026-10-14').querySelector('.pl2-card')!
+    expect(stale.getAttribute('data-cal-refuse')).toMatch(/Check the latest plan/)
+    dragTo(stale, col('2026-10-21'))
+    expect(writes.setScheduleDateAt).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   })
   it('a planned slot dropped in another week moves to that week', async () => {
     show(ivan())

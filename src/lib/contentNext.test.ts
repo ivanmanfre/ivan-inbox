@@ -4,7 +4,7 @@ const rpc = vi.hoisted(() => vi.fn())
 vi.mock('./supabase', () => ({ supabase: { rpc } }))
 vi.mock('./contentNext', async orig => await orig<typeof import('./contentNext')>())
 
-import { NextRefused, keepNext, readNextPosts } from './contentNext'
+import { NextRefused, keepNext, pullNext, readNextPosts } from './contentNext'
 
 beforeEach(() => { rpc.mockReset() })
 const raw = (o: Record<string, unknown> = {}) => ({ queue_id: 'q', draft_id: 'd', slot_at: '2026-11-20T17:30:00+00:00', state: 'held', origin: 'autopilot', kept: false, fails: ['animated GIF needs a full-frame review'], post_text: 'T', post_format: 'text', in_sync: true, body_sha256: 'x', urls: [], ...o })
@@ -47,5 +47,61 @@ describe('content_next_keep', () => {
     const plain = await keepNext({ queue_id: 'q', slot_at: 's', post_format: null, media_urls: [] }, 'h', []).catch(x => x)
     expect(plain).not.toBeInstanceOf(NextRefused)
     expect(plain.message).toBe('boom')
+  })
+})
+
+describe('content_next_pull', () => {
+  const post = { queue_id: 'q1', draft_id: 'draft-1', slot_at: '2026-11-20T17:30:00.123400+00:00' }
+  const receipt = { ok: true, id: post.draft_id, pulled: true, was_at: '2026-11-20T18:30:00.1234+01:00', queue_cancelled: 1, status: 'review', scheduled_at: null }
+  const args = { p_queue: post.queue_id, p_slot_at: post.slot_at }
+
+  it('accepts the same instant across offset and fractional padding, including multiple cancelled queue rows', async () => {
+    rpc.mockResolvedValue({ data: { ...receipt, queue_cancelled: 2 }, error: null, status: 200 })
+    await pullNext(post, '  Wrong   timing ')
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('content_next_pull', { ...args, p_reason: 'Wrong timing' })
+  })
+
+  it.each([
+    null, {}, [receipt], { ...receipt, ok: false }, { ...receipt, pulled: false }, { ...receipt, id: 'another' },
+    { ...receipt, was_at: '2026-11-20T17:30:00.123401Z' }, { ...receipt, was_at: null }, { ...receipt, was_at: 'not a timestamp' },
+    { ...receipt, queue_cancelled: 0 }, { ...receipt, queue_cancelled: 1.5 }, { ...receipt, queue_cancelled: '1' },
+    { ...receipt, status: 'scheduled' }, { ...receipt, scheduled_at: undefined }, { ...receipt, scheduled_at: post.slot_at },
+  ])('does not confirm or repeat an incomplete or mismatched receipt %#', async data => {
+    rpc.mockResolvedValue({ data, status: 200, error: null })
+    await expect(pullNext(post, 'Reason')).rejects.toThrow('Could not confirm')
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('only retries an unavailable reason signature and checks that second receipt as strictly', async () => {
+    const unavailable = { data: null, error: { code: 'PGRST202' }, status: 404 }
+    rpc.mockResolvedValueOnce(unavailable).mockResolvedValueOnce({ data: receipt, error: null, status: 200 })
+    await pullNext(post, 'Wrong timing')
+    expect(rpc.mock.calls).toEqual([['content_next_pull', { ...args, p_reason: 'Wrong timing' }], ['content_next_pull', args]])
+    rpc.mockReset().mockResolvedValueOnce(unavailable).mockResolvedValueOnce({ data: null, error: null })
+    await expect(pullNext(post, 'Reason')).rejects.toThrow('Could not confirm')
+    expect(rpc).toHaveBeenCalledTimes(2)
+    rpc.mockReset().mockResolvedValue(unavailable)
+    await expect(pullNext(post)).rejects.toThrow()
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { error: { code: 'PGRST202', message: 'gateway' }, status: 503, data: null },
+    { error: { message: 'No answer from the server' }, status: 0, data: null },
+    { error: null, status: 500, data: receipt },
+    { error: { code: 'PGRST202', message: 'missing' }, status: 404, data: receipt },
+  ])('never retries or confirms after failed transport %#', async result => {
+    rpc.mockResolvedValue(result)
+    await expect(pullNext(post, 'Reason')).rejects.toThrow('Could not confirm')
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not retry a thrown transport error or a known refusal', async () => {
+    rpc.mockRejectedValueOnce(new TypeError('Fetch failed'))
+    await expect(pullNext(post, 'reason')).rejects.toThrow('Fetch failed')
+    expect(rpc).toHaveBeenCalledTimes(1)
+    rpc.mockResolvedValueOnce({ data: null, error: { hint: 'next_busy', message: 'The post is being published.' }, status: 400 })
+    await expect(pullNext(post, 'reason')).rejects.toBeInstanceOf(NextRefused)
+    expect(rpc).toHaveBeenCalledTimes(2)
   })
 })

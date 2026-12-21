@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // scheduleGuarded: a past time is refused before any write, and the stored scheduled_at comes back
 // (the weekday guard trigger can store another day than the one asked for).
 const db = vi.hoisted(() => ({ result: { data: [{ id: 'd1', client_id: null, status: 'scheduled', published_at: null, scheduled_at: '2099-01-07T09:45:00Z', updated_at: '2026-09-11T13:02:09.130102Z' }], error: null } as { data: unknown; error: unknown; status?: number }, update: vi.fn(), filter: vi.fn() }))
+const move = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/content', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/content')>(), setScheduleDateAt: move }))
 vi.mock('../../lib/supabase', () => {
   const chain: Record<string, unknown> = {}
   for (const k of ['from', 'eq', 'is', 'in']) chain[k] = (...args: unknown[]) => { db.filter(k, ...args); return chain }
@@ -33,9 +35,16 @@ describe('scheduleGuarded', () => {
     expect(db.filter).toHaveBeenCalledWith('is', 'client_id', null)
     expect(db.filter).toHaveBeenCalledWith('is', 'scheduled_at', null)
     expect(db.filter).toHaveBeenCalledWith('is', 'published_at', null)
+  })
+  it('moves an armed post only through the publisher lock and returns its actual slot', async () => {
     const previous = '2099-02-05T09:45:00Z'
-    await scheduleGuarded('d1', '2099-01-05T09:45:00Z', { ...review, scheduled_at: previous, status: 'scheduled' })
-    expect(db.filter).toHaveBeenCalledWith('eq', 'scheduled_at', previous)
+    const target = '2099-01-05T09:45:00Z'
+    const stored = '2099-01-06T09:45:00Z'
+    const onReceipt = vi.fn()
+    move.mockResolvedValueOnce(stored)
+    await expect(scheduleGuarded('d1', target, { ...review, scheduled_at: previous, status: 'scheduled' }, onReceipt)).resolves.toBe(stored)
+    expect(move).toHaveBeenCalledWith('d1', target, { lane: 'ivan', expectedDate: previous, expectedVersion: review.updated_at, onReceipt })
+    expect(db.update).not.toHaveBeenCalled()
   })
   it.each([{ id: 'other' }, { client_id: 'arch' }, { updated_at: '' }, { status: 'published' }, { published_at: '2026-05-01' }])('refuses an unsafe review before writing %j', async patch => {
     await expect(scheduleGuarded('d1', '2099-01-05T09:45:00Z', { ...review, ...patch })).rejects.toThrow('Not scheduled')

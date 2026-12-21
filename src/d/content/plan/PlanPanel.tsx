@@ -2,20 +2,18 @@ import { DecisionHistory } from '../../../components/DecisionHistory'
 import { DecisionNote } from '../../../components/DecisionNote'
 import { planDecision } from '../selectionDecision'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { setScheduleDateAt, type DateSnapshot } from '../../../lib/content'
-import { moveSlotWeek, planDay, type PlanRead } from '../../../lib/contentPlan'
+import { usePlanMoves, type PlanMoveLocks } from './usePlanMoves'
+import type { PlanRead } from '../../../lib/contentPlan'
 import { dHash } from '../../route'
 import { sourceOf } from '../../../lib/brainPage'
 import { SourceCol, useSources } from '../ContentBrain'
 import { Sheet } from '../../ui/Sheet'
-import { useToast } from '../../ui/toast'
-import { dayIn, hmIn, zonedToUtc } from '../laneTime'
 import type { Lane } from '../model'
 import { FlagChip, GuessBlock } from './PlanList'
 import { MoveDay } from './MoveDay'
-import { moveError, refuseWhy } from './planDrag'
+import { dropPlan, moveKey, refuseWhy } from './planDrag'
 import {
-  ACCT_NAME, NO_DAY_LINE, ST_WORD, angleLine, briefLine, dayWhy, dimsNote, dimsOf, engagedLine, factsLine, firstLineChecks, firstLines, flagsFor,
+  NO_DAY_LINE, ST_WORD, angleLine, briefLine, dayWhy, dimsNote, dimsOf, engagedLine, factsLine, firstLineChecks, firstLines, flagsFor,
   itemsOf, metaLine, photoLine, qaLine, quoteFor, reasonFor, replacedLine, shapeLine, sourceLine, traitLine, tzOf, weekWhy, writerRuleLine,
   type Acct, type PlanItem,
 } from './planBrain'
@@ -48,12 +46,14 @@ function OriginalSource({ draftId }: { draftId: string }) {
   </div>
 }
 
-type Props = { item: PlanItem; read: PlanRead; lane: Lane; onClose: () => void; onChanged: () => void }
+type Props = { locks?: PlanMoveLocks; item: PlanItem; read: PlanRead; lane: Lane; onClose: () => void; onChanged: () => void }
 
-export function PlanPanel({ item, read, lane, onClose, onChanged }: Props) {
-  const toast = useToast()
-  const [moving, setMoving] = useState(false)
-  const [busy, setBusy] = useState(false)
+export function PlanPanel({ locks, item, read, lane, onClose, onChanged }: Props) {
+  const { move, waiting, busy: saving, check } = usePlanMoves(read, onChanged, locks)
+  const [picker, setPicker] = useState<string | null>(null)
+  const busy = saving(item)
+  const held = waiting(item)
+  const moving = picker === moveKey(item) && (!held || busy) && !refuseWhy(item, read.account)
   const [sourceOpen, setSourceOpen] = useState(false)
   const all = useMemo(() => itemsOf(read), [read])
   // Keyboard focus follows the keys row: into the picker when it opens, back to "Move day" when it closes.
@@ -62,7 +62,7 @@ export function PlanPanel({ item, read, lane, onClose, onChanged }: Props) {
   useEffect(() => {
     const root = footRef.current
     if (moving) root?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
-    else if (wasMoving.current) root?.querySelector<HTMLElement>('[data-verb="plan-move"]')?.focus()
+    else if (wasMoving.current) root?.querySelector<HTMLElement>('[data-verb="plan-move"], [data-verb="plan-check"]')?.focus()
     wasMoving.current = moving
   }, [moving])
 
@@ -103,73 +103,31 @@ export function PlanPanel({ item, read, lane, onClose, onChanged }: Props) {
   // One rule with the Weeks drag (planDrag.refuseWhy).
   const canMove = !refuseWhy(item, acct)
 
-  const movePost = async (to: string) => {
-    const id = item.draftId!, prev = item.at!
-    const when = zonedToUtc(to, hmIn(prev, tz.name), tz.name)
-    setBusy(true)
-    try {
-      let receipt: DateSnapshot | undefined
-      const stored = await setScheduleDateAt(id, when, {
-        lane: acct, expectedDate: prev, onReceipt: row => { receipt = row },
-      })
-      setMoving(false)
-      const said = `${planDay(dayIn(stored, tz.name))} · ${hmIn(stored, tz.name)} ${tz.label}`
-      toast.show({
-        message: `Moved to ${said}.`, sub: ACCT_NAME[acct],
-        action: !receipt ? undefined : {
-          label: 'Undo', verb: 'plan-move-undo', run: () => {
-            void setScheduleDateAt(id, prev, { lane: acct, draft: receipt! })
-              .then(() => toast.show({ message: `Put back on ${planDay(dayIn(prev, tz.name))} · ${hmIn(prev, tz.name)} ${tz.label}.`, sub: ACCT_NAME[acct] }))
-              .catch(e => toast.show({ message: moveError(e), tone: 'failed' }))
-              .finally(onChanged)
-          },
-        },
-      })
-      onChanged()
-    } catch (e) {
-      toast.show({ message: moveError(e), tone: 'failed' })
-    } finally {
-      setBusy(false)
-    }
-  }
-  const moveSlot = async (to: string) => {
-    const id = item.slotId!, from = item.week
-    setBusy(true)
-    try {
-      const r = await moveSlotWeek(id, to)
-      setMoving(false)
-      const back = r.from_week || from
-      toast.show({
-        message: `Moved to the week of ${planDay(r.to_week || to).replace(/^\w+ /, '')}.`, sub: ACCT_NAME[acct],
-        action: {
-          label: 'Undo', verb: 'plan-move-undo', run: () => {
-            void moveSlotWeek(id, back)
-              .then(() => toast.show({ message: `Put back in the week of ${planDay(back).replace(/^\w+ /, '')}.`, sub: ACCT_NAME[acct] }))
-              .catch(e => toast.show({ message: moveError(e), tone: 'failed' }))
-              .finally(onChanged)
-          },
-        },
-      })
-      onChanged()
-    } catch (e) {
-      toast.show({ message: moveError(e), tone: 'failed' })
-    } finally {
-      setBusy(false)
-    }
+  const pickDate = async (to: string) => {
+    if (!moving || busy || held) return
+    // A slot picker returns the Monday, even when we are partway through this week.
+    const p = item.kind === 'planned'
+      ? { kind: 'slot' as const, slotId: item.slotId!, from: item.week, week: to }
+      : dropPlan(item, acct, tz, to, read.today)
+    if (p.kind === 'none') return
+    await move(item, p, false)
+    setPicker(null)
   }
 
   const keys = <div className="pl2-pn-keys">
     {approve && <a className="cv2-k cv2-k-p" href={approve} data-verb="plan-approve">Read and approve</a>}
     {linkedin && <a className="cv2-k" href={linkedin} target="_blank" rel="noopener noreferrer" data-verb="plan-linkedin">Open on LinkedIn</a>}
     {openDraft && <a className="cv2-k" href={openDraft} data-verb="plan-open-draft">Open draft</a>}
-    {canMove && <button type="button" className="cv2-k" data-verb="plan-move" onClick={() => setMoving(true)}>Move day</button>}
+    {canMove && (held
+      ? <button type="button" className="cv2-k" data-verb="plan-check" disabled={busy} onClick={() => check(item)}>{busy ? 'Saving…' : 'Check again'}</button>
+      : <button type="button" className="cv2-k" data-verb="plan-move" onClick={() => setPicker(moveKey(item))}>Move day</button>)}
   </div>
   const hasKeys = !!(approve || linkedin || openDraft || canMove)
   const foot = moving
-    ? <div ref={footRef}><MoveDay item={item} read={read} busy={busy} onCancel={() => setMoving(false)} onPick={to => { void (item.kind === 'planned' ? moveSlot(to) : movePost(to)) }} /></div>
+    ? <div ref={footRef}><MoveDay item={item} read={read} busy={busy} onCancel={() => setPicker(null)} onPick={to => { void pickDate(to) }} /></div>
     : hasKeys ? <div ref={footRef}>{keys}</div> : undefined
 
-  return <Sheet open onClose={onClose} className="pl2-pn" label={item.title || 'Post'}
+  return <Sheet open dismissDisabled={busy} onClose={onClose} className="pl2-pn" label={item.title || 'Post'}
     title={<span className={`pl2-st pl2-s-${item.st}`}><i className="pl2-dot" aria-hidden="true" />{ST_WORD[item.st]}</span>}
     foot={foot}>
     <div className="pl2-pn-body">

@@ -46,6 +46,7 @@ export type SelectedRow = {
   taxonomy?: unknown
   lane?: string
   updatedAt?: string
+  draftStatus?: string
   // The other leg of a DM + email draft pair. A bulk discard stops both legs;
   // registering only the main id left the email pending (check3-drafts E1.2).
   pairId?: string

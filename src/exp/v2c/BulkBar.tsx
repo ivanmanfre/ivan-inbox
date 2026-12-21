@@ -217,8 +217,9 @@ export function useBulkRun(): {
     let done = 0
     for (const r of rows) {
       try {
-        if (cap === 'approve') await approveDraft(r.id)
-        else if (cap === 'skip') await skipDraft(r.id)
+        const reviewed = { id: r.id, client_id: r.lane === 'ivan' ? null : r.lane ?? '', updated_at: r.updatedAt ?? '', status: r.draftStatus ?? '' }
+        if (cap === 'approve') await approveDraft(r.id, reviewed)
+        else if (cap === 'skip') await skipDraft(r.id, reviewed)
         // The SAME write the takeover's single-row promote makes, row by row.
         // No batched variant exists and none is written here: the RPC fires the
         // client board's sync webhook inline, so N calls are N syncs, which is
@@ -234,7 +235,7 @@ export function useBulkRun(): {
           }
         } else if (cap === 'delete') {
           const how = r.lane && r.lane !== 'ivan'
-            ? await deleteClientDraft(r.id, r.taxonomy)
+            ? await deleteClientDraft(r.id, r.taxonomy, reviewed)
             : await deleteDraft(r.id, r.taxonomy)
           if (how === 'disqualified') archived += 1
         } else {

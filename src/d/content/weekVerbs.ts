@@ -29,12 +29,12 @@ export async function approveThenSchedule(reviewed: ContentDraft, viaVerdict: bo
       before.updated_at !== reviewed.updated_at || before.status !== reviewed.status || before.published_at ||
       isPastSchedule(at.toISOString())) throw new Error('Review this post and time again before approving.')
   let approvedVersion: string | undefined
-  if (viaVerdict) await setVerdict(id, 'keep', { msToVerdict: shownForMs(id) })
+  if (viaVerdict) approvedVersion = (await setVerdict(id, 'keep', { msToVerdict: shownForMs(id), reviewed })).draft_updated_at
   else approvedVersion = await approveReviewDraft(id, reviewed.updated_at)
   try {
     const row = await fetchDraftDetail(id)
     if (!row || row.id !== id || row.client_id !== null || row.status !== 'approved' || row.published_at ||
-        (!viaVerdict && row.updated_at !== approvedVersion) ||
+        !approvedVersion || approvedVersion === reviewed.updated_at || row.updated_at !== approvedVersion ||
         row.post_body !== reviewed.post_body || row.scheduled_at !== reviewed.scheduled_at ||
         row.type !== reviewed.type || (row.video_url ?? null) !== (reviewed.video_url ?? null) ||
         JSON.stringify(row.image_urls) !== JSON.stringify(reviewed.image_urls)) {
@@ -117,7 +117,7 @@ export function useApproveSchedule(onChanged: () => void) {
         const msg = e instanceof Error ? e.message : 'That did not go through.'
         toast.show(e instanceof ApprovedNotScheduled
           ? { tone: 'failed', message: `Approved, not scheduled: ${msg}`, sub: 'It waits under Approved for a date.' }
-          : { tone: 'failed', message: msg, sub: 'It is back in review.' })
+          : { tone: 'failed', message: msg })
         onChanged()
       },
     })
@@ -163,8 +163,8 @@ export function useWeekVerbs({ ids, onChanged, onOpen, setBusy }: {
   const approve = useCallback((c: WeekCard) => {
     const id = c.r.id
     holdDecision(id, 'approve', {
-      onCommitted: onChanged,
-      onFailed: e => { toast.show({ tone: 'failed', message: e instanceof Error ? e.message : 'The approve did not go through.', sub: 'It is back in review.' }); onChanged() },
+      reviewed: c.r, onCommitted: onChanged,
+      onFailed: e => { toast.show({ tone: 'failed', message: e instanceof Error ? e.message : 'The approve did not go through.' }); onChanged() },
     })
     toast.show({
       id: `decide-${id}`, ms: HOLD_MS, message: 'Approved.', sub: c.r.scheduled_at ? 'Nothing publishes until it is scheduled.' : 'Nothing publishes: it has no date yet.',
@@ -240,7 +240,7 @@ export function useWeekVerbs({ ids, onChanged, onOpen, setBusy }: {
       })
       if (!ok) return
     }
-    judge(c.r.id, verdict, { lane: c.lane, title: c.title, onCommitted: onChanged })
+    judge(c.r.id, verdict, { reviewed: c.r, lane: c.lane, title: c.title, onCommitted: onChanged })
     advance(c.r.id)
   }, [advance, board, confirm, onChanged])
 

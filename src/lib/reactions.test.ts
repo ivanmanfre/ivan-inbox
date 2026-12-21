@@ -114,7 +114,7 @@ describe('reaction draft handoff', () => {
     })
     db.rpc.mockReturnValue({
       abortSignal: async () => ({
-        data: { ok: true, id: 'draft', updated_at: changed, scheduled_at: target, status: 'review', board_visible: true },
+        data: { ok: true, id: 'draft', client_id: null, pulled: false, updated_at: changed, scheduled_at: target, status: 'review', board_visible: true },
         error: null,
       }),
     })

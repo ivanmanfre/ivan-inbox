@@ -120,7 +120,7 @@ export function Card({ d, lane, refresh, onOpen, active, queue, glance, blocked 
               selects. */}
           <RowSelect
             id={d.id} kind="draft" label={title} caps={caps}
-            taxonomy={d.taxonomy} lane={lane} updatedAt={d.updated_at}
+            taxonomy={d.taxonomy} lane={lane} updatedAt={d.updated_at} draftStatus={d.status}
           />
           {thumb && !thumbBroken
             ? <img className="a-ct-thumb" src={thumb} alt="" onError={() => setThumbBroken(true)} />
@@ -223,7 +223,7 @@ export function Card({ d, lane, refresh, onOpen, active, queue, glance, blocked 
             </span>
           )}
           {!judgeOnly && reviewActionable(d.status, lane) && (
-            <ReviewActions id={d.id} onDone={refresh} demoteApprove={stage === 'error'} />
+            <ReviewActions d={d} onDone={refresh} demoteApprove={stage === 'error'} />
           )}
           {/* The client lane's equivalent, in the same slot. The two are
               mutually exclusive by lane. */}

@@ -20,6 +20,7 @@ export function dateUncertain(e: unknown): boolean {
 
 export function plainWhy(e: unknown): string {
   if (e instanceof ClientRpcError) return e.message
+  if (/couldn.t confirm cancellation/i.test(detail(e))) return 'Check the publishing queue before trying again.'
   if (dateUncertain(e)) return 'Refresh the post and check its date before trying again.'
   const raw = detail(e)
   if (/jwt|expired|not authenticated|401/i.test(raw)) return 'Your sign-in ran out, so nothing changed. Reload the app and try again.'

@@ -39,7 +39,9 @@ export const BRAIN_DROP_REASONS = [
 export const reasonLabel = (slug: string) => DROP_REASONS.find(r => r[0] === slug)?.[1] ?? BRAIN_DROP_REASONS.find(r => r[0] === slug)?.[1] ?? slug
 
 export type DraftAction = 'pending' | 'approved' | 'none' | 'deleted' | 'archived' | 'backfill'
+export type VerdictReview = { id: string; client_id: string | null; updated_at: string }
 export type SavedVerdict = {
+  draft_updated_at?: string
   verdict_id: string
   draft_id: string
   client_id: 'ivan' | 'risedtc' | 'arch' | 'swishdm'
@@ -75,8 +77,18 @@ function friendly(message: string): string {
   return message
 }
 
-export async function setVerdict(draftId: string, verdict: Verdict, o: { reasons?: string[]; note?: string | null; invocation?: string; msToVerdict?: number } = {}): Promise<SavedVerdict> {
-  const { data, error } = await supabase.rpc('cb39_verdict_set', {
+export async function setVerdict(draftId: string, verdict: Verdict, o: { reviewed?: VerdictReview; reasons?: string[]; note?: string | null; invocation?: string; msToVerdict?: number } = {}): Promise<SavedVerdict> {
+  const { reviewed } = o
+  if (verdict === 'keep' && (!reviewed?.updated_at || reviewed.id !== draftId || reviewed.client_id === undefined)) {
+    throw new VerdictRefused('Refresh this draft before approving it.')
+  }
+  const { data, error } = verdict === 'keep' && reviewed ? await supabase.rpc('cb39_approve_checked', {
+    p_draft: draftId,
+    p_expected_client_id: reviewed.client_id,
+    p_expected_updated_at: reviewed.updated_at,
+    p_invocation: o.invocation ?? null,
+    p_ms_to_verdict: o.msToVerdict ?? null,
+  }) : await supabase.rpc('cb39_verdict_set', {
     p_draft: draftId,
     p_verdict: verdict,
     p_reasons: o.reasons ?? [],
@@ -87,6 +99,13 @@ export async function setVerdict(draftId: string, verdict: Verdict, o: { reasons
   if (error) {
     const msg = friendly(error.message)
     throw /already|not in review|on the client|could not be updated|gone|not allowed/i.test(msg) ? new VerdictRefused(msg) : new Error(msg)
+  }
+  if (data?.error === 'version_conflict') throw new VerdictRefused('This draft changed. Refresh and review it again.')
+  if (verdict === 'keep' && reviewed && (data?.draft_id !== draftId || data.client_id !== (reviewed.client_id ?? 'ivan') ||
+      !['keep', 'edited'].includes(data.verdict) || typeof data.draft_updated_at !== 'string' ||
+      !Number.isFinite(Date.parse(data.draft_updated_at)) || (reviewed.client_id !== null && data.draft_action !== 'none') ||
+      (reviewed.client_id === null && (data.draft_action !== 'approved' || data.draft_updated_at === reviewed.updated_at)))) {
+    throw new Error('Couldn’t confirm approval. Refresh before trying again.')
   }
   if (!data || typeof data !== 'object' || (data as SavedVerdict).draft_id !== draftId) throw new Error('The verdict was not saved.')
   return data as SavedVerdict

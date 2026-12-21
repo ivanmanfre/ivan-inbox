@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { approveDraft, skipDraft } from '../../lib/content'
+import { approveDraft, skipDraft, type DecisionReview } from '../../lib/content'
 
 // ONE-TAP APPROVE / SKIP WITH UNDO (Ivan 29 Sep: "much nicer, smooth and useful").
 //
@@ -15,8 +15,8 @@ import { approveDraft, skipDraft } from '../../lib/content'
 // does not drop it. If that last write does not land, the draft simply stays in
 // review: the safe side.
 //
-// The writes are today's approveDraft / skipDraft, unchanged (Ivan's lane only,
-// the same filters). Approve never publishes; Skip marks the draft disqualified.
+// Capture the original review before the hold so a refresh cannot change its target.
+// Approve never publishes. Skip marks the draft disqualified.
 export type Decision = 'approve' | 'skip'
 
 /** How long a decision waits for Undo; the toast that carries Undo lives exactly this long. */
@@ -25,7 +25,7 @@ export const HOLD_MS = 8000
 type Held = {
   kind: Decision
   /** The write when it is not the kind's own (Approve + schedule, Archive stale). The screen still reads `kind`. */
-  write?: (id: string) => Promise<void>
+  write: (id: string) => Promise<void>
   timer: ReturnType<typeof setTimeout> | null
   onCommitted?: () => void
   onFailed?: (e: unknown) => void
@@ -40,10 +40,9 @@ function publish() {
   for (const l of listeners) l()
 }
 
-const WRITE: Record<Decision, (id: string) => Promise<void>> = {
-  approve: id => approveDraft(id),
-  skip: id => skipDraft(id),
-}
+type DecisionOptions = { ms?: number; onCommitted?: () => void; onFailed?: (e: unknown) => void } & (
+  { write: Held['write'] } | { reviewed: DecisionReview }
+)
 
 async function commit(id: string): Promise<void> {
   const h = held.get(id)
@@ -51,7 +50,7 @@ async function commit(id: string): Promise<void> {
   if (h.timer) clearTimeout(h.timer)
   h.timer = null
   try {
-    await (h.write ?? WRITE[h.kind])(id)
+    await h.write(id)
     held.delete(id)
     publish()
     h.onCommitted?.()
@@ -67,10 +66,20 @@ async function commit(id: string): Promise<void> {
  * Hold a decision on a draft and write it after `ms` (default HOLD_MS) unless
  * undone. A second decision on the same draft replaces the first.
  */
-export function holdDecision(id: string, kind: Decision, o: { ms?: number; write?: (id: string) => Promise<void>; onCommitted?: () => void; onFailed?: (e: unknown) => void } = {}): void {
+export function holdDecision(id: string, kind: Decision, o: DecisionOptions): void {
   const prev = held.get(id)
+  if (prev && !prev.timer) return
   if (prev?.timer) clearTimeout(prev.timer)
-  const h: Held = { kind, write: o.write, timer: null, onCommitted: o.onCommitted, onFailed: o.onFailed }
+  let write: Held['write']
+  if ('write' in o) {
+    write = o.write
+  } else {
+    const { id, client_id, status, updated_at } = o.reviewed
+    const reviewed = { id, client_id, status, updated_at }
+    const decide = kind === 'approve' ? approveDraft : skipDraft
+    write = draftId => decide(draftId, reviewed)
+  }
+  const h: Held = { kind, write, timer: null, onCommitted: o.onCommitted, onFailed: o.onFailed }
   held.set(id, h)
   h.timer = setTimeout(() => { void commit(id) }, o.ms ?? HOLD_MS)
   publish()

@@ -1,17 +1,9 @@
 import { supabase } from '../../lib/supabase'
-import type { ContentDraft } from '../../lib/content'
+import { setScheduleDateAt, type ContentDraft } from '../../lib/content'
 import { SCHEDULABLE, canSchedule, isPastSchedule } from './model'
 
-// D Content's one write that is not called straight from lib: today's
-// scheduleDraft (lib/studioActions) with the same table, the same payload
-// (status='scheduled' + scheduled_at) and the same Ivan scope, plus a status
-// filter so the DATABASE refuses a published, errored or generating row even
-// when the screen is stale. An empty `.select()` is a refusal, not a success
-// (PostgREST answers a silent 204 to an UPDATE its filter skipped).
-// A time that already passed is refused here, as operator_set_schedule_date does
-// (past_date): it would publish on the next tick. Returns the scheduled_at the
-// row now holds, because the weekday guard trigger can store another day than
-// the one asked for; callers say that day (armedReceipt), not the requested one.
+// Changing a live schedule must also retime the publisher queue.
+// Only the initial arm writes the draft directly, with an exact revision filter.
 type ScheduleReview = Pick<ContentDraft, 'id' | 'client_id' | 'status' | 'published_at' | 'scheduled_at' | 'updated_at'>
 export async function scheduleGuarded(id: string, scheduledAtIso: string, reviewed: ScheduleReview,
   onReceipt?: (row: ScheduleReview) => void): Promise<string> {
@@ -19,6 +11,11 @@ export async function scheduleGuarded(id: string, scheduledAtIso: string, review
   if (isPastSchedule(scheduledAtIso)) throw new Error('That time has already passed. Pick a later time.')
   if (!reviewed?.updated_at || reviewed.id !== id || reviewed.client_id !== null || !canSchedule(reviewed)) {
     throw new Error('Not scheduled. Refresh the draft and review its current status first.')
+  }
+  if (reviewed.status === 'scheduled') {
+    return setScheduleDateAt(id, scheduledAtIso, {
+      lane: 'ivan', expectedDate: reviewed.scheduled_at, expectedVersion: reviewed.updated_at, onReceipt,
+    })
   }
   let write = supabase.from('carousel_drafts')
     .update({ status: 'scheduled', scheduled_at: scheduledAtIso })
@@ -34,7 +31,7 @@ export async function scheduleGuarded(id: string, scheduledAtIso: string, review
   }
   const row = data[0]
   if (data.length !== 1 || row?.id !== id || row.client_id !== null || row.status !== 'scheduled' || row.published_at !== null ||
-      !row.updated_at || row.updated_at === reviewed.updated_at || !row.scheduled_at || !Number.isFinite(Date.parse(row.scheduled_at))) {
+      typeof row.updated_at !== 'string' || !Number.isFinite(Date.parse(row.updated_at)) || row.updated_at === reviewed.updated_at || !row.scheduled_at || !Number.isFinite(Date.parse(row.scheduled_at))) {
     throw new Error('Couldn’t confirm the schedule.')
   }
   onReceipt?.(row)
