@@ -2,7 +2,7 @@ import type { InboxMessage } from './inbox'
 import { supabase } from './supabase'
 import { currentUserId } from './swr'
 
-type Park = { id: string; inbound_id: string; next_touch_after: string }
+type Park = { id: string; inbound_id: string; next_touch_after: string; call?: string | null }
 const flights = new Map<string, Promise<Map<string, Park>>>()
 
 // The list and the per-seat badge share the read. A newer inbound can arrive
@@ -12,7 +12,7 @@ export function fetchDeferredCheckbacks(): Promise<Map<string, Park>> {
   const pending = user ? flights.get(user) : undefined
   if (pending) return pending
   const read = Promise.resolve().then(() => supabase.from('outreach_prospects')
-      .select('id,next_touch_after,inbound_id:enrichment_data->deferred_reply->>inbound_id')
+      .select('id,next_touch_after,inbound_id:enrichment_data->deferred_reply->>inbound_id,call:enrichment_data->deferred_reply->postponed_call->>postponed')
       .eq('skip_reason', 'deferred_reply')
       .eq('enrichment_data->deferred_reply->>who', 'us')
       .not('next_touch_after', 'is', null)
@@ -31,6 +31,6 @@ export function fetchDeferredCheckbacks(): Promise<Map<string, Park>> {
 export function withDeferredCheckbacks(rows: InboxMessage[], parks: Map<string, Park>): InboxMessage[] {
   return rows.map(m => {
     const park = parks.get(m.prospect_id)
-    return park?.inbound_id === m.id ? { ...m, deferred_checkback_at: park.next_touch_after } : m
+    return park?.inbound_id === m.id ? { ...m, deferred_checkback_at: park.next_touch_after, deferred_checkback_call: park.call === 'true' } : m
   })
 }
