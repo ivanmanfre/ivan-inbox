@@ -54,6 +54,9 @@ export type FamilyKey =
   // views, and a good-fit person (icp_score 7+) who reacted to or commented on one of his posts.
   | 'content_result'
   | 'prospect_engaged'
+  // 2026-12-23: a scheduled job that fails without saying so (business/notice.py on Ivan Cloud): a source that went
+  // quiet, a list read only in part. It never rings.
+  | 'quiet_fault_alarm'
 
 // ---------------------------------------------------------------------------
 // 1. The human label. What "family" printed on screen actually says.
@@ -84,6 +87,7 @@ export const FAMILY_LABEL: Record<FamilyKey, string> = {
   content_card: 'Post for today',
   content_result: 'Post result',
   prospect_engaged: 'Good fit on your post',
+  quiet_fault_alarm: 'Quiet fault',
 }
 
 /** Any string, mapped to its human label; an unknown key falls back rather than throwing. */
@@ -134,6 +138,8 @@ export const FAMILY_LANE: Record<FamilyKey, Job | null> = {
   content_result: 'content',
   // The row's own url opens their DM thread, else their LinkedIn profile.
   prospect_engaged: 'dms',
+  // The card says which job. No lane shows it.
+  quiet_fault_alarm: null,
 }
 
 // ---------------------------------------------------------------------------
@@ -367,6 +373,7 @@ const COUNTED_NOUN: Record<FamilyKey, [one: string, many: string]> = {
   content_card: ['post for today', 'posts for today'],
   content_result: ['post took off', 'posts took off'],
   prospect_engaged: ['person engaged', 'people engaged'],
+  quiet_fault_alarm: ['quiet fault', 'quiet faults'],
 }
 
 /** The hero line for a folded GROUP: the count and the thing it counts. */

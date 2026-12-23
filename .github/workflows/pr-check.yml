@@ -32,6 +32,9 @@ jobs:
           else
             npx vitest run --changed HEAD~1 --passWithNoTests
           fi
+        env:
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
       - name: Typecheck & build
         run: npm run build
         env:

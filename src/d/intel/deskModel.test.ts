@@ -4,7 +4,7 @@ import {
   librarySub, passRows, rowLink, seenLine,
   libQueryPatch, metaLine, parseLibQuery, passDate, proofLine, rowLine, rowThumb, searchRows, STATUS_LABEL, statusText, statusTone, viewOf,
 } from './deskModel'
-import { afterPassDesk, dayOneDesk, emptyDesk, FIXTURE_NOW, libraryDropped, libraryKept } from './fixtures'
+import { afterPassDesk, dailyDesk, dayOneDesk, emptyDesk, FIXTURE_NOW, libraryDropped, libraryKept } from './fixtures'
 import { CHECK_STATUSES } from './types'
 import type { DeskSnap, IntelRow } from './types'
 
@@ -93,6 +93,31 @@ describe('deskTitle', () => {
   it('passDate is null with no pass', () => {
     expect(passDate(emptyDesk)).toBeNull()
     expect(passDate(dayOneDesk)).toBe('11 Dec')
+  })
+})
+
+describe('with the daily check (db/20261223)', () => {
+  const with_ = (counts: Partial<DeskSnap['counts']>): DeskSnap => ({ ...dailyDesk, counts: { ...dailyDesk.counts, ...counts } })
+  it('the header counts checked cards, and says how many still wait', () => {
+    expect(deskTitle(dailyDesk)).toBe('2 cards checked for you.')
+    expect(deskTitle(with_({ new: 1 }))).toBe('1 card checked for you.')
+    expect(deskTitle(with_({ new: 0 }))).toBe('No checked cards right now.')
+    expect(deskTitle(with_({ new: 0, waiting: 0 }))).toBe('Nothing new.')
+    expect(deskSub(dailyDesk, NOW)).toBe('Waiting on you: 1. Claude owes 7. 7 cards waiting for a check. Feed read today.')
+    expect(deskSub(with_({ waiting: 0 }), NOW)).not.toContain('waiting for a check')
+    expect(deskLead(dailyDesk)).toBe('new')
+  })
+  it('a picked card reads as a suggestion: what was found, then the next step, and nobody owes it', () => {
+    const [test, todo] = dailyDesk.rows
+    expect([chipText(test), chipText(todo)]).toEqual(['Worth testing', 'Worth doing'])
+    expect(rowLine(test)).toBe('We sent 40 notes last week and 3 name the trigger.\nNext: Name the trigger in the next 20 notes')
+    expect(rowLine({ ...todo, check: { ...todo.check!, finding: null } })).toBe(`${todo.check!.reason}\nNext: Make both jobs read the whole list`)
+    const text = copyForPass([test], NOW)
+    expect(text).toContain('   Worth testing, checked automatically today\n')
+    expect(text).toContain('   Next step: Name the trigger in the next 20 notes\n   Found: We sent 40 notes last week')
+    expect(text).not.toMatch(/Owed|Claude\)/)
+    // The copy key takes the picks first.
+    expect(passRows(dailyDesk.rows).slice(0, 2).map(r => r.id)).toEqual([test.id, todo.id])
   })
 })
 

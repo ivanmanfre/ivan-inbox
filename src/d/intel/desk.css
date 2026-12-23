@@ -31,6 +31,9 @@
 .itd-phone .itd-h{padding-left:4px;padding-right:4px}
 .itd-phone .itd-none{padding-left:4px;padding-right:4px}
 
+/* The daily check's rows show what it found in full, then the next step on its own line. */
+.itd-g-new .itr-row:not(.is-none) .itr-line{white-space:pre-line;overflow-wrap:anywhere}
+
 /* Every row of the new group is not checked, and the group head says so: the chip is not repeated. */
 .itd-g-new .itr-row.is-none .itr-chip{display:none}
 

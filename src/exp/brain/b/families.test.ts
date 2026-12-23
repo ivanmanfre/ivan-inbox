@@ -43,6 +43,8 @@ const ALL_FAMILIES: FamilyKey[] = [
   // 2026-11-12: his results: a post that took off, a good-fit person who engaged.
   'content_result',
   'prospect_engaged',
+  // 2026-12-23: a scheduled job that fails without saying so.
+  'quiet_fault_alarm',
 ]
 
 describe('FAMILY_LABEL', () => {
@@ -460,6 +462,14 @@ describe('content_card (the day\'s post card, 2026-11-12)', () => {
     expect(isMutedNotificationFamily('content_card')).toBe(false)
     expect(isActivityRow('content_card', 'info', 'A first line')).toBe(false)
     expect(ACTIVITY_FAMILIES).not.toContain('content_card')
+  })
+})
+
+describe('quiet_fault_alarm (2026-12-23)', () => {
+  it('has a name of its own and no lane button', () => {
+    expect(familyLabel('quiet_fault_alarm')).toBe('Quiet fault')
+    expect(FAMILY_LANE.quiet_fault_alarm).toBeNull()
+    expect(groupStateWord(2, 'quiet_fault_alarm')).toBe('2 quiet faults')
   })
 })
 

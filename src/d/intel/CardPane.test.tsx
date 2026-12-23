@@ -91,6 +91,17 @@ describe('Card pane: what the pass found', () => {
     expect(sec.getByText(`Checked by Claude on ${dayLabel(check.checked_at)}. From an old pass note.`)).toBeTruthy()
   })
 
+  it('a result of the daily check says it was automatic and gives a next step nobody owes yet', async () => {
+    const first = cardVideo.checks[0]
+    const auto = { ...first, status: 'test' as const, source: 'auto' as const, confidence: 'live' as const, finding: 'We do not test this.', owed: 'Run 20 notes', owed_by: null, pass: { ...first.pass, source: 'auto' as const } }
+    const { container } = mount({ ...cardVideo, item: { ...itemOf(cardVideo), eff_status: 'test', check: auto }, checks: [auto, auto] })
+    const sec = within(await screen.findByRole('region', { name: 'What the check found' }))
+    expect(sec.getByText('Worth testing')).toBeTruthy()
+    expect(sec.getByText(`Checked automatically on ${dayLabel(auto.checked_at)}.`)).toBeTruthy()
+    expect(sec.getByText('Next step:').parentElement!.textContent).toBe('Next step: Run 20 notes')
+    expect(container.textContent).not.toContain('Owed by')
+  })
+
   it('lists every earlier check with its date, verdict word, reason and what is owed by whom', async () => {
     mount(cardVideo)
     const sec = within(await screen.findByRole('region', { name: 'Earlier checks' }))
