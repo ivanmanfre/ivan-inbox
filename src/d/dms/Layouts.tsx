@@ -72,11 +72,13 @@ export type PageModel = {
   v4: boolean
   /** Brief 4: the open thread registers its unsaved check here (SPEC-dms §3.4). */
   registerGuard: (f: (() => boolean) | null) => void
+  /** Who writes our side, where a client has more than one LinkedIn seat (SwishDM). Undefined = the client's one name. */
+  senderName: (t: Thread) => string | undefined
   grouped: GroupedModel | null
 }
 
 function rowCtx(m: PageModel): RowCtx {
-  return { selected: m.open?.prospect_id ?? m.threadId, checked: m.checked, open: m.openThread, now: m.now, verbs: m.verbs, busy: m.busy, setBusy: m.setBusy, fail: m.fail, pre: m.pre, more: m.rowMore, came: m.came, v4: m.v4 }
+  return { selected: m.open?.prospect_id ?? m.threadId, checked: m.checked, open: m.openThread, now: m.now, verbs: m.verbs, busy: m.busy, setBusy: m.setBusy, fail: m.fail, pre: m.pre, more: m.rowMore, came: m.came, v4: m.v4, senderName: m.senderName }
 }
 
 function Body({ m, seat }: { m: PageModel; seat: Seat }) {
@@ -145,7 +147,7 @@ function Pane({ m, phone }: { m: PageModel; phone: boolean }) {
   const engagements = m.data.cameBack.rows.find(c => c.prospect_id === t.prospect_id)?.signals
   const reportOpens = m.data.reportOpens.rows.filter(r => r.prospect_id === t.prospect_id)
   // Keyed per conversation (Ivan 10-21, Diane O'Brien): no state of one thread's keys carries into another.
-  return <ThreadPane key={t.prospect_id} t={t} auto={m.auto} all={m.threads} phone={phone} verbs={m.verbs} now={m.now} onBack={m.closeThread} v4={m.v4} registerGuard={m.registerGuard} reading={!m.data.loadedAt && !m.data.fromCache}
+  return <ThreadPane key={t.prospect_id} t={t} senderName={m.senderName(t)} auto={m.auto} all={m.threads} phone={phone} verbs={m.verbs} now={m.now} onBack={m.closeThread} v4={m.v4} registerGuard={m.registerGuard} reading={!m.data.loadedAt && !m.data.fromCache}
     engagements={engagements} reportOpens={reportOpens}
     signal={tag ? <CameSignal tag={tag} onDismiss={() => m.dismissCame(t.prospect_id, t.prospect_name)} /> : null}
     onAsk={() => m.ask(t, 'ask')} onDraftStart={() => m.openThread(t)} onMenu={a => m.onMenu(t, a)} staleN={m.staleFor(t).length} pre={m.pre} reload={m.data.refreshAll} />
