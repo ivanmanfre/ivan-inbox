@@ -4,7 +4,7 @@
 --   * A pass from that job is never "the last pass", never marks a card seen and never gives anybody work (owed_by stays empty).
 --   * It can only check a card nobody has checked. A pass with Ivan replaces its result, whatever its date.
 --   * The desk group 'new' holds the results the job picked for Ivan: at most 3 a day, each for 3 days.
---     The other results are in the Library.
+--     All its other results, whatever their status, are in the Library only, so they never push a review off the desk.
 --   * A card that still waits for its check is not on the desk. counts.waiting says how many there are.
 --   * Its results do not count as reviews of a channel, and its "repeat" does not make the feed read less from one.
 -- The view gets three columns at the end, because intel_row_json takes its row.
@@ -96,7 +96,7 @@ create or replace view public.intel_cards_v with (security_invoker = true) as
      CROSS JOIN LATERAL ( SELECT
                 CASE
                     WHEN e.eff_status = 'unchecked'::text THEN NULL::text
-                    WHEN cp.source = 'auto'::text AND (e.eff_status = ANY (ARRAY['do'::text, 'test'::text])) THEN
+                    WHEN cp.source = 'auto'::text THEN
                         CASE WHEN c.picked_on > ((now() AT TIME ZONE 'Europe/Warsaw'::text)::date - 3) THEN 'new'::text END
                     WHEN (e.eff_status = ANY (ARRAY['do'::text, 'test'::text, 'parked'::text])) AND e.owed_eff = 'ivan'::text THEN 'yours'::text
                     WHEN c.pass_id = lp.id AND (e.eff_status = ANY (ARRAY['built'::text, 'tested_no'::text, 'do'::text, 'test'::text, 'parked'::text, 'line'::text])) THEN 'last'::text
@@ -272,7 +272,7 @@ begin
  from public.intel_cards_v v join public.intel_items i using(id)
  where v.created_at>=now()-interval '7 days' and v.kind<>'kyle' and v.verdict='keep'
    and i.ivan_verdict is distinct from 'noise' and v.url like 'https://%'
-   and v.eff_status<>'unchecked' and (v.check_source is distinct from 'auto' or v.eff_status not in ('do','test'))
+   and v.eff_status<>'unchecked' and v.check_source is distinct from 'auto'
    and not exists(select from jsonb_array_elements(desk->'rows') x where x->>'id'=v.id::text);
  desk := jsonb_set(desk,'{rows}',coalesce(desk->'rows','[]'::jsonb)||recent);
  return desk || jsonb_build_object('history',history);

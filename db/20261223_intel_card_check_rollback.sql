@@ -1,7 +1,8 @@
 -- Rolls back db/20261223_intel_card_check.sql: a card nobody has checked is on the desk again, as before.
 -- Turn the job off first (take cardcheck out of enabled.json on Ivan Cloud). The old rules do not know its results: they would
 -- call them the last pass and give Claude the work. So its results come off their cards, which are unchecked again. The
--- results themselves stay in intel_checks, and with them the added columns and the wider source rule.
+-- results themselves stay in intel_checks, and with them the added columns, the wider source rule and two rules in
+-- intel_record_pass_v1: a review by hand comes before an automatic result, and it cannot be saved under an automatic pass.
 
 drop function if exists public.intel_pick_v1(uuid[]);
 update public.intel_items i set check_id = null, check_status = null, checked_at = null
@@ -346,6 +347,9 @@ begin
     set asked     = coalesce(excluded.asked, public.intel_passes.asked),
         note_file = coalesce(excluded.note_file, public.intel_passes.note_file)
   returning id, ran_at into v_pass, v_ran;
+  if exists (select 1 from public.intel_passes p where p.id = v_pass and (p.source = 'auto') <> (v_source = 'auto')) then
+    raise exception 'pass_key_belongs_to_another_source' using errcode = '22023';
+  end if;
 
   for v_row in select value from jsonb_array_elements(p_checks) loop
     v_why := null;
@@ -422,15 +426,15 @@ begin
     end if;
   end loop;
 
-  -- Point each touched card at its newest check.
+  -- Point each touched card at its newest check. One from a review always comes before one from the daily check.
   update public.intel_items i
   set check_id = n.id, check_status = n.status, checked_at = n.checked_at,
       ivan_seen_at = case when v_source = 'chat' then coalesce(i.ivan_seen_at, now()) else i.ivan_seen_at end
   from (
     select distinct on (c.item_id) c.item_id, c.id, c.status, c.checked_at
-    from public.intel_checks c
+    from public.intel_checks c join public.intel_passes p on p.id = c.pass_id
     where c.item_id = any (v_touched)
-    order by c.item_id, c.checked_at desc, c.created_at desc, c.id
+    order by c.item_id, (p.source = 'auto'), c.checked_at desc, c.created_at desc, c.id
   ) n
   where i.id = n.item_id;
 

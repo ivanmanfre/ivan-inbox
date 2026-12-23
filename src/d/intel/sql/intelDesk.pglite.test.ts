@@ -340,6 +340,7 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     const before = await app()
     expect(grp(before, 'new').slice().sort()).toEqual((await waiting()).sort())
     expect(before.counts.new + before.counts.new_older).toBeGreaterThan(2)
+    expect(before.counts.closed_7d).toBeGreaterThan(0)
 
     await actAs('', '')
     await db.exec(daily); await db.exec(daily) // safe to run again
@@ -363,9 +364,12 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     expect(await num(`select count(*)::int n from intel_items where id = any($1::uuid[]) and ivan_seen_at is not null`, ['{' + [501, 502, 503, 504, 505, 506].map(id).join() + '}'])).toBe(0)
     d = await app()
     expect(d.last_pass?.pass_key).toBe(before.last_pass?.pass_key)
-    expect(d.counts).toMatchObject({ new: 0, owed: before.counts.owed, yours: before.counts.yours, waiting: open.length - 6 })
-    expect(d.rows.some((x) => [501, 502, 503, 504].map(id).includes(x.id))).toBe(false)
-    expect(grp(d, 'closed')).toEqual(expect.arrayContaining([id(505), id(506)]))
+    expect(d.counts).toMatchObject({ new: 0, owed: before.counts.owed, yours: before.counts.yours, closed_7d: before.counts.closed_7d, waiting: open.length - 6 })
+    expect(d.closed_by_status).toEqual(before.closed_by_status)
+    expect(d.rows.filter((x) => x.group !== 'new').map((x) => x.id)).toEqual(before.rows.filter((x) => x.group !== 'new').map((x) => x.id)) // his reviews keep their places
+    const auto = [501, 502, 503, 504, 505, 506].map(id)
+    expect(d.rows.some((x) => auto.includes(x.id))).toBe(false)
+    expect((await lib()).rows.filter((x) => auto.includes(x.id))).toHaveLength(6) // the Library has them all
 
     // Three picks a day, best first, and only the job may pick.
     expect(await err('select intel_pick_v1($1::uuid[])', ['{' + id(501) + '}'])).toMatch(/permission denied|service_only/)
@@ -378,11 +382,10 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     expect(d.counts.new).toBe(3)
     expect(rowOf(d, 503).check).toMatchObject({ status: 'test', source: 'auto', owed: 'Run 30 notes', owed_by: null })
 
-    // The phone's list: nothing unchecked, and no result he was not shown, except the finished ones.
+    // The phone's list: nothing unchecked, and no result he was not shown.
     const phone = (await one<{ j: Desk }>('select inbox_intel_desk_v2() as j')).j.rows
     expect(phone.some((x) => open.includes(x.id) && !x.check)).toBe(false)
-    expect(phone.some((x) => x.id === id(504))).toBe(false)
-    expect(phone.filter((x) => x.id === id(503))).toHaveLength(1)
+    expect(phone.filter((x) => auto.includes(x.id)).map((x) => x.id)).toEqual([id(503), id(501), id(502)])
 
     // A session's list holds the cards still waiting and the three he was shown.
     await actAs('service_role')
@@ -435,8 +438,16 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     expect(grp(d, 'new')).toEqual(expect.arrayContaining([id(501), id(504), id(505)]))
     expect(d.counts.waiting).toBeUndefined()
     expect({ last: d.last_pass?.pass_key, owed: d.counts.owed, repeats: await repeats() }).toEqual(kept)
+    // The automatic results are still in the table. A review by hand wins under the old rules too, whatever its date, and it
+    // cannot be saved under an automatic pass.
+    await actAs('service_role')
+    expect((await rec({ pass_key: 'chat:older' }, [found(505, 'tested_no')])).recorded).toBe(1)
+    expect(await checkOf(505)).toEqual({ status: 'tested_no', source: 'chat' })
+    expect(await recErr('auto:2026-12-24', 'chat')).toMatch(/pass_key_belongs_to_another_source/)
+    expect(await recErr('auto:2026-12-25', 'auto')).toMatch(/bad_source/)
     await actAs('', '')
     await db.exec(daily)
+    expect(await checkOf(505)).toEqual({ status: 'tested_no', source: 'chat' })
     d = await app()
     expect(grp(d, 'new')).toEqual([])
     expect(d.counts.waiting).toBe((await waiting()).length)
