@@ -417,6 +417,8 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     const checkOf = async (k: number) => one<{ status: string; source: string }>(`select check_status as status, check_source as source from intel_cards_v where id = '${id(k)}'`)
     await rec({ pass_key: 'chat:older', ran_at: '2026-12-01T10:00:00Z' }, [found(502, 'covered')])
     expect(await checkOf(502)).toEqual({ status: 'covered', source: 'chat' })
+    const page = async (k: number) => { await actAs('authenticated', OP); return (await card(k)).checks.map((x) => x.status) }
+    expect(await page(502)).toEqual(['covered', 'test']) // the card page takes the first one as the current one
     expect(grp(await app(), 'new')).toEqual([id(501)])
     await actAs('service_role')
 
@@ -438,21 +440,28 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     expect(grp(d, 'new')).toEqual(expect.arrayContaining([id(501), id(504), id(505)]))
     expect(d.counts.waiting).toBeUndefined()
     expect({ last: d.last_pass?.pass_key, owed: d.counts.owed, repeats: await repeats() }).toEqual(kept)
+    expect([await page(502), await page(504)]).toEqual([['covered'], []])
     // The automatic results are still in the table. A review by hand wins under the old rules too, whatever its date, and it
     // cannot be saved under an automatic pass.
     await actAs('service_role')
     expect((await rec({ pass_key: 'chat:older' }, [found(505, 'tested_no')])).recorded).toBe(1)
     expect(await checkOf(505)).toEqual({ status: 'tested_no', source: 'chat' })
+    expect(await page(505)).toEqual(['tested_no'])
+    await actAs('service_role')
     expect(await recErr('auto:2026-12-24', 'chat')).toMatch(/pass_key_belongs_to_another_source/)
     expect(await recErr('auto:2026-12-25', 'auto')).toMatch(/bad_source/)
     await actAs('', '')
     await db.exec(daily)
     expect(await checkOf(505)).toEqual({ status: 'tested_no', source: 'chat' })
+    expect([await page(502), await page(504), await page(505)]).toEqual([['covered', 'test'], [], ['tested_no', 'covered']])
     d = await app()
     expect(grp(d, 'new')).toEqual([])
     expect(d.counts.waiting).toBe((await waiting()).length)
+    // Card 504 can be checked again. It was picked today, and that pick went with the old result.
     await actAs('service_role')
-    expect((await rec({ pass_key: 'auto:2026-12-24', source: 'auto' }, [found(504, 'clean')])).recorded).toBe(1) // and it can be checked again
+    expect((await rec({ pass_key: 'auto:2026-12-24', source: 'auto' }, [found(504, 'clean')])).recorded).toBe(1)
+    expect(await page(504)).toEqual(['clean'])
+    expect(grp(await app(), 'new')).toEqual([])
   }, 60_000)
 
   it('keeps old writers working, rolls back to 24 columns with every row, and applies again', async () => {

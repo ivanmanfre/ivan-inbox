@@ -242,7 +242,7 @@ export type CardItem = IntelRow & {
   review_scope?: ReviewScope | null
 }
 
-/** intel_card_v1(p_id). item is null when the id is unknown. checks are newest first. */
+/** intel_card_v1(p_id). item is null when the id is unknown. The check that counts comes first, then the others, newest first. */
 export type CardDetail = {
   v: 1
   item: CardItem | null

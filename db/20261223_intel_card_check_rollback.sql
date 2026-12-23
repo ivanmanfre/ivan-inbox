@@ -1,8 +1,9 @@
 -- Rolls back db/20261223_intel_card_check.sql: a card nobody has checked is on the desk again, as before.
 -- Turn the job off first (take cardcheck out of enabled.json on Ivan Cloud). The old rules do not know its results: they would
 -- call them the last pass and give Claude the work. So its results come off their cards, which are unchecked again. The
--- results themselves stay in intel_checks, and with them the added columns, the wider source rule and two rules in
--- intel_record_pass_v1: a review by hand comes before an automatic result, and it cannot be saved under an automatic pass.
+-- results themselves stay in intel_checks, and with them the added columns, the wider source rule, two rules in
+-- intel_record_pass_v1 (a review by hand comes before an automatic result, and it cannot be saved under an automatic pass)
+-- and one in intel_card_v1 (the card page leaves automatic results out).
 
 drop function if exists public.intel_pick_v1(uuid[]);
 update public.intel_items i set check_id = null, check_status = null, checked_at = null
@@ -265,6 +266,91 @@ begin
  desk := jsonb_set(desk,'{rows}',coalesce(desk->'rows','[]'::jsonb)||recent);
  return desk || jsonb_build_object('history',history);
 end $function$;
+
+CREATE OR REPLACE FUNCTION public.intel_card_v1(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+ SET statement_timeout TO '15s'
+AS $function$
+declare
+  v_item   jsonb;
+  v_checks jsonb;
+  v_notes  jsonb;
+  v_mem    jsonb;
+begin
+  perform public.anna_assert_operator();
+
+  select public.intel_row_json(v) || jsonb_build_object(
+           -- Kyle cards point at the old web dashboard. The app never links there.
+           'url', case when v.kind = 'kyle' then null else v.url end,
+           'external_id', v.external_id,
+           'source_title', v.source_title,
+           'quote', v.quote,
+           'duration_sec', v.duration_sec,
+           'watch_from_sec', v.watch_from_sec,
+           'found_via', v.found_via,
+           'review_scope', case when jsonb_typeof(v.meta -> 'review_scope') = 'object' then
+             jsonb_strip_nulls(jsonb_build_object(
+               'medium', v.meta #> '{review_scope,medium}',
+               'available_chars', v.meta #> '{review_scope,available_chars}',
+               'read_chars', v.meta #> '{review_scope,read_chars}',
+               'notes', v.meta #> '{review_scope,notes}',
+               'topics', v.meta #> '{review_scope,topics}',
+               'topics_read', v.meta #> '{review_scope,topics_read}',
+               'topics_with_notes', v.meta #> '{review_scope,topics_with_notes}',
+               'explanation', coalesce(v.meta #> '{review_scope,explanation}',
+                 case when v.meta #>> '{decision,origin}' in ('feed','review') then '"linked"'::jsonb end),
+               'evidence_index', coalesce(v.meta #> '{decision,evidence_index}', v.meta #> '{review_scope,evidence_index}'),
+               'visual_source', v.meta #> '{review_scope,visual_source}',
+               'visual_method', v.meta #> '{review_scope,visual_method}',
+               'visuals', v.meta #> '{review_scope,visuals}',
+               'visual_frames', v.meta #> '{review_scope,visual_frames}',
+               'completeness', v.meta #> '{review_scope,completeness}',
+               'completeness_notes', v.meta #> '{review_scope,completeness_notes}',
+               'limitations', v.meta #> '{review_scope,limitations}'))
+           end,
+           'segments', case when jsonb_typeof(v.meta -> 'segments') = 'array' then v.meta -> 'segments' else null end)
+  into v_item
+  from public.intel_cards_v v where v.id = p_id;
+
+  if v_item is null then
+    return jsonb_build_object('v', 1, 'item', null, 'checks', '[]'::jsonb, 'notes', '[]'::jsonb, 'memory', '[]'::jsonb);
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', c.id, 'status', c.status, 'checked_at', c.checked_at, 'checked_by', c.checked_by,
+           'confidence', c.confidence, 'reason', c.reason, 'finding', c.finding, 'owed', c.owed,
+           'owed_by', c.owed_by, 'line', c.line, 'wake_on', c.wake_on, 'proof', c.proof,
+           'duplicate_of', c.duplicate_of, 'ivan_quote', c.ivan_quote,
+           'pass', jsonb_build_object('pass_key', p.pass_key, 'source', p.source, 'asked', p.asked,
+                                      'ran_at', p.ran_at, 'note_file', p.note_file))
+           order by c.checked_at desc, c.created_at desc), '[]'::jsonb)
+  into v_checks
+  from public.intel_checks c join public.intel_passes p on p.id = c.pass_id
+  where c.item_id = p_id and p.source <> 'auto';
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', n.id, 'kind', n.kind, 'title', n.title, 'at_label', n.at_label, 'tag', n.tag, 'area', n.area,
+           'why', n.why, 'chars', length(n.body),
+           'body', case when n.kind = 'insight' then n.body else null end)
+           order by (n.kind = 'deep_read') desc, n.at_label nulls last, n.created_at), '[]'::jsonb)
+  into v_notes
+  from public.intel_notes n where n.item_id = p_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'path', m.file_path,
+           'title', coalesce(nullif(btrim(substring(m.content from '(?n)^#\s+(.+)$')), ''), m.file_path),
+           'updated_at', m.updated_at) order by m.updated_at desc), '[]'::jsonb)
+  into v_mem
+  from public.claude_memory m
+  where m.client_id = 'ivan'
+    and m.file_path = any (coalesce((select i.note_paths from public.intel_items i where i.id = p_id), '{}'::text[]));
+
+  return jsonb_build_object('v', 1, 'item', v_item, 'checks', v_checks, 'notes', v_notes, 'memory', v_mem);
+end;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.intel_pass_open_v1(p_all boolean DEFAULT false)
  RETURNS jsonb
