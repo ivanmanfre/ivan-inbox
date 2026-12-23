@@ -7,10 +7,6 @@ if (typeof globalThis.WebSocket === 'undefined') {
   globalThis.WebSocket = class {} as unknown as typeof WebSocket
 }
 
-// No unit test reaches the network. A real lookup of the placeholder host can answer after the test page is gone, and React then
-// fails the whole run with "window is not defined". Fail at once instead; a test that needs an answer stubs fetch itself.
-globalThis.fetch = () => Promise.reject(new TypeError('fetch failed'))
-
 // Draft cards fetch a read-only history RPC on mount (src/lib/replyHistory.ts); unit tests never hit the network.
 import { vi } from 'vitest'
 vi.mock('./lib/replyHistory', async orig => ({ ...(await orig<typeof import('./lib/replyHistory')>()), fetchReplyHistory: vi.fn(async () => null) }))
