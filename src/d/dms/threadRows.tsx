@@ -23,7 +23,9 @@ export type RowCtx = { selected: string | null; checked: ReadonlySet<string>; op
   /** Came-back tags by person (signals.ts): shown beside the name on every row of theirs. */
   came?: ReadonlyMap<string, CameTag>
   /** Brief 4 (skin section `dms`): rows draw the v4 anatomy. Same handlers. */
-  v4?: boolean }
+  v4?: boolean
+  /** Who writes our side of a thread, where a client has more than one LinkedIn seat (Layouts.tsx). */
+  senderName?: (t: Thread) => string | undefined }
 
 /** The row extras every conversation row carries: unread dot, ⋯ key, the Sum up line, the came-back tag. */
 export function extras(t: Thread, c: RowCtx): { unread: boolean; onMore: () => void; note: ReactNode; signal: CameTag | null; v4?: boolean; onQuickDiscard?: () => Promise<void> } {

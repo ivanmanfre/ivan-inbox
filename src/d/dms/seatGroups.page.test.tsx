@@ -37,7 +37,7 @@ import { parseDHash } from '../route'
 import { drafted, NOW, threads, waiting } from './fixtures'
 import DmsPage from './index'
 import { __setSeatGroupsForTest } from '../useSeatGroups'
-import { FALLBACK_GROUPS } from '../seatGroups'
+import { FALLBACK_GROUPS, UNKNOWN_OWNERSHIP } from '../seatGroups'
 
 const V4 = ['dms', 'tokens', 'type', 'motion', 'shell'] as const
 function slots() {
@@ -87,6 +87,25 @@ describe('grouped DMs', () => {
     expect(rowIds('.dx-seatblock[data-seat-key="swishdm_zeke"]')).toContain('z1')
     expect(rowIds('.dx-seatblock[data-seat-key="swishdm_zeke"]')).not.toContain('j1')
     for (const other of ['iv', 'an', 'le', 'ar', 'rs']) expect(rowIds('.dx-list')).not.toContain(other)
+  })
+  it('an open SwishDM thread names its own sender, and only SwishDM while the owner is not proven', async () => {
+    data.threads = [
+      ...threads(waiting('j1', { prospect_name: 'Joan First', client_id: 'swishdm' }, 4)),
+      ...threads(waiting('z1', { prospect_name: 'Zed One', client_id: 'swishdm' }, 3)),
+      ...threads(waiting('ar', { prospect_name: 'Arne Roe', client_id: 'arch' }, 2)),
+    ]
+    const names = async (pid: string) => {
+      cleanup()
+      page(`#exp/d/dms?thread=${pid}`)
+      return waitFor(() => { const p = document.querySelector('.dm-hist') as HTMLElement; expect(p).not.toBeNull(); return `${p.textContent} ${document.querySelector('.dm-comp')?.textContent ?? document.querySelector('.dm-comp textarea')?.getAttribute('placeholder') ?? ''}` })
+    }
+    expect(await names('z1')).toMatch(/Zeke/)
+    expect(await names('z1')).not.toMatch(/Jonathan/)
+    expect(await names('j1')).toMatch(/Jonathan/)
+    expect(await names('ar')).toMatch(/Davorin/)
+    __setSeatGroupsForTest({ groups: FALLBACK_GROUPS, state: 'registry', on: true, own: UNKNOWN_OWNERSHIP, ownersFailed: true })
+    expect(await names('z1')).toMatch(/SwishDM/)
+    expect(await names('z1')).not.toMatch(/Jonathan|Zeke/)
   })
   it('an old ?seat=anna link opens Anna’s chip only', async () => {
     page('#exp/d/dms?seat=anna')

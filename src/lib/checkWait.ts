@@ -14,7 +14,7 @@ export type CheckState = { state: string | null; startedAt: string | null; reply
 
 type Msg = Pick<InboxMessage, 'direction' | 'message_type' | 'sent_at'>
 
-const WAIT_MS = 24 * 3600e3   // triage.js CHECK_WAIT_MS
+export const WAIT_MS = 24 * 3600e3   // triage.js CHECK_WAIT_MS
 
 export function readCheckWait(check: CheckState | null, messages: readonly Msg[], now: number): CheckWait | null {
   if (!check || check.state !== 'pending' || !check.replyAt) return null

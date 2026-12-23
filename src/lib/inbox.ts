@@ -11,6 +11,8 @@ import { sameEmailComposition } from './emailCompositionSave'
 export type InboxMessage = {
   is_reaction?: boolean;
   reactionQueueAt?: string | null;
+  /** The queued first DM waits for the ChatGPT and Gemini check on the brand (swishdmReactionQueue.ts). */
+  reactionQueueCheck?: boolean;
   id: string; prospect_id: string; direction: 'inbound' | 'outbound';
   message_text: string; message_type: string | null;
   channel: 'linkedin' | 'linkedin_inmail' | 'email';
@@ -920,6 +922,7 @@ export function pendingSendLabel(m: InboxMessage): string {
   if (wait === 'Waiting for accept') return 'Sends after they accept'
   if (wait === 'Waiting for invite') return 'Sends after the invite is accepted'
   if (pendingSendTime(m)) return 'Scheduled, not sent yet'
+  if (m.reactionQueueCheck) return 'Sends after the ChatGPT and Gemini check'
   return 'Queued, not sent yet'
 }
 

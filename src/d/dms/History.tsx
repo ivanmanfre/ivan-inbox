@@ -119,7 +119,7 @@ export type HeldEditThen = 'save' | 'send' | 'later'
 type HistoryProps = { onSendAnyways?: (m: InboxMessage) => void; onDiscardHeld?: (m: InboxMessage) => void
   /** Ivan 10-21 (Leighton Penrose): save an edit to a held message, then keep it held, send it, or schedule
    *  it. Resolves true once the edit is saved (the editor closes). `heldLater`: the thread can schedule. */
-  onEditHeld?: (m: InboxMessage, text: string, then: HeldEditThen) => Promise<boolean>; heldLater?: boolean; sending?: boolean; t: Thread; cap?: number; engagements?: readonly CameBackSignal[] | null
+  onEditHeld?: (m: InboxMessage, text: string, then: HeldEditThen) => Promise<boolean>; heldLater?: boolean; sending?: boolean; t: Thread; /** Our side's name, when the client's one name is not enough. */ senderName?: string; cap?: number; engagements?: readonly CameBackSignal[] | null
   /** Ivan 11-26: real opens of the report we sent (one per report per day, rpc inbox_report_opens). Display only. */
   reportOpens?: readonly ReportOpen[] | null; now?: number; onReplyEmail?: (m: InboxMessage) => void; onForwardEmail?: (m: InboxMessage) => void
   revealMessageId?: string | null; activeEmailReplyId?: string | null
@@ -176,7 +176,7 @@ function FilesOnly({ l, who }: { l: LooseFiles; who: string }) {
   )
 }
 
-function HistoryRead({ onSendAnyways, onDiscardHeld, onEditHeld, heldLater = false, sending, t, cap = 6, now = Date.now(), onReplyEmail, onForwardEmail, retry, v4 = false, engagements, reportOpens, revealMessageId, activeEmailReplyId, reading = false, attachments = null }: HistoryProps & { retry: () => void }) {
+function HistoryRead({ onSendAnyways, onDiscardHeld, onEditHeld, heldLater = false, sending, t, senderName, cap = 6, now = Date.now(), onReplyEmail, onForwardEmail, retry, v4 = false, engagements, reportOpens, revealMessageId, activeEmailReplyId, reading = false, attachments = null }: HistoryProps & { retry: () => void }) {
   const source = useReplySource({ kind: 'operator', clientId: t.client_id ?? 'ivan' }, t.prospect_id, true)
   const [all, setAll] = useState(false)
   useEffect(() => {
@@ -213,7 +213,7 @@ function HistoryRead({ onSendAnyways, onDiscardHeld, onEditHeld, heldLater = fal
   const start = Math.max(0, rows.length - cap)
   const shown = all ? rows : rows.slice(heldAt >= 0 && heldAt < start ? heldAt : start)
   const first = t.prospect_name.split(' ')[0] || t.prospect_name
-  const ours = oursLabel(t)
+  const ours = senderName ?? oursLabel(t)
   const owner = seatOf(t.client_id) === 'risedtc' || seatOf(t.client_id) === 'arch' ? `${ours}'s` : 'your'
   // Engagements ride the same clock as the messages; with older messages folded away, the ones before
   // the first shown message fold with them.

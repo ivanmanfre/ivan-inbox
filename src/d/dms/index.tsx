@@ -124,6 +124,8 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     const k = slotOf(t)
     return k && k !== 'unresolved' ? sg.groups.flatMap(g => g.seats).find(x => x.key === k)?.name ?? null : null
   }
+  // SwishDM is two people behind one client, so the pane names the thread's own. Other seats keep their one name.
+  const senderName = (t: Thread) => seatOf(t.client_id) === 'swishdm' ? seatNameRef.current(t) ?? 'SwishDM' : undefined
   // The remembered pick, else the remembered old tab (a seat key, passed straight through), else the busiest group.
   const stickPick: SeatPick = resolvePick(sg.groups, route.query.get('seat'), route.query.get('group'), storedPick ?? stored, busiest)
   // A link to a thread (or a warm card) opens where that thread is: the current view when it already shows it,
@@ -340,7 +342,7 @@ function Dms({ layout, route, navigate }: PlaceProps) {
     layout, mode, folder, q, setQ, tokens, setTokens, searchRef, views, stats, matches, open, threadId, auto: autoOpen !== null, threads, byId,
     data, counts, verbs, warmVerbs, fail, openWarm, now, busy, setBusy, checked, setChecked, openThread, closeThread, ask, onMenu, staleN: 0, staleBy, rowMore: setRowMenu, refreshAll: data.refreshAll, pre,
     came, dismissCame, seat, setSeat: (s: Seat) => { writeSeat(s); setStored(s); go({ seat: null, thread: null }) }, setFolder: (f: string | null) => go({ folder: f, thread: null }),
-    v4, registerGuard,
+    v4, registerGuard, senderName,
     staleFor,
     grouped: grouped ? { groups: sg.groups, pick, setPick, blocks, keyViews, keyStats, slotOf, own, chipCounts, ownersFailed: sg.ownersFailed, state: sg.state, matches: shownMatches,
       uncertain: ALL_SEATS.filter(t => isSplitTenant(sg.groups, t) && (!own.known || Boolean(unassigned[t]) || !data.loadedAt)),

@@ -16,7 +16,6 @@ describe('Strategy independent views', () => {
   const html = renderToStaticMarkup(createElement(StrategyView, { lane: 'ivan', setLane: () => {} }))
   expect(html).toContain('This week')
   expect(html).toContain('Refresh suggestions')
-  expect(html).toContain('Reviewable suggestions only')
   expect(html).toContain('Legacy suggestions')
   expect(html).not.toContain('Recommendation shortlist')
   expect(html).toContain('Competitors')

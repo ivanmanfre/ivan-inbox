@@ -73,8 +73,8 @@ export async function copyText(s: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(s); return true } catch { window.prompt('Copy this link', s); return false }
 }
 
-export function ThreadPane({ t: sourceThread, auto = false, all, phone, verbs, now, onBack, onAsk, onDraftStart, onMenu, staleN, pre, reload, signal, engagements, reportOpens, v4 = false, registerGuard, reading = false }: {
-  t: T; auto?: boolean; all: readonly T[]; phone: boolean; verbs: DmVerbs; now: number
+export function ThreadPane({ t: sourceThread, senderName, auto = false, all, phone, verbs, now, onBack, onAsk, onDraftStart, onMenu, staleN, pre, reload, signal, engagements, reportOpens, v4 = false, registerGuard, reading = false }: {
+  t: T; /** Who writes our side, when the client's one name is not enough (Layouts.tsx). */ senderName?: string; auto?: boolean; all: readonly T[]; phone: boolean; verbs: DmVerbs; now: number
   onBack: () => void; onAsk: () => void
   onDraftStart?: () => void
   onMenu: (a: MenuAct) => void; staleN: number; pre: PreReadHandle; reload: () => void
@@ -196,7 +196,7 @@ export function ThreadPane({ t: sourceThread, auto = false, all, phone, verbs, n
   }, [registerGuard])
 
   const seat = seatOf(t.client_id)
-  const from = seat ? FROM[seat] : 'Unknown seat'
+  const from = senderName ?? (seat ? FROM[seat] : 'Unknown seat')
   const first = t.prospect_name.split(' ')[0] || t.prospect_name
   const owed = threadBucket(t, now) !== 'waiting' || unansweredWaitSince(t) !== null
   const hasDraft = t.draft !== null
@@ -247,7 +247,7 @@ export function ThreadPane({ t: sourceThread, auto = false, all, phone, verbs, n
   const composeOff = !seat ? 'The sender for this conversation is unknown.' : scheduledPending ? 'A DM is scheduled. Cancel the scheduled send to write another reply.'
     : replyingByEmail && !canComposeEmail(t) ? 'Email compose is on for Arch threads only. Approving email drafts works here.'
       : !replyingByEmail && t.stage === 'engaged' ? 'Not connected yet. A reply here would go out as a connection invite, so compose is off for this thread.'
-        : t.client_id === 'swishdm' ? 'Jonathan\u2019s seat sends through its own sender, so a reply typed here would never go out. Its reply drafts are staged here automatically: edit and approve one, or answer on LinkedIn.' : null
+        : t.client_id === 'swishdm' ? `${from}\u2019s seat sends through its own sender, so a reply typed here would never go out. Its reply drafts are staged here automatically: edit and approve one, or answer on LinkedIn.` : null
   const openEmailReply = (message: InboxMessage) => {
     setEmailReplyFor(t.prospect_id)
     setEmailReplySource(message.id === lastEmail?.id ? null : message.id)
@@ -402,7 +402,7 @@ export function ThreadPane({ t: sourceThread, auto = false, all, phone, verbs, n
     if (t.ownerConfirmation) void verbs.holdRelease(t)
     dock.current?.querySelector('textarea')?.focus()
   }} />
-  const history = <History v4={v4} reading={reading} onSendAnyways={isStudioSeat(t.client_id) ? undefined : m => void sendAnyways(m)} onDiscardHeld={m => { if (!busy) void run(() => verbs.discardHeld(t, m)) }} onEditHeld={isStudioSeat(t.client_id) ? undefined : editHeld} heldLater={!isStudioSeat(t.client_id) && !scheduledPending} sending={busy} t={t} cap={phone ? 6 : 12} now={now} engagements={engagements} reportOpens={reportOpens} attachments={attachments} onReplyEmail={canComposeEmail(t) && !t.spam && !busy ? openEmailReply : undefined}
+  const history = <History v4={v4} senderName={senderName} reading={reading} onSendAnyways={isStudioSeat(t.client_id) ? undefined : m => void sendAnyways(m)} onDiscardHeld={m => { if (!busy) void run(() => verbs.discardHeld(t, m)) }} onEditHeld={isStudioSeat(t.client_id) ? undefined : editHeld} heldLater={!isStudioSeat(t.client_id) && !scheduledPending} sending={busy} t={t} cap={phone ? 6 : 12} now={now} engagements={engagements} reportOpens={reportOpens} attachments={attachments} onReplyEmail={canComposeEmail(t) && !t.spam && !busy ? openEmailReply : undefined}
     revealMessageId={revealMessageId} activeEmailReplyId={resolvedEmail?.target?.source_message_id ?? null}
     onForwardEmail={['arch', 'risedtc'].includes(t.client_id) && !busy ? setForwardEmail : undefined} />
   const historyView = referredLead && !t.messages.some(m => m.direction === 'inbound')

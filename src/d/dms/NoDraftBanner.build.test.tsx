@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { NoDraftBanner, WaitingBanner } from './Banners'
-import { NOW, owedNoDraft, threads } from './fixtures'
+import { msg, NOW, owedNoDraft, threads } from './fixtures'
 import { fetchBuildRaw } from '../../lib/buildStatus'
 
 vi.mock('../../lib/buildStatus', async orig => ({ ...(await orig<typeof import('../../lib/buildStatus')>()), fetchBuildRaw: vi.fn() }))
@@ -23,6 +23,21 @@ it('shows the draft date on an active check-back', () => {
   render(<WaitingBanner t={t} />)
   expect(screen.getByText(/Check back .*2 Dec/)).toBeTruthy()
   expect(screen.queryByText(/Waiting on Chris/)).toBeNull()
+})
+
+it('says the queued first DM sends by itself, and what it waits for', () => {
+  const [t] = threads([
+    msg({ prospect_id: 'p6', prospect_name: 'Robin Example, CPA', prospect_company: 'Acme Mugs', client_id: 'swishdm', prospect_stage: 'swishdm_connected', approved_at: at(30), reactionQueueAt: at(-20), reactionQueueCheck: true }),
+    msg({ prospect_id: 'p6', prospect_name: 'Robin Example, CPA', prospect_company: 'Acme Mugs', client_id: 'swishdm', prospect_stage: 'swishdm_connected', direction: 'inbound', message_text: '👍', is_reaction: true, sent_at: at(5) }),
+  ])
+  const { rerender } = render(<WaitingBanner t={t} />)
+  expect(screen.getByText('The first message to Robin sends by itself.')).toBeTruthy()
+  expect(screen.getByText(/It is approved and waits for the ChatGPT and Gemini check on Acme Mugs\. .*Nothing is owed\./)).toBeTruthy()
+  rerender(<WaitingBanner t={{ ...t, messages: t.messages.map(m => ({ ...m, reactionQueueCheck: false })) }} />)
+  expect(screen.getByText(/^It is approved\. Messages go out/)).toBeTruthy()
+  // Once it is no longer queued the plain line is back.
+  rerender(<WaitingBanner t={{ ...t, messages: t.messages.map(m => ({ ...m, reactionQueueAt: null })) }} />)
+  expect(screen.queryByText(/sends by itself/)).toBeNull()
 })
 
 it('Ivan lane: an audit build after the yes replaces "no draft"', async () => {

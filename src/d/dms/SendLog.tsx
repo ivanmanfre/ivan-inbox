@@ -61,7 +61,7 @@ export function SendLog({ threads, c, folds, v4 = false }: { threads: Thread[]; 
                 onOpen={() => setX(o => (o === m.id ? null : m.id))} />
               {open1 && (
                 <div className="dm-xlog" data-log={t.prospect_id}>
-                  <History t={t} cap={40} now={c.now} />
+                  <History t={t} senderName={c.senderName?.(t)} cap={40} now={c.now} />
                   <div className="dm-xlog-k"><Btn verb="open-thread" onClick={() => c.open(t)}>Open</Btn></div>
                 </div>
               )}
