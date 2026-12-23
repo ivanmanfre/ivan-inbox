@@ -1,5 +1,6 @@
 import { useMemo, useState, type ClipboardEvent, type JSX, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { dHash } from '../route'
 import { useFrameMaybe } from '../shell/frame'
 import { Btn } from '../ui/Key'
 import { CardRow } from './CardRow'
@@ -7,7 +8,7 @@ import { cardCount, copiedToast, copyForPass, deskLead, groupRows, passDate, pas
 import type { DeskSnap, IntelRow } from './types'
 import './desk.css'
 
-// D · INTEL, THE DESK. What the feed kept since the last pass, then what that pass found, then two folds:
+// D · INTEL, THE DESK. The cards the daily check picked for Ivan, then what the last pass found, then two folds:
 // what Claude still owes and what was checked and closed this week. Newest first, no rank, no pick, no write.
 // A group or a fold with nothing in it is not drawn, and no count on this page ever reads 0.
 // The groups and their rows come from intel_desk_v1 as they are (deskModel.groupRows); nothing is re-sorted here.
@@ -78,12 +79,19 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
   const nBuilt = Math.max(snap.closed_by_status?.built ?? 0, closed.filter(r => r.eff_status === 'built').length)
   const nPass = snap.last_pass?.n_cards ?? 0
 
+  // A database from before db/20261223 sends no waiting count: its new cards are the ones nobody has checked.
+  const daily = c.waiting !== undefined
+  const newTitle = daily ? 'Checked for you' : date ? `New since the pass of ${date}` : 'New, not checked'
   const groupNew = (
-    <section key="new" className="itd-g itd-g-new" aria-label={date ? `New since the pass of ${date}` : 'New, not checked'}>
-      <Head title={date ? `New since the pass of ${date}` : 'New, not checked'} n={c.new > 0 ? c.new : undefined} sub={g.new.fresh.length > 0 ? 'The feed kept these. Nobody has checked them yet.' : undefined} />
+    <section key="new" className="itd-g itd-g-new" aria-label={newTitle}>
+      <Head title={newTitle} n={c.new > 0 ? c.new : undefined} sub={g.new.fresh.length === 0 ? undefined
+        : daily ? 'The best of the new cards. Each one was looked up in our own data first.' : 'The feed kept these. Nobody has checked them yet.'} />
       {g.new.fresh.length > 0
         ? <Rows rows={g.new.fresh} openId={openId} onOpen={onOpen} />
-        : <p className="itd-none">No new cards since the last pass.</p>}
+        : <p className="itd-none">{daily ? 'No checked cards right now.' : 'No new cards since the last pass.'}</p>}
+      {!!c.waiting && (
+        <p className="itd-none">{cardCount(c.waiting)} waiting for a check. <a className="its-link" href={dHash('intel', null, { view: 'library', status: 'unchecked' })}>See them in the Library</a></p>
+      )}
       {nOlder > 0 && (
         <Fold expanded label={`${nOlder} older, never checked`}>
           <Rows rows={g.new.stale} openId={openId} onOpen={onOpen} showDate />

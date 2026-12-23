@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderInFrame } from '../test-utils'
 import { COPY_HEAD, COPY_TAIL } from './deskModel'
 import DeskView from './DeskView'
-import { afterPassDesk, dayOneDesk, emptyDesk } from './fixtures'
+import { afterPassDesk, dailyDesk, dayOneDesk, emptyDesk } from './fixtures'
 import type { DeskSnap } from './types'
 
 // The frame providers import the client; the Desk itself reads nothing.
@@ -80,6 +80,26 @@ describe('Desk on the day-one fixture (T2)', () => {
     expect(container.querySelector('input')).toBeNull()
     expect(container.querySelector('a')).toBeNull()
     for (const word of ['best', 'you rule', 'your go', 'needs you']) expect(container.textContent!.toLowerCase()).not.toContain(word)
+  })
+})
+
+describe('Desk with the daily check (db/20261223)', () => {
+  it('leads with the checked cards and only counts the ones that wait, with a way to see them', () => {
+    const { container } = desk(dailyDesk)
+    expect(heads(container).slice(0, 2)).toEqual(['Waiting on you', 'Checked for you'])
+    const g = container.querySelector('.itd-g-new')!
+    expect(g.querySelector('.itd-h i')!.textContent).toBe('2')
+    expect(chips(g)).toEqual(['Worth testing', 'Worth doing'])
+    expect(g.querySelector('.itr-line')!.textContent).toBe('We sent 40 notes last week and 3 name the trigger.\nNext: Name the trigger in the next 20 notes')
+    expect(container.textContent).not.toContain('Nobody has checked')
+    const link = screen.getByRole('link', { name: 'See them in the Library' })
+    expect(link.parentElement!.textContent).toBe('7 cards waiting for a check. See them in the Library')
+    expect(link.getAttribute('href')).toBe('#exp/d/intel?view=library&status=unchecked')
+  })
+  it('says so when no checked card is there, and draws no zero', () => {
+    const { container } = desk({ ...dailyDesk, counts: { ...dailyDesk.counts, new: 0, waiting: 0 }, rows: dailyDesk.rows.filter(r => r.group !== 'new') })
+    expect(container.querySelector('.itd-g-new')!.textContent).toBe('Checked for youNo checked cards right now.')
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })
 

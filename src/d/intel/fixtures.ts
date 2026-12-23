@@ -262,6 +262,23 @@ export const afterPassDesk: DeskSnap = {
   ],
 }
 
+/* -------------------------------------------------------------------------
+   With the daily check (db/20261223): the new group holds what it picked, and
+   the cards nobody has checked are only counted.
+   ------------------------------------------------------------------------- */
+const P = (n: number, s: Seed): IntelRow => mk('eeee', 10, n, s)
+const auto = (status: CheckStatus, finding: string, owed: string) => ({ status, checked_at: at(0, 3), source: 'auto' as const, owed_by: null, finding, owed })
+
+export const dailyDesk: DeskSnap = {
+  ...afterPassDesk,
+  counts: { ...afterPassDesk.counts, new: 2, waiting: 7 },
+  rows: [
+    P(1, { kind: 'youtube', at: at(1, 16), group: 'new', seen: null, check: auto('test', 'We sent 40 notes last week and 3 name the trigger.', 'Name the trigger in the next 20 notes') }),
+    P(2, { kind: 'blog', at: at(1, 7), group: 'new', seen: null, check: auto('do', 'Two jobs read half of the list.', 'Make both jobs read the whole list') }),
+    ...afterPassDesk.rows,
+  ],
+}
+
 export const emptyDesk: DeskSnap = {
   v: 1,
   generated_at: at(0, 12, 30),

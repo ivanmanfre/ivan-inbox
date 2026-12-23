@@ -16,7 +16,8 @@ export type CheckStatus = (typeof CHECK_STATUSES)[number]
 export type EffStatus = CheckStatus | 'unchecked' | 'seen_only' | 'dropped'
 
 /** The desk groups, in the order the rows arrive.
- *  yours: an open check with owed_by = 'ivan' (never a default). new: not checked. last: the newest pass,
+ *  yours: an open check with owed_by = 'ivan' (never a default). new: the results the daily check picked for Ivan,
+ *  at most 3 a day (db/20261223; before it, every not-checked card). last: the newest pass,
  *  minus its nothing-to-do rows. owed: other open checks. lines: line checks. closed: nothing to do, 7 days. */
 export const DESK_GROUPS = ['yours', 'new', 'last', 'owed', 'lines', 'closed'] as const
 export type DeskGroup = (typeof DESK_GROUPS)[number]
@@ -29,6 +30,8 @@ export type OwedBy = 'ivan' | 'claude' | 'client'
 export type CheckedBy = 'claude' | 'ivan' | 'rule'
 /** live: written during a pass. exact, high: recovered from an old pass note. rule: set by a rule, nobody checked. */
 export type Confidence = 'live' | 'exact' | 'high' | 'rule'
+/** Where a check comes from. auto: the daily check (db/20261223). It owes nobody anything until Ivan asks for it. */
+export type PassSource = 'chat' | 'backfill' | 'rule' | 'auto'
 /** Who set the bucket. Never a keyword rule. */
 export type LabelSrc = 'judge' | 'batch' | 'pass'
 
@@ -38,11 +41,13 @@ export type RowCheck = {
   status: CheckStatus
   checked_at: string
   checked_by: CheckedBy
+  /** Missing on a database from before db/20261223. */
+  source?: PassSource | null
   confidence: Confidence
   reason: string
   finding: string | null
   owed: string | null
-  /** On do, test and parked this is never null: the database fills claude when the check names nobody. */
+  /** On do, test and parked this is null only for the daily check: else the database fills claude when the check names nobody. */
   owed_by: OwedBy | null
   line: string | null
   wake_on: string | null
@@ -93,6 +98,9 @@ export type DeskCounts = {
   new: number
   /** Not-checked cards that were already there at the last pass. */
   new_older: number
+  /** Kept cards the daily check has not reached. They are not on the desk. Missing on a database from before db/20261223,
+   *  where new and new_older count them. */
+  waiting?: number
   /** Rows of the newest pass that are not nothing-to-do. */
   last: number
   /** Open checks not owed by Ivan, 14 days old or less, wherever they are drawn. "Claude owes N". */
@@ -173,7 +181,7 @@ export type CardCheck = RowCheck & {
   ivan_quote: string | null
   pass: {
     pass_key: string
-    source: 'chat' | 'backfill' | 'rule'
+    source: PassSource
     asked: string | null
     ran_at: string
     note_file: string | null

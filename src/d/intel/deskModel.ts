@@ -51,9 +51,12 @@ export function statusTone(s: EffStatus): Tone {
   return 'quiet'
 }
 
-/** "Built (from notes)" for a built check with confidence exact or high; else STATUS_LABEL. */
+/** "Built (from notes)" for a built check with confidence exact or high. The daily check only suggests, so its do and
+ *  test say so. Else STATUS_LABEL. */
 export function statusText(r: IntelRow): string {
   if (r.eff_status === 'built' && r.check && (r.check.confidence === 'exact' || r.check.confidence === 'high')) return 'Built (from notes)'
+  if (r.check?.source === 'auto' && r.eff_status === 'do') return 'Worth doing'
+  if (r.check?.source === 'auto' && r.eff_status === 'test') return 'Worth testing'
   return STATUS_LABEL[r.eff_status] ?? String(r.eff_status)
 }
 
@@ -128,6 +131,10 @@ export function uncheckedCounts(s: DeskSnap): { fresh: number; older: number } {
  *  "8 new since the pass of 11 Dec. 12 older, never checked." */
 export function deskTitle(s: DeskSnap): string {
   const { fresh, older } = uncheckedCounts(s)
+  if (s.counts.waiting !== undefined) {
+    if (fresh > 0) return `${cardCount(fresh)} checked for you.`
+    return s.counts.waiting > 0 ? 'No checked cards right now.' : 'Nothing new.'
+  }
   const date = passDate(s)
   if (fresh > 0) {
     const lead = date ? `${fresh.toLocaleString('en-US')} new since the pass of ${date}.` : `${fresh.toLocaleString('en-US')} new, not checked.`
@@ -146,6 +153,7 @@ export function deskSub(s: DeskSnap, now: number = Date.now()): string {
   const owed = s.counts.owed + s.counts.owed_stale
   if (yours > 0) parts.push(`Waiting on you: ${yours}.`)
   if (owed > 0) parts.push(`Claude owes ${owed}.`)
+  if (s.counts.waiting) parts.push(`${cardCount(s.counts.waiting)} waiting for a check.`)
   const age = ageLabel(s.feed_read_at, now)
   if (age) parts.push(`Feed read ${age}.`)
   return parts.join(' ')
@@ -207,7 +215,8 @@ export function seenLine(r: IntelRow): string {
   return `${when} The finding was not written down then.`
 }
 
-/** The one line under the title. do/test/parked: "Owed: {owed}" or the reason. line: the line in double quotes.
+/** The one line under the title. do/test/parked: "Owed: {owed}" or the reason. From the daily check: what it found, then
+ *  the next step on its own line. line: the line in double quotes.
  *  built: finding or reason, then the proof line. other check statuses: the reason. unchecked: what_new.
  *  seen_only: seenLine. dropped: drop_reason. Never empty: falls back to the status text. */
 export function rowLine(r: IntelRow): string {
@@ -217,6 +226,7 @@ export function rowLine(r: IntelRow): string {
   if (s === 'dropped') out = txt(r.drop_reason)
   else if (s === 'seen_only') out = seenLine(r)
   else if (s === 'unchecked' || !c) out = txt(r.what_new)
+  else if (isOpen(s) && c.source === 'auto') out = [txt(c.finding) || txt(c.reason), txt(c.owed) && `Next: ${txt(c.owed)}`].filter(Boolean).join('\n')
   else if (isOpen(s)) out = txt(c.owed) ? `Owed: ${txt(c.owed)}` : txt(c.reason)
   else if (s === 'line') out = txt(c.line) ? `"${txt(c.line)}"` : txt(c.reason)
   else if (s === 'built') {
@@ -292,7 +302,7 @@ function copyCard(r: IntelRow, n: number, now: number): string {
   if (c) {
     const age = ageLabel(c.checked_at, now)
     if (isOpen(r.eff_status) && c.owed_by) state += ` (${OWED_BY_LABEL[c.owed_by] ?? c.owed_by})`
-    if (age) state += `, checked ${age}`
+    if (age) state += `, checked ${c.source === 'auto' ? 'automatically ' : ''}${age}`
   } else if (r.eff_status === 'unchecked' && r.stale) {
     const day = dayLabel(r.created_at)
     state += day ? `, older: in the feed since ${day}` : ', older'
@@ -305,7 +315,7 @@ function copyCard(r: IntelRow, n: number, now: number): string {
     add('Applies to', txt(r.applies_to))
   }
   if (c) {
-    add('Owed', txt(c.owed))
+    add(c.source === 'auto' ? 'Next step' : 'Owed', txt(c.owed))
     add('Found', txt(c.finding) || txt(c.reason))
     if (isOpen(r.eff_status) && txt(c.finding) && c.finding !== c.reason) add('Reason', txt(c.reason))
     add('Revisit', txt(c.wake_on))

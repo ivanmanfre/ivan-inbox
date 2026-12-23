@@ -48,11 +48,16 @@ function linkOut(item: CardItem): string | null {
 
 function checkedText(c: CardCheck): string {
   const day = dayLabel(c.checked_at)
+  if (c.pass.source === 'auto') return `Checked automatically on ${day}.`
   const byRule = c.checked_by === 'rule' || c.confidence === 'rule'
   if (byRule) return `Set by a rule on ${day}. Not checked.`
   const note = confidenceNote(c.confidence)
   return `Checked by ${c.checked_by === 'ivan' ? 'Ivan' : 'Claude'} on ${day}.${note ? ` ${note}` : ''}`
 }
+
+/** Who owes the work. The daily check only suggests a next step: nobody owes it yet. */
+const owedLabel = (c: CardCheck): string =>
+  c.pass.source === 'auto' ? 'Next step:' : `Owed by ${c.owed_by ? OWED_BY_LABEL[c.owed_by] ?? c.owed_by : 'Claude'}:`
 
 function Field({ label, children }: { label: string; children: string }) {
   return <p className="itp-field"><b>{label}</b> {children}</p>
@@ -110,7 +115,7 @@ function Found({ item, check, nInsights, onWriteUp }: FoundProps) {
       </p>
       <p className="itp-lead">{check.reason}</p>
       {has(check.finding) && <Clamp text={check.finding} className="itp-text" />}
-      {has(check.owed) && <Field label={`Owed by ${check.owed_by ? OWED_BY_LABEL[check.owed_by] ?? check.owed_by : 'Claude'}:`}>{check.owed}</Field>}
+      {has(check.owed) && <Field label={owedLabel(check)}>{check.owed}</Field>}
       {has(check.wake_on) && <Field label="Waits on:">{check.wake_on}</Field>}
       {has(check.line) && <Field label="Line:">{`"${check.line}"`}</Field>}
       {has(check.ivan_quote) && <p className="itp-said">{`"${check.ivan_quote}"`}</p>}
@@ -247,7 +252,7 @@ export default function CardPane(p: CardPaneProps): JSX.Element {
     ? { ask: { noteId: deep.id }, title: deep.title }
     : memory[0] ? { ask: { memoryPath: memory[0].path }, title: memory[0].title } : null
   const nInsights = notes.filter(n => n.kind === 'insight').length
-  const foundHead = check ? 'What the pass found' : item.eff_status === 'dropped' ? 'Dropped' : item.seen_at ? 'The pass' : 'Not checked yet'
+  const foundHead = check ? (check.pass.source === 'auto' ? 'What the check found' : 'What the pass found') : item.eff_status === 'dropped' ? 'Dropped' : item.seen_at ? 'The pass' : 'Not checked yet'
 
   return (
     <div ref={root} className={cls} data-card={id}>
@@ -293,7 +298,7 @@ export default function CardPane(p: CardPaneProps): JSX.Element {
             {earlier.map(c => (
               <li key={c.id}>
                 <p><span className="itp-at">{dayLabel(c.checked_at)}</span> <b>{STATUS_LABEL[c.status] ?? c.status}</b> {c.reason}</p>
-                {has(c.owed) && <p className="itp-quiet">Owed by {c.owed_by ? OWED_BY_LABEL[c.owed_by] ?? c.owed_by : 'Claude'}: {c.owed}</p>}
+                {has(c.owed) && <p className="itp-quiet">{owedLabel(c)} {c.owed}</p>}
               </li>
             ))}
           </ul>
