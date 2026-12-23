@@ -1732,6 +1732,8 @@ export type DraftEvidence = {
   lane?: string | null
   dm_queue?: { state?: string | null } | null
   calendar_hold?: { reason?: string | null } | null
+  // RISE scan nudge: call times its card offered before the automation replaced them.
+  calendar_slots?: { replaced_slots?: { label: string }[] | null } | null
   stopped?: unknown
   email_subject?: string | null
   email_headers?: Record<string, string> | null
@@ -1914,10 +1916,10 @@ export const LEAH_LADDER_MODEL = /^leah_content_system_[a-z0-9_]+$/
 export const isAnnaReviewedModel = (model: string | null | undefined, seat: 'anna' | 'leah' = 'anna') => model === 'inbox_on_demand_reply' || (seat === 'leah' ? LEAH_LADDER_MODEL : ANNA_LADDER_MODEL).test(model ?? '')
 
 export async function approveDraft(id: string, editedText: string, chatId?: string | null,
-  snapshot?: Pick<InboxMessage, 'email_mirror_text' | 'recipient_email' | 'email_cc' | 'draft_evidence' | 'send_via'>): Promise<void> {
+  snapshot?: Pick<InboxMessage, 'email_mirror_text' | 'recipient_email' | 'email_cc' | 'draft_evidence' | 'send_via'> & { send_blocked_reason?: string | null }): Promise<void> {
   editedText = normalizeBubbleBreaks(editedText)
   const { data: draft, error: readError } = await supabase.from('outreach_messages')
-    .select('ai_model,draft_evidence').eq('id', id).single()
+    .select('ai_model,draft_evidence,send_blocked_reason').eq('id', id).single()
   if (readError) throw readError
   for (const key of ['email_composition', 'email_mirror_composition'] as const) {
     if (!sameEmailComposition(draft?.draft_evidence?.[key], snapshot?.draft_evidence?.[key])) {
@@ -1965,6 +1967,15 @@ export async function approveDraft(id: string, editedText: string, chatId?: stri
   }
   if (snapshot && (draft?.draft_evidence?.send_via ?? null) !== (snapshot.send_via ?? snapshot.draft_evidence?.send_via ?? null)) {
     throw new Error('The send channel changed. Refresh before sending.')
+  }
+  // The RISE scan nudge replaces or holds its own call time while the card waits (n8n, every 5 minutes). Send only from a
+  // screen that shows the card as it is now, and never a time it replaced that an old screen saved back.
+  if (draft?.ai_model?.startsWith('rise_stall_bump_open_nudge')) {
+    const shown = (m?: typeof snapshot) => JSON.stringify([m?.draft_evidence?.calendar_slots ?? null, m?.send_blocked_reason ?? null])
+    if (shown(draft) !== shown(snapshot)) throw new Error('The call time may have changed. Refresh before sending.')
+    if (!draft.send_blocked_reason && draft.draft_evidence?.calendar_slots?.replaced_slots?.some((s: { label: string }) => editedText.includes(s.label))) {
+      throw new Error('That call time is no longer open. Change it before sending.')
+    }
   }
   // Research evidence can exceed the proxy's URL limit. The RPC compares it
   // atomically in the request body and records the reviewed copy server-side.
