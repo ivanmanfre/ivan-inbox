@@ -63,6 +63,8 @@ const mount = (t: Thread, v4 = false) => {
   return renderInFrame(<DmAsks><Pane t={t} v4={v4} /></DmAsks>, { hash: '#exp/d/dms' })
 }
 const key = (v: string) => document.querySelector(`[data-verb="${v}"]`) as HTMLElement
+// waitFor only retries when its callback throws: a plain key() lookup returns null at once.
+const shownKey = (v: string) => waitFor(() => { const el = key(v); if (!el) throw new Error(`${v} is not on screen`); return el })
 const waitForEmailRead = async () => { await waitFor(() => expect(screen.queryByText('Loading email details before editing.')).toBeNull()) }
 const typeRich = (label: string, text: string) => fireEvent.paste(screen.getByRole('textbox', { name: label }), { clipboardData: { types: ['text/plain'], getData: () => text } })
 
@@ -452,7 +454,7 @@ describe('send rejected draft anyways', () => {
     await waitFor(() => expect(lib.discardLegs).toHaveBeenCalledWith([held]))
     expect(ctx.patch).toHaveBeenCalledWith([held.id], expect.objectContaining({ send_blocked_reason: 'discarded_in_inbox' }))
     fireEvent.click(bubble.querySelector('[data-verb="send-anyways"]')!)
-    fireEvent.click(await waitFor(() => key('confirm-send-anyways')))
+    fireEvent.click(await shownKey('confirm-send-anyways'))
     await waitFor(() => expect(sendRejectedDm).toHaveBeenCalledWith(held, null))
     expect(lib.approveDraft).not.toHaveBeenCalled()
   })
@@ -510,7 +512,7 @@ describe('edit a held message', () => {
     await waitFor(() => expect(editHeldDm).toHaveBeenCalledWith(held, 'Hey Leighton, quick one'))
     expect(sendRejectedDm).not.toHaveBeenCalled()
     expect(screen.getAllByText('Hey Leighton, quick one').length).toBeGreaterThan(0)
-    fireEvent.click(await waitFor(() => key('confirm-send-anyways')))
+    fireEvent.click(await shownKey('confirm-send-anyways'))
     await waitFor(() => expect(sendRejectedDm).toHaveBeenCalledWith({ ...held, message_text: 'Hey Leighton, quick one', approved_at: null }, null))
     expect(vi.mocked(editHeldDm).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(sendRejectedDm).mock.invocationCallOrder[0])
     expect(lib.approveDraft).not.toHaveBeenCalled()
@@ -701,11 +703,11 @@ describe('a request that got no answer', () => {
     vi.mocked(sendRejectedDm).mockRejectedValueOnce(timedOut).mockRejectedValueOnce(timedOut)
     vi.mocked(lib.readSendState).mockResolvedValueOnce([state(m.id, { send_blocked_reason: 'duplicate_in_thread' })]).mockResolvedValueOnce([state(m.id, { approved_at: '2026-09-27T09:15:10Z' })])
     fireEvent.click(screen.getByRole('button', { name: 'Send anyway' }))
-    fireEvent.click(await waitFor(() => key('confirm-send-anyways')))
+    fireEvent.click(await shownKey('confirm-send-anyways'))
     await screen.findByText(NO_ANSWER_NOT_SENT)
     expect(watchedIds()).toEqual([])
     fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Send anyway' })))
-    fireEvent.click(await waitFor(() => key('confirm-send-anyways')))
+    fireEvent.click(await shownKey('confirm-send-anyways'))
     await screen.findByText('Queued to Leighton Penrose.')
     expect(watchedIds()).toEqual([m.id])
   })
@@ -721,7 +723,7 @@ describe('after Send, a hold that comes back says so', () => {
     const m = msg({ prospect_id: 'w1', prospect_name: 'Leighton Penrose', client_id: 'arch', message_text: 'Hey man', send_blocked_at: '2026-09-26T11:00:00Z', send_blocked_reason: 'duplicate_in_thread' })
     const [t] = threads([m]); mount(t)
     fireEvent.click(screen.getByRole('button', { name: 'Send anyway' }))
-    fireEvent.click(await waitFor(() => key('confirm-send-anyways')))
+    fireEvent.click(await shownKey('confirm-send-anyways'))
     await screen.findByText('Queued to Leighton Penrose.')
     vi.mocked(lib.readSendState).mockResolvedValueOnce([{ ...held(m.id, ''), send_blocked_reason: null, approved_at: '2026-09-27T09:15:10Z' }]).mockResolvedValue([held(m.id, 'duplicate_in_thread')])
     await vi.advanceTimersByTimeAsync(WATCH_EVERY_MS)
@@ -730,8 +732,12 @@ describe('after Send, a hold that comes back says so', () => {
     await screen.findByText('Not sent to Leighton Penrose: It repeats a message already in the thread.')
     expect(ctx.refresh).toHaveBeenCalled()
     expect(watchedIds()).toEqual([])
-    await vi.advanceTimersByTimeAsync(WATCH_EVERY_MS * 2)
     expect(screen.getAllByText(/^Not sent to Leighton Penrose/)).toHaveLength(1)
+    // The toast lives 15 s. Two watch periods later it is gone, the row is not read again and no second toast came.
+    const reads = vi.mocked(lib.readSendState).mock.calls.length
+    await vi.advanceTimersByTimeAsync(WATCH_EVERY_MS * 2)
+    await waitFor(() => expect(screen.queryByText(/^Not sent to/)).toBeNull())
+    expect(lib.readSendState).toHaveBeenCalledTimes(reads)
   })
 
   it('a sent row stamped and then reverted is still caught; a row seen sent twice is done', async () => {
