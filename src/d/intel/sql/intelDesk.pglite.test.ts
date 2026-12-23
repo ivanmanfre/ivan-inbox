@@ -395,11 +395,27 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
       update intel_items set source_id = 'yt:one', kind = 'youtube' where id = '${id(506)}'`)
     const repeats = async () => num(`select repeats as n from inbox_channel_results_v1() where source_id = 'yt:one'`)
     expect(await repeats()).toBe(0)
+    const reviewed = async () => num(`select reviewed as n from inbox_channel_results_v1() where source_id = 'yt:one'`)
+    expect(await reviewed()).toBe(0)
     await rec({ pass_key: 'chat:later', asked: 'check these' }, [found(506, 'repeat', { duplicate_of: id(8) }), found(503, 'tested_no')])
     expect(await repeats()).toBe(1)
+    expect(await reviewed()).toBe(1)
     d = await app()
     expect(grp(d, 'new')).toEqual([id(501), id(502)])
     expect(d.last_pass?.pass_key).toBe('chat:later')
+
+    // A pass with Ivan and the daily check never share a key, and a checked card is never checked again automatically.
+    const recErr = (key: string, source: string) => err('select intel_record_pass_v1($1::jsonb, $2::jsonb)', [JSON.stringify({ pass_key: key, source }), JSON.stringify([found(504, 'do', { owed: 'Pick a price', owed_by: 'ivan' })])])
+    await actAs('service_role')
+    expect(await recErr('auto:2026-12-24', 'chat')).toMatch(/pass_key_belongs_to_another_source/)
+    expect(await recErr('chat:later', 'auto')).toMatch(/pass_key_belongs_to_another_source/)
+    expect((await rec({ pass_key: 'auto:2026-12-24', source: 'auto' }, [found(505, 'clean'), found(503, 'clean')])).refused.map((x) => x.why)).toEqual(['already checked', 'already checked'])
+    // A pass with Ivan counts even when it carries an older date than the automatic result.
+    const checkOf = async (k: number) => one<{ status: string; source: string }>(`select check_status as status, check_source as source from intel_cards_v where id = '${id(k)}'`)
+    await rec({ pass_key: 'chat:older', ran_at: '2026-12-01T10:00:00Z' }, [found(502, 'covered')])
+    expect(await checkOf(502)).toEqual({ status: 'covered', source: 'chat' })
+    expect(grp(await app(), 'new')).toEqual([id(501)])
+    await actAs('service_role')
 
     // After three days a pick leaves the desk. A new day allows three more.
     await db.exec(`update intel_checks set picked_on = picked_on - 3 where picked_on is not null`)
@@ -408,15 +424,24 @@ describe('intel desk SQL: schema, RPCs, seen-stamp trigger, rollback', () => {
     expect(await pick(504)).toBe(1)
     expect(grp(await app(), 'new')).toEqual([id(504)])
 
-    // Back to the old rules, where every unchecked card is on the desk, and forward again.
+    // Back to the old rules, where every unchecked card is on the desk. An automatic result is no review there: its card is
+    // unchecked again, nobody owes it, and the last pass is still the one with Ivan. Then forward again.
+    d = await app()
+    const kept = { last: d.last_pass?.pass_key, owed: d.counts.owed, repeats: await repeats() }
     await actAs('', '')
     await db.exec(dailyRb)
     d = await app()
     expect(grp(d, 'new').slice().sort()).toEqual((await waiting()).sort())
+    expect(grp(d, 'new')).toEqual(expect.arrayContaining([id(501), id(504), id(505)]))
     expect(d.counts.waiting).toBeUndefined()
+    expect({ last: d.last_pass?.pass_key, owed: d.counts.owed, repeats: await repeats() }).toEqual(kept)
     await actAs('', '')
     await db.exec(daily)
-    expect(grp(await app(), 'new')).toEqual([id(504)])
+    d = await app()
+    expect(grp(d, 'new')).toEqual([])
+    expect(d.counts.waiting).toBe((await waiting()).length)
+    await actAs('service_role')
+    expect((await rec({ pass_key: 'auto:2026-12-24', source: 'auto' }, [found(504, 'clean')])).recorded).toBe(1) // and it can be checked again
   }, 60_000)
 
   it('keeps old writers working, rolls back to 24 columns with every row, and applies again', async () => {

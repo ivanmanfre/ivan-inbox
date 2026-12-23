@@ -2,11 +2,11 @@
 -- The job card_check.py on Ivan Cloud looks each new card up in our own data and records the result as a pass with
 -- source 'auto'. What changes here:
 --   * A pass from that job is never "the last pass", never marks a card seen and never gives anybody work (owed_by stays empty).
---   * It can only check a card nobody has checked. A later pass with Ivan replaces its result.
+--   * It can only check a card nobody has checked. A pass with Ivan replaces its result, whatever its date.
 --   * The desk group 'new' holds the results the job picked for Ivan: at most 3 a day, each for 3 days.
 --     The other results are in the Library.
 --   * A card that still waits for its check is not on the desk. counts.waiting says how many there are.
---   * Its "repeat" results do not make the feed read less from a channel.
+--   * Its results do not count as reviews of a channel, and its "repeat" does not make the feed read less from one.
 -- The view gets three columns at the end, because intel_row_json takes its row.
 
 alter table public.intel_passes drop constraint intel_passes_source_check;
@@ -360,6 +360,9 @@ begin
     set asked     = coalesce(excluded.asked, public.intel_passes.asked),
         note_file = coalesce(excluded.note_file, public.intel_passes.note_file)
   returning id, ran_at into v_pass, v_ran;
+  if exists (select 1 from public.intel_passes p where p.id = v_pass and (p.source = 'auto') <> (v_source = 'auto')) then
+    raise exception 'pass_key_belongs_to_another_source' using errcode = '22023';
+  end if;
 
   for v_row in select value from jsonb_array_elements(p_checks) loop
     v_why := null;
@@ -374,6 +377,9 @@ begin
       v_dup     := nullif(v_row ->> 'duplicate_of', '')::uuid;
       v_at      := coalesce(nullif(v_row ->> 'checked_at', '')::timestamptz, v_ran);
 
+      if v_source = 'auto' then   -- wait for a review by hand that is being saved right now
+        perform 1 from public.intel_items i where i.id = v_item for update;
+      end if;
       if v_item is null or not exists (select 1 from public.intel_items i where i.id = v_item) then
         v_why := 'no such card';
       elsif v_status is null or v_status not in
@@ -407,7 +413,7 @@ begin
         v_why := 'the daily check cannot give this status';
       elsif v_source = 'auto' and v_owed_by is not null then
         v_why := 'the daily check gives nobody work';
-      elsif v_source = 'auto' and exists (select 1 from public.intel_checks c where c.item_id = v_item and c.pass_id <> v_pass) then
+      elsif v_source = 'auto' and exists (select 1 from public.intel_items i where i.id = v_item and i.check_id is not null) then
         v_why := 'already checked';
       end if;
 
@@ -442,15 +448,15 @@ begin
     end if;
   end loop;
 
-  -- Point each touched card at its newest check.
+  -- Point each touched card at its newest check. One from a review always comes before one from the daily check.
   update public.intel_items i
   set check_id = n.id, check_status = n.status, checked_at = n.checked_at,
       ivan_seen_at = case when v_source = 'chat' then coalesce(i.ivan_seen_at, now()) else i.ivan_seen_at end
   from (
     select distinct on (c.item_id) c.item_id, c.id, c.status, c.checked_at
-    from public.intel_checks c
+    from public.intel_checks c join public.intel_passes p on p.id = c.pass_id
     where c.item_id = any (v_touched)
-    order by c.item_id, c.checked_at desc, c.created_at desc, c.id
+    order by c.item_id, (p.source = 'auto'), c.checked_at desc, c.created_at desc, c.id
   ) n
   where i.id = n.item_id;
 
@@ -478,7 +484,7 @@ begin
  select i.source_id::text,count(*) filter(where i.check_status='built' and i.ivan_verdict is distinct from 'noise')::int,
    count(*) filter(where i.ivan_verdict='useful' and i.check_status is distinct from 'built')::int,
    count(*) filter(where (i.check_status='repeat' and p.source is distinct from 'auto') or i.ivan_verdict='noise')::int,
-   count(*) filter(where i.check_status is not null or i.ivan_verdict is not null)::int,
+   count(*) filter(where (i.check_status is not null and p.source is distinct from 'auto') or i.ivan_verdict is not null)::int,
    (array_agg(left(coalesce(nullif(c.finding,''),i.headline,i.title),160) order by i.checked_at desc nulls last)
      filter(where i.check_status='built' and i.ivan_verdict is distinct from 'noise'))[1]::text
  from public.intel_items i left join public.intel_checks c on c.id=i.check_id

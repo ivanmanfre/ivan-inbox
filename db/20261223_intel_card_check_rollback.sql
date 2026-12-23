@@ -1,8 +1,13 @@
 -- Rolls back db/20261223_intel_card_check.sql: a card nobody has checked is on the desk again, as before.
--- Turn the job off first (take cardcheck out of enabled.json on Ivan Cloud). Results it recorded stay on their cards, and
--- its open ones then show under Follow-ups. The added columns and the wider source rule stay, because they hold those results.
+-- Turn the job off first (take cardcheck out of enabled.json on Ivan Cloud). The old rules do not know its results: they would
+-- call them the last pass and give Claude the work. So its results come off their cards, which are unchecked again. The
+-- results themselves stay in intel_checks, and with them the added columns and the wider source rule.
 
 drop function if exists public.intel_pick_v1(uuid[]);
+update public.intel_items i set check_id = null, check_status = null, checked_at = null
+from public.intel_checks c join public.intel_passes p on p.id = c.pass_id
+where c.id = i.check_id and p.source = 'auto';
+update public.intel_passes set n_cards = 0 where source = 'auto';
 
 create or replace view public.intel_cards_v with (security_invoker = true) as
  SELECT i.id,
