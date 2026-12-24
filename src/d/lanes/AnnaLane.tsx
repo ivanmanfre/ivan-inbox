@@ -44,6 +44,9 @@ export function AnnaLane({
   const acc7d = activity ? acceptPct(activity) : null
   const posters = activity ? posterPct(activity) : null
   const pct = s && s.daily_cap > 0 ? Math.max(0, Math.min(100, Math.round((s.sent_today / s.daily_cap) * 100))) : 0
+  // The last send got no clear answer. The lane looks it up on LinkedIn and can switch itself back on, and the
+  // database refuses "Resume lane" until then, so the one useful choice here is to keep it off.
+  const unclear = !!s && !s.enabled && /^(manual_reply|invite)_uncertain:/.test(s.pause_reason ?? '')
 
   const analysis = useMemo(() => {
     if (!s) return null
@@ -118,6 +121,7 @@ export function AnnaLane({
               <p>Up to {s.daily_cap} invitations a day. Replies appear in {who}’s DMs.</p>
               <p>Pausing also holds queued manual replies. Acceptance and reply updates continue.</p>
               {s.pause_reason && <p className="dl4-warn">{s.pause_reason.replaceAll('_', ' ')}</p>}
+              {unclear && <p>LinkedIn gave no clear answer to the last send. The lane checks if it went out and can switch itself back on. If it is still paused after an hour, it needs a person.</p>}
               <small>
                 {read.error ? 'Last reading · may be out of date. ' : ''}
                 {s.last_sync_at ? `Last synced ${at(s.last_sync_at)}` : 'No sync recorded yet.'}
@@ -143,8 +147,8 @@ export function AnnaLane({
                   </div>
                 </div>
               )}
-              <Btn verb={`${seat}-toggle`} disabled={read.busy || !!read.error} onClick={() => control(!s.enabled)}>
-                {read.busy ? 'Saving…' : s.enabled ? 'Pause lane' : 'Resume lane'}
+              <Btn verb={`${seat}-toggle`} disabled={read.busy || !!read.error} onClick={() => control(!s.enabled && !unclear)}>
+                {read.busy ? 'Saving…' : s.enabled ? 'Pause lane' : unclear ? 'Keep paused' : 'Resume lane'}
               </Btn>
             </div>
           </div>
