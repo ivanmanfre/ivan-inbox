@@ -1,7 +1,7 @@
 // Which banners a thread shows, in the mock's order.
 import { canSendRejectedDm } from '../../lib/rejectedDm'
 import type { Thread } from '../../lib/inbox'
-import { FollowUpBanner, GapBanner, NoDraftBanner, OwnerHoldBanner, PushedBanner, WaitingBanner } from './Banners'
+import { CheckBackBanner, FollowUpBanner, GapBanner, NoDraftBanner, OwnerHoldBanner, PushedBanner, WaitingBanner } from './Banners'
 import type { DmVerbs } from './verbs'
 import { blockedFollowup } from './upcoming'
 import { ClientQuestion } from './ClientQuestion'
@@ -32,15 +32,17 @@ export function Banners({ t, verbs, now, owed, hasDraft, onNote, reload, fuTick,
     <FollowUpBanner t={t} verbs={verbs} tick={fuTick} />
     {blocked && <div className="dm-ban dm-ban-hl" role="note"><b>Follow-up blocked</b><p>{blocked.reason}. The message was not sent.</p><p>Read the thread, send the rejected draft anyway, or write a replacement below.</p></div>}
     {!hasDraft && !t.ownerConfirmation && !blocked && (owed ? <NoDraftBanner t={t} now={now} /> : <WaitingBanner t={t} />)}
+    {hasDraft && <CheckBackBanner t={t} />}
     {hasDraft && <PushedBanner t={t} verbs={verbs} />}
     {hasDraft && <GapBanner t={t} verbs={verbs} />}
   </>
 }
 
-/** Brief 4: the draft's own strips (Pushed, Gap), attached inside the draft card. Same components. */
+/** Brief 4: the draft's own strips (CheckBack, Pushed, Gap), attached inside the draft card. Same components. */
 export function DraftStrips({ t, verbs }: { t: Thread; verbs: DmVerbs }) {
   if (t.spam || !t.draft) return null
   return <>
+    <CheckBackBanner t={t} />
     <PushedBanner t={t} verbs={verbs} />
     <GapBanner t={t} verbs={verbs} />
   </>
