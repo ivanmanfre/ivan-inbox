@@ -14,7 +14,6 @@ export function fetchDeferredCheckbacks(): Promise<Map<string, Park>> {
   const read = Promise.resolve().then(() => supabase.from('outreach_prospects')
       .select('id,next_touch_after,inbound_id:enrichment_data->deferred_reply->>inbound_id,call:enrichment_data->deferred_reply->postponed_call->>postponed')
       .eq('skip_reason', 'deferred_reply')
-      .eq('enrichment_data->deferred_reply->>who', 'us')
       .not('next_touch_after', 'is', null)
       .order('next_touch_after')
       .limit(1000))

@@ -57,6 +57,13 @@ it('keeps the check-back date after our acknowledgement, and after a hand reply 
   expect(dateOf([defer, ours(null)], null)).toBeNull()
   expect(dateOf([defer, ours(null)], 'true')).toBe(due)
   expect(dateOf([defer, ours('ivan_reply_deferral_ack_v1'), fresh], 'true')).toBeNull()
+  // Discarding the acknowledgement or marking the thread solved keeps the scheduled check-back visible.
+  const discarded = { ...base, id: 'disc', ai_model: 'rise_reply_deferral_ack_v1', sent_at: null,
+    send_blocked_reason: DISCARD_REASON, send_blocked_at: '2026-07-22T11:00:00Z', created_at: '2026-07-22T10:30:00Z' }
+  const solvedThread = { ...groupThreads(withDeferredCheckbacks([defer, discarded],
+    new Map([[defer.prospect_id, { id: defer.prospect_id, inbound_id: defer.id, next_touch_after: due }]])))[0],
+    solvedAt: '2026-07-22T11:05:00Z' }
+  expect(deferredCheckbackAt(solvedThread)).toBe(due)
 })
 
 describe('isDraft', () => {

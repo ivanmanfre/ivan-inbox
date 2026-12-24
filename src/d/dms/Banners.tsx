@@ -189,14 +189,20 @@ export function hasSentCamebackFollowup(t: Pick<Thread, 'messages'>): boolean {
   return t.messages.some(m => m.direction === 'outbound' && Boolean(m.sent_at) && /cameback_followup/i.test(m.ai_model ?? ''))
 }
 
-export function WaitingBanner({ t }: { t: Thread }) {
+export function CheckBackBanner({ t }: { t: Thread }) {
   const checkbackAt = deferredCheckbackAt(t)
-  if (checkbackAt) return (
+  if (!checkbackAt) return null
+  return (
     <div className="dm-ban" role="note">
       <b><DIcon name="time" />Check back {warsawDow(checkbackAt)} {warsawDm(checkbackAt)}</b>
       <p>A follow-up is due for drafting on this date. If {firstOf(t)} writes first, the new reply takes priority.</p>
     </div>
   )
+}
+
+export function WaitingBanner({ t }: { t: Thread }) {
+  const checkbackAt = deferredCheckbackAt(t)
+  if (checkbackAt) return <CheckBackBanner t={t} />
   const queued = queuedReactionDm1(t)
   if (queued) return (
     <div className="dm-ban" role="note" data-ban="first-dm-queued">
