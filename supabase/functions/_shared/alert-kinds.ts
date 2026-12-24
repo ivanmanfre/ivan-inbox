@@ -89,6 +89,7 @@ const BASE_KIND: Record<string, Kind> = {
   content_result: 'needs_you', // a post took off: his own results, never a digest (db/20261112c_content_result_alerts)
   prospect_engaged: 'needs_you', // a good-fit person engaged with his post: a person to look at (same migration)
   scan_quality_alert: 'needs_you',
+  member_question: 'needs_you', // the member asked a question and waits for his answer (supabase/functions/inbox-member)
 
   // reply: a person outside the system said something back
   inbound_reply_notice: 'reply',
