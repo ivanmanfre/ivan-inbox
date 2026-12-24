@@ -40,6 +40,8 @@ export type InboxMessage = {
   // Optional because the stock screens' fixtures predate the column.
   prospect_skip_reason?: string | null;
   deferred_checkback_at?: string | null;
+  /** they moved a call with us to that date, so the follow-up arranges it */
+  deferred_checkback_call?: boolean;
   // outreach_messages.reply_intent (the reply detector's verdict on an inbound:
   // negative / neutral / positive / info_ask / soft_yes) and
   // outreach_prospects.blacklisted, both denormalised into inbox_messages_v on
@@ -1310,8 +1312,10 @@ export function deferredCheckbackAt(t: Thread): string | null {
   if (!parked || !at || !Number.isFinite(Date.parse(at))) return null
   const inboundAt = Date.parse(eventTime(parked))
   if (!Number.isFinite(inboundAt)) return null
+  // The follow-up still runs after we acknowledge the deferral, and for a call they moved also after a reply typed by hand.
+  const stillDue = (m: InboxMessage) => m.direction === 'outbound' && (parked.deferred_checkback_call || /deferral_ack/.test(m.ai_model ?? ''))
   const movedOn = t.messages.some(m => m.id !== parked.id && m.message_type !== 'connection_note'
-    && (m.direction === 'inbound' || m.sent_at)
+    && (m.direction === 'inbound' || m.sent_at) && !stillDue(m)
     && Date.parse(eventTime(m)) >= inboundAt)
   return movedOn ? null : at
 }

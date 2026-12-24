@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { withDeferredCheckbacks } from './deferredCheckbacks'
-import { offersReplyMyself, isReplyRetryPending, internalHoldSummary, isOwnerConfirmation, isInternalConfirmation, isDraft, isFollowUp, snoozeActive, snoozeTarget, SNOOZE_PRESETS, SNOOZE_HOUR, eventTime, groupThreads, filterThreads, dedupeMessages, searchThreads, threadChatId, needsAnswer, inboxBreakdown, inboxWaitingCount, isLeadMagnet, threadBucket, filterByStatus, browseOrder, messageChannel, isMixedChannel, channelFamilies, canRestore, isDiscarded, applyDraftGuard, DISCARD_GUARD, RESTORE_GUARD, DISMISS_HOLD_GUARD, DISCARD_REASON, RACE_HOLD_PREFIX, ladderSteps, sendFailed, isHeldSend, heldSend, heldReasonText, canScheduleHeld, isUnreachableRecipient, isUnreachableSend, unreachableLabel, timelineTime, operatorSentAt, operatorWords, missingManualGuardMeansPreMigration, isEngineRetired, isHiddenRetired, retiredLabel, holdReason, isSenderMirrorEmail, draftLegs, isOwedInbound, threadOrder, DELETED_REASON, type InboxMessage, type Status, type DraftGuard } from './inbox'
+import { deferredCheckbackAt, offersReplyMyself, isReplyRetryPending, internalHoldSummary, isOwnerConfirmation, isInternalConfirmation, isDraft, isFollowUp, snoozeActive, snoozeTarget, SNOOZE_PRESETS, SNOOZE_HOUR, eventTime, groupThreads, filterThreads, dedupeMessages, searchThreads, threadChatId, needsAnswer, inboxBreakdown, inboxWaitingCount, isLeadMagnet, threadBucket, filterByStatus, browseOrder, messageChannel, isMixedChannel, channelFamilies, canRestore, isDiscarded, applyDraftGuard, DISCARD_GUARD, RESTORE_GUARD, DISMISS_HOLD_GUARD, DISCARD_REASON, RACE_HOLD_PREFIX, ladderSteps, sendFailed, isHeldSend, heldSend, heldReasonText, canScheduleHeld, isUnreachableRecipient, isUnreachableSend, unreachableLabel, timelineTime, operatorSentAt, operatorWords, missingManualGuardMeansPreMigration, isEngineRetired, isHiddenRetired, retiredLabel, holdReason, isSenderMirrorEmail, draftLegs, isOwedInbound, threadOrder, DELETED_REASON, type InboxMessage, type Status, type DraftGuard } from './inbox'
 
 // inbox.ts:191 gates needsAnswer on a 14-day wall-clock staleness window
 // (STALE_DAYS), measured against Date.now() by default -- and most callers
@@ -42,6 +42,21 @@ it('keeps the dated check-back out of Needs you until the prospect writes again'
   const parks = new Map([[defer.prospect_id, { id: defer.prospect_id, inbound_id: defer.id, next_touch_after: '2026-07-29T00:00:00Z' }]])
   expect(threadBucket(groupThreads(withDeferredCheckbacks([defer], parks))[0])).toBe('waiting')
   expect(threadBucket(groupThreads(withDeferredCheckbacks([defer, fresh], parks))[0])).toBe('answer')
+})
+
+it('keeps the check-back date after our acknowledgement, and after a hand reply only for a moved call', () => {
+  const defer = { ...base, id: 'defer', direction: 'inbound' as const, message_text: 'Let us talk in the second week of August',
+    sent_at: '2026-07-22T10:00:00Z' }
+  const ours = (ai_model: string | null) => ({ ...base, id: 'ours', ai_model, message_text: 'Sounds good, talk then',
+    sent_at: '2026-07-22T11:00:00Z', created_at: '2026-07-22T11:00:00Z' })
+  const fresh = { ...defer, id: 'fresh', message_text: 'Actually, are you free tomorrow?', sent_at: '2026-07-22T12:00:00Z', created_at: '2026-07-22T12:00:00Z' }
+  const due = '2026-08-10T07:00:00Z'
+  const dateOf = (rows: InboxMessage[], call: string | null) => deferredCheckbackAt(groupThreads(withDeferredCheckbacks(rows,
+    new Map([[defer.prospect_id, { id: defer.prospect_id, inbound_id: defer.id, next_touch_after: due, call }]])))[0])
+  expect(dateOf([defer, ours('ivan_reply_deferral_ack_v1')], null)).toBe(due)
+  expect(dateOf([defer, ours(null)], null)).toBeNull()
+  expect(dateOf([defer, ours(null)], 'true')).toBe(due)
+  expect(dateOf([defer, ours('ivan_reply_deferral_ack_v1'), fresh], 'true')).toBeNull()
 })
 
 describe('isDraft', () => {
