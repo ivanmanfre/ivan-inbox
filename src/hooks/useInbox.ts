@@ -106,6 +106,8 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
   const watermark = useRef<string | null>(null)
   const lastFull = useRef(0)
   const busy = useRef(false)
+  // The run in flight is the list's own read (the warm start or the whole view), not a conversation re-read.
+  const readingList = useRef(false)
   // 2026-11-15 speed review (lib/inboxSnapshot): the MOUNT may start from the device's last whole read
   // plus the conversations that moved since, instead of reading the whole view again. Only the mount:
   // an explicit refresh() (pull, Retry, after a write) always reads the whole view.
@@ -246,6 +248,7 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
     try {
       for (;;) {
         const due = owed.current
+        readingList.current = due.full || viewRows.current === null
         if (due.full || viewRows.current === null) {
           // A whole read settles everything owed before it started (a verb's conversations included: the
           // read starts after the write, so it carries it).
@@ -365,6 +368,10 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
       }
     } catch (e: unknown) {
       lastFailed.current = true
+      // A return while the list was being read owed only a sweep (onReturn); that read failed, so the list is owed again.
+      if (readingList.current && owed.current.sweep) owed.current.full = true
+      // Nothing was ever read (opened offline): the next automatic try may start from the device copy again.
+      if (viewRows.current === null) mayWarmStart.current = true
       // A newest-page paint is not a read that landed: never leave it on screen as the last good list.
       if (provisional.current) { provisional.current = false; setThreads(savedBeforePaint.current ?? []); setPriorityAt(null) }
       savedBeforePaint.current = null
@@ -372,6 +379,7 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
       setLoading(false)
     } finally {
       busy.current = false
+      readingList.current = false
       const o = owed.current
       if (o.full || o.urgent || o.verb.size > 0) nudgeRef.current?.(true)
       else if (o.pids.size > 0 || o.sweep) nudgeRef.current?.()
@@ -464,10 +472,13 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
       if (inbound) owed.current.urgent = true
       nudge(inbound)
     }
+    // While the list is being read, lastFull still says "never": a second whole read is not due, only a sweep
+    // for what moved since that read began (2026-12-24: a focus during the open read all 42 pages twice).
+    const wholeDue = () => !readingList.current && Date.now() - lastFull.current >= FULL_EVERY_MS
     // Coming back to the app: the whole view if it is older than FULL_EVERY_MS, else only what moved.
     const onReturn = () => {
       if (!visible()) return
-      if (Date.now() - lastFull.current >= FULL_EVERY_MS) { owed.current.full = true; nudge(true) }
+      if (wholeDue()) { owed.current.full = true; nudge(true) }
       else { owed.current.sweep = true; owed.current.urgent = true; nudge(true) }
     }
     let subscribed = false
@@ -481,7 +492,7 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
     // and the whole view once it is FULL_EVERY_MS old.
     const tick = window.setInterval(() => {
       if (!visible()) return
-      if (Date.now() - lastFull.current >= FULL_EVERY_MS) { owed.current.full = true; nudge(true) }
+      if (wholeDue()) { owed.current.full = true; nudge(true) }
       else { owed.current.sweep = true; nudge() }
     }, SWEEP_EVERY_MS)
     window.addEventListener('focus', onReturn)
