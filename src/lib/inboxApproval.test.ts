@@ -4,7 +4,7 @@ vi.mock('./supabase', () => ({ supabase: {
   rpc: db.rpc,
   from: () => ({ select: () => ({ eq: () => ({ single: db.read }) }), update: db.update }),
 } }))
-import { approveDraft, reviewedEmailMirror, setDraftSendVia } from './inbox'
+import { approveDraft, reviewedEmailMirror, setDraftSendVia, type DraftEvidence } from './inbox'
 beforeEach(() => {
   vi.clearAllMocks()
   db.read.mockResolvedValue({ data: { ai_model: 'inbox_on_demand_reply' }, error: null })
@@ -74,6 +74,42 @@ it('refuses approval when the saved channel differs from the displayed choice', 
     send_via: 'email', recipient_email: 'doug@example.com', email_mirror_text: 'Reviewed email',
   })).rejects.toThrow(/channel changed/)
   expect(db.rpc).not.toHaveBeenCalled()
+})
+// The RISE scan nudge replaces or holds its own call time while the card waits. An old screen must not send past that.
+const MON = { label: 'Monday, Dec 28 at 1pm Toronto time' }, WED = { label: 'Wednesday, Dec 30 at 1pm Toronto time' }
+const HELD = 'lint_calendar_slot_no_longer_available'
+const nudge = (calendar_slots: object, send_blocked_reason: string | null = null) => ({ ai_model: 'rise_stall_bump_open_nudge_v2', draft_evidence: { calendar_slots } as DraftEvidence, send_blocked_reason })
+const nudgeText = (slot: { label: string }) => `Hey Peter, how are you?\n---\nHappy to go through the scan with you\n---\nWould ${slot.label} work for a quick chat?`
+it.each([
+  ['the new time', nudge({ offered_slots: [WED], replaced_slots: [MON] }), nudge({ offered_slots: [MON] })],
+  ['the hold', nudge({ offered_slots: [MON], hold_reason: 'taken' }, HELD), nudge({ offered_slots: [MON] })],
+  ['the hold, with its evidence read a moment later', nudge({ offered_slots: [MON], hold_reason: 'taken' }, HELD), nudge({ offered_slots: [MON], hold_reason: 'taken' })],
+  ['the live card yet, only the copy saved on the phone', nudge({ offered_slots: [MON] }), { ...nudge({}), draft_evidence: null }],
+])('refuses a scan nudge from a screen that has not seen %s', async (_, stored, screen) => {
+  db.read.mockResolvedValue({ data: stored, error: null })
+  await expect(approveDraft('nudge', nudgeText(MON), 'chat', screen)).rejects.toThrow(/call time may have changed.*refresh/i)
+  expect(db.rpc).not.toHaveBeenCalled()
+})
+it('refuses a replaced call time that an old screen saved back, even after a refresh', async () => {
+  const card = nudge({ offered_slots: [WED], replaced_slots: [MON] })
+  db.read.mockResolvedValue({ data: card, error: null })
+  await expect(approveDraft('nudge', nudgeText(MON), 'chat', card)).rejects.toThrow(/no longer open/)
+  expect(db.rpc).not.toHaveBeenCalled()
+  await approveDraft('nudge', nudgeText(WED), 'chat', card)
+  expect(db.rpc).toHaveBeenCalledWith('approve_inbox_pipeline_draft', expect.objectContaining({ p_text: nudgeText(WED), p_expected_evidence: card.draft_evidence }))
+})
+it('sends a held scan nudge once its notice was on the screen', async () => {
+  const card = nudge({ offered_slots: [MON], replaced_slots: [MON], hold_reason: 'taken' }, HELD)
+  db.read.mockResolvedValue({ data: card, error: null })
+  await approveDraft('nudge', nudgeText(MON), 'chat', card)
+  expect(db.rpc).toHaveBeenCalledTimes(1)
+})
+it('leaves scan nudges without a call time and every other draft as they were', async () => {
+  for (const ai_model of ['rise_stall_bump_open_nudge_v1', 'rise_stall_bump_v3']) {
+    db.read.mockResolvedValue({ data: { ai_model, draft_evidence: ai_model.endsWith('nudge_v1') ? {} : { calendar_slots: { replaced_slots: [MON] } }, send_blocked_reason: null }, error: null })
+    await approveDraft('draft', nudgeText(MON), 'chat', { draft_evidence: null })
+  }
+  expect(db.rpc).toHaveBeenCalledTimes(2)
 })
 it('saves the email-only choice through the guarded delivery RPC without approving', async () => {
   const evidence = { send_via: 'both' }
