@@ -55,6 +55,7 @@ vi.mock('../lib/inboxLoad', async () => {
   }
 })
 vi.mock('../lib/firstRows', () => ({ readFirstRows: async () => { h.order.push('first'); return h.first } }))
+import { FULL_EVERY_MS } from '../lib/inboxDelta'
 import { useInbox } from './useInbox'
 
 const settle = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(50) }) }
@@ -144,7 +145,7 @@ describe('useInbox warm start from the device snapshot', () => {
     expect(h.fullReads).toBe(1)
   })
 
-  it('2026-12-24: an overnight snapshot re-reads every Needs-you conversation, so the whole read waits 30 minutes', async () => {
+  it('2026-12-24: an overnight snapshot re-reads every Needs-you conversation, so the whole read waits FULL_EVERY_MS', async () => {
     h.snapshot = { ...snap('2026-11-15T08:00:00.000Z'), watermark: '2026-11-15T08:00:00.000Z' }
     h.first = [row('b1', 'B', '2026-11-02T10:00:00+00:00', 'edited, never stamped')]
     const { result } = renderHook(() => useInbox())
@@ -153,7 +154,7 @@ describe('useInbox warm start from the device snapshot', () => {
     expect(result.current.threads.find(t => t.prospect_id === 'B')!.last.message_text).toBe('edited, never stamped')
     await act(async () => { await vi.advanceTimersByTimeAsync(125_000); window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(60_000) })
     expect(h.fullReads).toBe(0)
-    await act(async () => { await vi.advanceTimersByTimeAsync(40 * 60_000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(FULL_EVERY_MS + 15 * 60_000) })
     expect(h.fullReads).toBe(1)
   })
 
