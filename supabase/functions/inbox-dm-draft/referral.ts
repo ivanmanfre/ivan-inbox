@@ -201,6 +201,12 @@ export function referralCandidate(text: string): boolean {
     // An email address is handled by the reply's email leg and supplies no named person to research.
     if (!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(handoff[1])) return true
   }
+  // A passive handoff names the owner after "by" ("This is done by Jane Smith", "handled by my colleague Jane").
+  // Case 2026-12-11 (Ivan seat): a passive handoff matched no pattern, so the referred person was never researched.
+  const passive = text.matchAll(/\b(?:done|handled|managed|run|owned|covered|led|looked after|taken care of|dealt with)\s+by\s+((?!(?:me|us|you|him|her|them|myself|ourselves)\b)\S+)/gi)
+  for (const handoff of passive) {
+    if (!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(handoff[1])) return true
+  }
   // A name may be followed by a title in apposition before the ownership verb.
   const withoutTitle = text.replace(/,\s*(?:our|my|the|their)\s+[\p{L}][\p{L}\p{M} &’'-]{0,80},/giu, ' ')
   // A question such as "interesting and does it cost anything?" has no named owner.

@@ -20,6 +20,12 @@ describe('referral research guard', () => {
     expect(referralCandidate(text)).toBe(false)
     expect(referralCandidate(text + ' Ben Patton does that side of the business.')).toBe(true)
   })
+  it.each(['Im not too involved in our outreach for new business. This is done by Jane Smith   cheers', 'Our LinkedIn is handled by my colleague Jane', 'that side is run by Tom Baker'])('recognizes a passive handoff: %s', text => {
+    expect(referralCandidate(text)).toBe(true)
+  })
+  it.each(['It is all done by me', 'That is handled by us in house', 'Our outreach is done by jane@example.com'])('leaves a passive line with no other person alone: %s', text => {
+    expect(referralCandidate(text)).toBe(false)
+  })
   it('recognizes a named owner with an intervening job title', () => {
     expect(referralCandidate('However, Ed Kennon, our Sales and Marketing Director, looks after LinkedIn marketing so it may well be worth connecting with him in the first place.')).toBe(true)
     expect(referralCandidate('She, our Sales and Marketing Director, looks after LinkedIn marketing.')).toBe(false)
