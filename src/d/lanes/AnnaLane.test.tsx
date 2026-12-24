@@ -53,6 +53,29 @@ describe('Anna lane', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pause lane' }))
     expect(control).toHaveBeenCalledWith(false)
   })
+  it.each(['anna', 'leah'] as const)('a lane that checks an unclear send says so and can be kept off (%s)', seat => {
+    const control = vi.fn()
+    const lane = (pause_reason: string | null, enabled = false) => (
+      <AnnaLane seat={seat} read={{ value: { ...status, enabled, pause_reason }, error: null, busy: false }} refresh={vi.fn()} control={control} />
+    )
+    const view = render(lane('manual_reply_uncertain:errors/proxy_error'))
+    for (const reason of ['manual_reply_uncertain:errors/proxy_error', 'invite_uncertain:provider_transport_0']) {
+      view.rerender(lane(reason))
+      expect(screen.getByText(/can switch itself back on/)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Resume lane' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Keep paused' }))
+      expect(control).toHaveBeenLastCalledWith(false)
+    }
+    for (const reason of ['Paused by Ivan', 'runtime_check_failed:account_not_healthy', null]) {
+      view.rerender(lane(reason))
+      expect(screen.queryByText(/can switch itself back on/)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Resume lane' }))
+      expect(control).toHaveBeenLastCalledWith(true)
+    }
+    view.rerender(lane(null, true))
+    fireEvent.click(screen.getByRole('button', { name: 'Pause lane' }))
+    expect(control).toHaveBeenLastCalledWith(false)
+  })
   it('Leah’s hook reads and controls only her own lane', async () => {
     rpc.mockResolvedValueOnce({ data: status, error: null })
       .mockResolvedValueOnce({ data: {}, error: null })
