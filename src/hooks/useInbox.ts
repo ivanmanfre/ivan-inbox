@@ -5,7 +5,7 @@ import { assembleInbox, loadInbox, loadPriority, sideProbes } from '../lib/inbox
 import { FULL_EVERY_MS, changedSince, fetchConversations, mergeConversations, prospectOfEvent, withOverlap } from '../lib/inboxDelta'
 import { playChime } from '../lib/chime'
 import { readInboxCache, writeInboxCache } from '../lib/inboxCache'
-import { SNAPSHOT_READ_MS, SNAPSHOT_SAVE_EVERY_MS, readInboxSnapshot, snapshotDelta, writeInboxSnapshot } from '../lib/inboxSnapshot'
+import { SNAPSHOT_RECHECK_MS, SNAPSHOT_READ_MS, SNAPSHOT_SAVE_EVERY_MS, readInboxSnapshot, snapshotDelta, writeInboxSnapshot } from '../lib/inboxSnapshot'
 import { currentUserId } from '../lib/swr'
 import { withTimeout } from '../d/ui/timeout'
 import { isEditing } from '../lib/updateReload'
@@ -209,21 +209,24 @@ export function useInbox(enabled = true, seedCache = enabled, scope: InboxScope 
       readStarted.current = Date.now()
       // F4-b (2026-12-12): the side probes go out with the delta read, not after it (same four requests).
       const probes = sideProbes()
-      const d = await snapshotDelta(snap)
+      const d = await snapshotDelta(snap, started)
       if (!d) return false
       const rows = d.rows
       const res = await assembleInbox(rows, probes)
       if (!alive.current || currentUserId() !== owner) return false
       if (!land(res.rows, res.threads, 'full')) return false
       viewRows.current = rows; watermark.current = d.watermark; rowsOwner.current = owner
-      lastFull.current = fullAt.current = snap.fullAt
+      fullAt.current = snap.fullAt
+      // An overnight snapshot (SNAPSHOT_RECHECK_MS) also re-read every Needs-you conversation, so this start
+      // counts as the whole read for the clock below: the next one is due FULL_EVERY_MS from now, not at once.
+      // usableSnapshot still drops it 3 days after the last real whole read (review r1).
+      lastFull.current = started - snap.fullAt >= SNAPSHOT_RECHECK_MS ? started : snap.fullAt
       lastIncremental.current = Date.now()
       // The stored copy is what we just started from: the next write waits out the usual gap (review r1).
       snapshotSavedAt.current = Date.now()
-      // The snapshot's whole read is overdue (FULL_EVERY_MS): the whole read follows in the background
-      // OVERDUE_FULL_AFTER_MS after the screen is live, if the app is still open. Short opens skip it;
-      // usableSnapshot's hard cap (5 h since the last whole read) bounds how stale that can get (review r1).
-      if (Date.now() - snap.fullAt >= FULL_EVERY_MS && overdueTimer.current === null) {
+      // A younger snapshot whose whole read is overdue (FULL_EVERY_MS): the whole read follows in the background
+      // OVERDUE_FULL_AFTER_MS after the screen is live, if the app is still open. Short opens skip it.
+      if (Date.now() - lastFull.current >= FULL_EVERY_MS && overdueTimer.current === null) {
         overdueTimer.current = window.setTimeout(() => {
           overdueTimer.current = null
           if (!alive.current) return

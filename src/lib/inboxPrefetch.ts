@@ -14,7 +14,7 @@ import type { Thread } from './inbox'
 export async function prefetchInboxThreads(user: string, knownThreads: number, now: number = Date.now()): Promise<{ threads: Thread[]; via: 'snapshot' | 'whole' }> {
   const snap = await readInboxSnapshot(user, now).catch(() => null)
   if (snap) {
-    const d = await snapshotDelta(snap).catch(() => null)
+    const d = await snapshotDelta(snap, now).catch(() => null)
     if (d) {
       const { threads } = await assembleInbox(d.rows)
       if (threads.length > 0) await writeInboxSnapshot({ user, rows: d.rows, watermark: d.watermark, fullAt: snap.fullAt })
