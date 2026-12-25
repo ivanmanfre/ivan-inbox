@@ -203,8 +203,6 @@ export type ContentBuckets = Record<ContentBucketName, ContentDraft[]>
 // :135 synthesises 'idea' client-side) but no queue actions them. They land in
 // `unknown` on purpose: this bucket is rendered, never dropped, so nothing can
 // hide from the board just because the vocabulary grew (blank-board #3).
-export const ARCHIVED_STATUSES = ['disqualified', 'skipped'] as const
-
 function emptyBuckets(): ContentBuckets {
   return {
     review: [], error: [], stuckScheduled: [], approvedUnscheduled: [],
@@ -554,68 +552,6 @@ export async function unpublishPost(id: string): Promise<void> {
 // fact to the operator even though they live in different tables (IA §2.3).
 export function queueFailed(r: ScheduledQueueRow): boolean {
   return !!(r.error_message && r.error_message.trim())
-}
-
-// ---------- the pipeline's quiet vital signs (2026-08-07) ----------
-//
-// Ivan retired the Content strip's alarm band ("all not needed"). Three of the
-// things it counted had no other home, so they moved to Ops — the surface for
-// "something needs a person" — and this is what feeds them.
-//
-// 🔴 COUNTS, NEVER ROWS. The band was fed by the lane's own 1,000-row page. Ops
-// must not pull that page a second time just to print four numbers, so every
-// figure here is a `head: true` count query (the same argument useContentBadge
-// makes). The rows themselves stay one click away, in the Content sections that
-// render them.
-//
-// Ivan's rows carry client_id NULL, never 'ivan'.
-export type PipelineHealth = {
-  errored: number
-  pastDue: number
-  stalledGenerating: number
-  failedPublish: number
-}
-
-export async function fetchPipelineHealth(now: number = Date.now()): Promise<PipelineHealth> {
-  const nowISO = new Date(now).toISOString()
-  const genCutoff = new Date(now - STUCK_GENERATING_MINUTES * 60_000).toISOString()
-  const head = { count: 'exact' as const, head: true }
-  const [err, due, gen, pub] = await Promise.all([
-    supabase.from('carousel_drafts').select('id', head)
-      .is('client_id', null).eq('status', 'error'),
-    // isStuckScheduled, expressed in PostgREST: scheduled, nothing published
-    // back, and either past its time or carrying no time at all.
-    supabase.from('carousel_drafts').select('id', head)
-      .is('client_id', null).eq('status', 'scheduled').is('source_post_id', null)
-      .or(`scheduled_at.is.null,scheduled_at.lt.${nowISO}`),
-    // isStuckGenerating's UPDATED_AT half only: taxonomy.generating_started_at
-    // is the more precise stamp the row-level check prefers, and it is not
-    // cheaply filterable here. The count can therefore lag the row by minutes —
-    // it can never claim a stall the rows do not have.
-    supabase.from('carousel_drafts').select('id', head)
-      .is('client_id', null).eq('status', 'generating').lt('updated_at', genCutoff),
-    // 🔴 QUEUE_LIVE_STATUSES, not QUEUE_STATUSES. A cancelled row's
-    // error_message is its REASON FOR BEING CANCELLED, not a publish failure —
-    // `draft_deleted_by_operator`, `killed_by_ivan_2026-07-31`. Probe
-    // 2026-08-20: all 24 rows carrying an error_message were cancelled, so this
-    // alarm read "24 publish failures in the queue" and every one of them was a
-    // post Ivan had deliberately killed. Zero real publish failures exist today.
-    supabase.from('scheduled_posts').select('id', head)
-      .in('status', QUEUE_LIVE_STATUSES as unknown as string[])
-      .not('error_message', 'is', null).neq('error_message', ''),
-  ])
-  const first = [err, due, gen, pub].find(r => r.error)
-  if (first?.error) throw first.error
-  return {
-    errored: err.count ?? 0,
-    pastDue: due.count ?? 0,
-    stalledGenerating: gen.count ?? 0,
-    failedPublish: pub.count ?? 0,
-  }
-}
-
-export function pipelineHealthTotal(h: PipelineHealth): number {
-  return h.errored + h.pastDue + h.stalledGenerating + h.failedPublish
 }
 
 // ---------- ideas (R7 — a NEW read, per IA §7) ----------
@@ -991,21 +927,6 @@ export function internalTestDraft(t: unknown): boolean {
   const parsed = parseMaybeJson(t)
   return !!parsed && typeof parsed === 'object' && !Array.isArray(parsed)
     && (parsed as Record<string, unknown>).internal_test === true
-}
-
-// The explicit-save edit. Editing NEVER touches status — approve stays the
-// only status write. `taxonomy` is the value loaded with the detail
-// (read-modify-write): the human-edit markers are merged into it and written
-// in the same PATCH as the body.
-export async function updateDraftBody(id: string, body: string, taxonomy: unknown): Promise<void> {
-  const { data, error } = await supabase.from('carousel_drafts')
-    .update({ post_body: body, taxonomy: stampHumanEdit(taxonomy) })
-    .eq('id', id).is('client_id', null)
-    .select('id')
-  if (error) throw error
-  if (!data || data.length === 0) {
-    throw new Error('Save failed — the database did not accept the edit.')
-  }
 }
 
 // ---------- the save CONFLICT contract (draft-window-v2) ----------

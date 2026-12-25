@@ -2062,21 +2062,6 @@ export async function setDraftSendVia(id: string, mode: DraftSendVia): Promise<P
   return data
 }
 
-/** A saved delivery choice never approves a message or changes its copy. */
-export async function setDraftEmailDelivery(id: string, enabled: boolean): Promise<Pick<InboxMessage, 'recipient_email' | 'email_delivery_recipient' | 'draft_evidence' | 'email_cc'>> {
-  const { data: row, error: readError } = await supabase.from('outreach_messages')
-    .select('recipient_email,draft_evidence').eq('id', id).single()
-  if (readError) throw readError
-  if (!row) throw new Error('The draft changed. Refresh before approving.')
-  const { data, error } = await supabase.rpc('set_inbox_draft_email_delivery', {
-    p_message_id: id, p_enabled: enabled,
-    p_expected_evidence: row.draft_evidence ?? null, p_expected_recipient: row.recipient_email ?? null,
-  })
-  if (error) throw error
-  if (!data) throw new Error('The email choice was not saved. Refresh and try again.')
-  return data
-}
-
 /** Preserve evidence and fail closed if the draft or its evidence changed while editing. */
 export async function saveDraftEmailCc(id: string, value: unknown): Promise<string[]> {
   const cc = parseEmailCc(value)

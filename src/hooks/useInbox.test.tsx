@@ -88,6 +88,40 @@ describe('useInbox reads incrementally after the first load', () => {
     expect(h.convReads).toEqual([['B']])
   })
 
+  it('2026-12-24: a focus while the first whole read runs adds a sweep, not a second whole read', async () => {
+    h.wholeDelay = 17_000
+    renderHook(() => useInbox())
+    await flush()
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    expect(h.full).toBe(1)
+    expect(h.sweeps.filter(s => s !== null)).toHaveLength(1)
+  })
+
+  it('a focus while a whole read runs that then fails reads the whole view again', async () => {
+    h.wholeDelay = 3000; h.wholeFail = true
+    const { result } = renderHook(() => useInbox())
+    await flush()
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100) })
+    h.wholeFail = false
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(h.full).toBe(2)
+    expect(result.current.error).toBeNull()
+    expect(result.current.threads).toHaveLength(2)
+  })
+
+  it('coming back after 35 minutes reads what moved; after two hours, the whole view', async () => {
+    renderHook(() => useInbox())
+    await flush()
+    await act(async () => { await vi.advanceTimersByTimeAsync(35 * 60_000) })
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    await flush()
+    expect(h.full).toBe(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(90 * 60_000) })
+    expect(h.full).toBe(2)
+  })
+
   it('a return after a recent read surfaces a missed inbound message promptly', async () => {
     const { result } = renderHook(() => useInbox())
     await flush()

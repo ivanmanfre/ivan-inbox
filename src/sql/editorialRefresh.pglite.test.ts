@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { normalizeCollectorRow } from '../lib/editorialCollectorBridge'
+import { eligibleOutcomesView } from './editorialSeed.fixture'
 
 const sql105 = readFileSync('db/105_editorial_brief_contract.sql', 'utf8')
 const sql106 = readFileSync('db/106_editorial_refresh.sql', 'utf8')
@@ -18,6 +19,7 @@ async function setup() {
       as $$ select coalesce(p_gate,'')='clientops' $$;`)
   await db.exec(laneSlice)
   await db.exec(sql105)
+  await db.exec(eligibleOutcomesView)
   await db.exec(sql106)
   await db.exec(sql106)
   await db.exec(`insert into public.client_registry(client_id,display_name,is_active,platform) values

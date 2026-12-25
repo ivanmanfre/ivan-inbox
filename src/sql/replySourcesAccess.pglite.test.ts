@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { fixture,campaign,person,message,reply,id,OPERATOR,insert } from './replySources.fixture'
 let db:PGlite
+// Snapshots here count the last 30 days from now, so a message that must be counted needs a recent date.
+const daysAgo=(n:number)=>new Date(Date.now()-n*86_400_000).toISOString()
 beforeEach(async()=>{
  db=await fixture();await campaign(db);await person(db)
  await insert(db,'client_boards',{slug:'fixture-ivan',client_id:'ivan',token:'fixture-token',mode:'live'})
@@ -79,7 +81,7 @@ it('denies cross-client prospect detail and hides excluded people',async()=>{
  }
 })
 it('returns only the narrow six-RPC contract and does not write last_seen_at',async()=>{
- await message(db,100,'2026-09-20T12:00:00Z');await reply(db,101,'2026-09-21T12:00:00Z')
+ await message(db,100,daysAgo(2));await reply(db,101,daysAgo(1))
  await warm();await role('authenticated',OPERATOR)
  for(const sql of ["public.outreach_reply_sources('ivan',30,null)",`public.inbox_reply_source('${id(10)}')`,"public.client_board_reply_sources('fixture-ivan','fixture-token',30)","public.client_board_reply_sources_v2('fixture-ivan','fixture-session',30)",`public.client_board_reply_source('fixture-ivan','fixture-token','${id(10)}')`,`public.client_board_reply_source_v2('fixture-ivan','fixture-session','${id(10)}')`]) {
   const r=await call(sql);expect(r.status).toBe('ok');const text=JSON.stringify(r)
@@ -175,7 +177,7 @@ it.each(['expired-board','expired-session','revoked','rotated-token','operator-r
 })
 it('snapshot: an older refresh cannot replace a newer complete generation',async()=>{
  await warm();const at=await call('(select as_of from reply_source_private.snapshots)')
- await message(db,100,'2026-10-01')
+ await message(db,100,daysAgo(1))
  expect(await warm('ivan','2026-01-01')).toBe(false)
  expect(await call('(select as_of from reply_source_private.snapshots)')).toEqual(at)
  expect((await board()).data.totals.recipients).toBe(0)
@@ -183,7 +185,7 @@ it('snapshot: an older refresh cannot replace a newer complete generation',async
 it('snapshot: dispatcher keeps the last complete client generation after a publication error and continues',async()=>{
  await campaign(db,2,'arch');await person(db,11,2);await warm();await warm('arch')
  const previous=await call('(select to_jsonb(s) from reply_source_private.snapshots s where client_id=\'ivan\')')
- await message(db,100,'2026-10-01');await message(db,101,'2026-10-01',{prospect_id:id(11)})
+ await message(db,100,daysAgo(1));await message(db,101,daysAgo(1),{prospect_id:id(11)})
  await db.exec(`create function public.fixture_snapshot_failure() returns trigger language plpgsql as $$ begin if new.client_id='ivan' then raise exception 'fixture private content' using errcode='P0001'; end if; return new; end $$;
  create trigger fixture_snapshot_failure before insert or update on reply_source_private.snapshots for each row execute function public.fixture_snapshot_failure()`)
  await call('reply_source_private.refresh_all()')

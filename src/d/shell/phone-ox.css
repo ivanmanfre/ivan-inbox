@@ -68,7 +68,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-bar .d-bell.d-on{background:var(--ds-wash-strong)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-bar .d-bell-n{
   position:absolute;top:5px;left:23px;right:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;border:0;box-sizing:border-box;
-  background:var(--ds-text);color:#fff;font:650 12px/18px var(--ds-font);font-variant-numeric:tabular-nums;text-align:center;box-shadow:0 0 0 2px var(--ds-canvas)
+  background:var(--ds-text);color:var(--ds-on-text,#fff);font:650 12px/18px var(--ds-font);font-variant-numeric:tabular-nums;text-align:center;box-shadow:0 0 0 2px var(--ds-canvas)
 }
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-bar .d-bell.d-crit .d-bell-n{background:var(--ds-signal)}
 
@@ -112,7 +112,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-tab:active .po-tab-ico{transform:scale(.86);transition-duration:var(--po-d-press)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-badge{
   position:absolute;top:-6px;left:15px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;box-sizing:border-box;
-  font:650 12px/18px var(--ds-font);font-style:normal;font-variant-numeric:tabular-nums;text-align:center;color:#fff;background:var(--ds-text);
+  font:650 12px/18px var(--ds-font);font-style:normal;font-variant-numeric:tabular-nums;text-align:center;color:var(--ds-on-text,#fff);background:var(--ds-text);
   box-shadow:0 0 0 2px rgba(252,251,249,.95);
 }
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-badge-signal{background:var(--ds-signal)}
@@ -124,7 +124,7 @@
   -webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--ds-glass-insets),var(--po-glass-shadow);z-index:1;isolation:isolate;
 }
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-ck .d-ico{width:26px;height:26px;stroke:currentColor;stroke-width:1.8}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-ck.d-on{background:var(--ds-text);color:#fff;border-color:var(--ds-text);box-shadow:var(--po-glass-shadow)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-ck.d-on{background:var(--ds-text);color:var(--ds-on-text,#fff);border-color:var(--ds-text);box-shadow:var(--po-glass-shadow)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-ck .dcl-kdot{position:absolute;top:8px;right:8px;width:8px;height:8px;background:var(--ds-signal);box-shadow:0 0 0 2px #fff}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-ck.d-on .dcl-kdot{box-shadow:0 0 0 2px var(--ds-text)}
 /* Hidden in a pushed thread, under the Claude sheet, and while a field has the keyboard. */

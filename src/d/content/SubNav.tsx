@@ -49,7 +49,6 @@ export function contentRedirect(sub: string | null, query: URLSearchParams): str
   return dHash('content', subOf(sub, q), q)
 }
 export type Trio = Record<Lane, number | null | undefined>
-export type Gen = Record<Lane, { n: number; stalled: number }>
 export function SubNav({ on, attention = false, lane = 'ivan', day, section, v2 = false, counts, failed }: {
   on: Sub; attention?: boolean; lane?: Lane; day?: string | null; section?: string | null
   /** Brief 4 frame (SPEC-content §2.0): counts on the tabs, the ⋯ at the end of the tab row, no second row. */

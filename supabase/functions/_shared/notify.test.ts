@@ -14,6 +14,8 @@ function db(created: boolean, rangBefore: unknown[] = []) {
   const lookup: Record<string, unknown> = {}
   for (const m of ['select', 'eq', 'neq', 'not', 'gt', 'is', 'limit']) lookup[m] = () => lookup
   lookup.then = (ok: (v: unknown) => unknown) => ok({ data: rangBefore, error: null })
+  // The muted-clients setting is read as one row: no client is muted here.
+  lookup.maybeSingle = async () => ({ data: null, error: null })
   const client = {
     rpc: vi.fn(async () => ({ data: [{ id: '11111111-1111-4111-8111-111111111111', created, expires_at: '2026-09-28T12:00:00Z' }], error: null })),
     from: () => ({ ...lookup, update: (payload: unknown) => {

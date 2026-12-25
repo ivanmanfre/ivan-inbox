@@ -66,16 +66,6 @@ export function useInputs(): { reads: Record<Lane, InputsReadState | null>; refr
   return { reads, refresh: load }
 }
 
-export function inputsTitle(reads: Record<Lane, InputsReadState | null>, lane: Lane): string {
-  const r = reads[lane]
-  if (!r) return `Outliers for ${LANE_NAME[lane]}: reading…`
-  if (r.kind === 'failed') return `Outliers for ${LANE_NAME[lane]}: the read failed`
-  const c = r.data.counts, b = r.data.buyers.length
-  // one line, no zero counts (P1 judge): "Rise · 2 in review · 3 recommended · 1 buyer"
-  const parts = [c.in_review ? `${c.in_review} saved ideas` : '', c.recommended ? `${c.recommended} recommended` : '', b ? `${b} potential buyer${b === 1 ? '' : 's'}` : ''].filter(Boolean)
-  return `${LANE_NAME[lane]} · ${parts.length ? parts.join(' · ') : `${r.data.top.length} top outliers`}`
-}
-
 function ago(iso: string | null): string {
   if (!iso) return ''
   const d = (Date.now() - Date.parse(iso)) / 86400000

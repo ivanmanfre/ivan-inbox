@@ -50,7 +50,6 @@ export type HumanOutlierLabel = OutlierRef & {
 export type CalibrationState = { state: 'waiting_for_labels' | 'queued' | 'running' | 'review_required'; labelN: number; requiredN: 30; reason: string; runnerReady: boolean }
 export type OutlierLabelsData = { client: Lane; rows: HumanOutlierLabel[]; calibration: CalibrationState }
 export type LabelMutation = { client: Lane; label: HumanOutlierLabel | null; calibration: CalibrationState; invocationId: string; auditId: string; mutationAt: string }
-export type AccountRead<T> = { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; data: T }
 export const brainNumber = (n: number | null): string => n == null ? 'Not recorded' : n.toLocaleString('en-US', { maximumFractionDigits: 1 })
 export const brainDate = (value: string | null): string => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'Date not recorded'
 export const safeBrainUrl = (value: string | null): string | null => value && /^https:\/\//i.test(value) ? value : null

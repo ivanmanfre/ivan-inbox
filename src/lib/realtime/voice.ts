@@ -128,18 +128,6 @@ export function voiceReduce(state: VoiceState, ev: VoiceEvent, ctx: VoiceCtx): V
   }
 }
 
-// Short label for the control itself.
-export const VOICE_LABEL: Record<VoiceState['s'], string> = {
-  IDLE: 'Voice',
-  ARMING: 'Starting…',
-  LISTENING: 'Listening',
-  PAUSED: 'Paused',
-  TRANSCRIBING: 'Transcribing',
-  SENDING: 'Thinking',
-  SPEAKING: 'Speaking',
-  ERROR: 'Voice error',
-}
-
 // The distinct, actionable copy the reference collapses into one string. Every
 // line here is a different remedy, which is the whole point of the reason field.
 export const VOICE_COPY: Record<VoiceErrorReason, string> = {
@@ -164,20 +152,6 @@ export function voiceSeverity(reason: VoiceErrorReason): 'attention' | 'urgent' 
   return reason === 'tts-failed' || reason === 'no-key-broker' || reason === 'needs-gesture' ? 'attention' : 'urgent'
 }
 
-// Speech synthesis has to be primed inside a real user gesture on iOS, and it has
-// to happen SYNCHRONOUSLY: after any await the gesture is spent and the utterance
-// is silently dropped. Called from the mic button's pointerdown, before any state
-// transition, and it lives here so the ordering has a single documented home.
-export function unlockAudio(): void {
-  if (!ttsSupported()) return
-  try {
-    window.speechSynthesis.resume()
-    const u = new SpeechSynthesisUtterance('')
-    u.volume = 0
-    window.speechSynthesis.speak(u)
-  } catch { /* a browser that refuses the prime will simply not speak */ }
-}
-
 // Is the microphone live in this state? Used for the pulse and for the a11y
 // label: and asserted in the tests, because "SPEAKING never arms the mic" is a
 // property, not a comment.
@@ -196,41 +170,6 @@ export function micIsLive(state: VoiceState): boolean {
 // the 1.2s first-audible target because nothing leaves the device to be
 // transcribed.
 // ---------------------------------------------------------------------------
-
-export type SpeechRecognitionResultEvent = {
-  resultIndex: number
-  results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>
-}
-
-export type SpeechRecognitionLike = {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  maxAlternatives: number
-  start: () => void
-  stop: () => void
-  abort: () => void
-  onstart: (() => void) | null
-  onend: (() => void) | null
-  onerror: ((e: { error: string }) => void) | null
-  onresult: ((e: SpeechRecognitionResultEvent) => void) | null
-}
-
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike
-
-export function recognitionCtor(): SpeechRecognitionCtor | null {
-  if (typeof window === 'undefined') return null
-  const w = window as unknown as Record<string, unknown>
-  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as SpeechRecognitionCtor | null
-}
-
-export function sttSupported(): boolean {
-  return recognitionCtor() !== null
-}
-
-export function ttsSupported(): boolean {
-  return typeof window !== 'undefined' && 'speechSynthesis' in window
-}
 
 /**
  * SpeechRecognition error string mapped to our typed reason. Each one has a different

@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { cleanup, act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { approveWeeklyReport, dispatchCommentGate, type OpsDraft } from '../../lib/ops'
 import { usePendingCard } from './usePendingCard'
 import { dispatchApprove } from './batchActs'
-import { PendingCard as LegacyCard } from '../../screens/OpsScreen'
 
-const confirmHold = vi.hoisted(() => ({ confirm: vi.fn<() => Promise<boolean>>() }))
-vi.mock('../../components/ConfirmSheet', () => ({ useConfirm: () => confirmHold.confirm }))
 vi.mock('../../lib/ops', async orig => ({ ...(await orig<typeof import('../../lib/ops')>()),
   approveWeeklyReport: vi.fn(async () => {}), dispatchCommentGate: vi.fn(),
 }))
@@ -35,19 +32,6 @@ it.each([true, false])('shared card rechecks after confirmation, gate=%s', async
   vi.setSystemTime(NOW + 1002)
   await act(async () => { finish(true); await approval })
   expect(result.current.error).toMatch(/24.hour/)
-  expect(dispatchCommentGate).not.toHaveBeenCalled()
-  expect(clipboard).not.toHaveBeenCalled()
-  expect(approveWeeklyReport).not.toHaveBeenCalled()
-})
-
-it.each([true, false])('legacy card rechecks after confirmation, gate=%s', async gate => {
-  let finish!: (v: boolean) => void
-  confirmHold.confirm.mockImplementation(() => new Promise<boolean>(resolve => { finish = resolve }))
-  render(<LegacyCard draft={row(gate)} refresh={() => {}} />)
-  fireEvent.click(screen.getByText(gate ? 'Approve & queue' : 'Approve & copy'))
-  vi.setSystemTime(NOW + 1002)
-  await act(async () => { finish(true) })
-  expect(screen.getByText(/24.hour/)).toBeTruthy()
   expect(dispatchCommentGate).not.toHaveBeenCalled()
   expect(clipboard).not.toHaveBeenCalled()
   expect(approveWeeklyReport).not.toHaveBeenCalled()

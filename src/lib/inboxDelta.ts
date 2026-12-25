@@ -32,7 +32,10 @@ import { dedupeMessages, type InboxMessage } from './inbox'
 // (H2-deploy, 2026-09-29): 0.66/min average, 0.95 worst hour. Anything a conversation re-read
 // cannot see (a prospect or campaign field changed with no message write and no updated_at
 // stamp) waits at most this long.
-export const FULL_EVERY_MS = 30 * 60_000
+// 2026-12-24: 2 h (the native app's own interval). The view has grown to 41,000 rows: a whole read is 42 page requests
+// and ~9.3 MB gzip, so 30 min meant ~18 MB an hour on an open screen, for a field change that no stamp and no
+// message write announced (18 people in the 14 days to 2026-12-24). Pull, Retry and the sweeps are unchanged.
+export const FULL_EVERY_MS = 2 * 3_600_000
 /** Re-read overlap: a change committed late inside a long transaction is stamped at its start. */
 export const WATERMARK_OVERLAP_MS = 120_000
 const ID_CHUNK = 100
@@ -128,7 +131,7 @@ export async function fetchConversations(prospectIds: readonly string[]): Promis
  * The server clock, and which conversations changed after `since` (server
  * time). `since` null returns just the clock: taken right before a full read,
  * it is the watermark that read is good from. `ids` null = the watermark is
- * too old to answer from (over 6 h): the caller reads the whole view instead.
+ * too old to answer from (over 4 days): the caller reads the whole view instead.
  */
 export async function changedSince(since: string | null): Promise<{ now: string; ids: string[] | null }> {
   const { data, error } = await supabase.rpc('inbox_changed_since', { p_since: since })

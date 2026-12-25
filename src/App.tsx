@@ -17,22 +17,13 @@ function withProviders(node: ReactNode) {
   return <Suspense fallback={null}><Providers>{node}</Providers></Suspense>
 }
 // S32 rebuilt on the design system (goal run inbox-app-revamp-2026-09-05, W1).
-// BOTH shells sign in through it. Lazy on purpose: `src/ds` then stays out of
-// the first paint of `#exp/stock`, which the pixel gate measures with a session
-// already in hand, so a login screen never enters that diff.
+// Lazy on purpose: `src/ds` stays out of the first paint of a signed-in open.
 const Login = lazy(() => import('./wb/login'))
-// `src/styles.css` moved out of src/main.tsx this wave (DECISIONS D4), and the
-// stock SHELL moved out beside it in N3-4. Between them they carried nine
-// pre-revamp screens (Inbox, Thread, Drafts, Sends, Ops, Settings, Today, the
-// old TabBar and the old Skeleton) into the entry chunk of every route,
-// including the phone's DMs boot, which cannot reach them at all: `#exp/stock`
-// is an escape hatch nothing links to. One module now, fetched only on that
-// hash.
 // One sales document, as a whole page (`#doc?slug=…&doc=…`). Lazy for the same
 // reason as the two above: a route only the call packs link to must not sit in
 // the first paint of the app everything else loads.
 const SalesDoc = lazy(() => import('./wb/sales/Doc'))
-const StockShell = lazy(() => import('./stockShell'))
+const ShellD = lazy(() => import('./d/Shell'))
 
 /**
  * A LINK HE ALREADY HAS STILL LANDS ON THE DOCUMENT. The first build opened a
@@ -54,20 +45,9 @@ const StockShell = lazy(() => import('./stockShell'))
   history.replaceState(null, '', `#doc?slug=${encodeURIComponent(slug)}&doc=${doc}`)
 })()
 /**
- * W2-1 (P0). `#thread/<prospect_id>` is `src/lib/route.ts`'s grammar for the
- * PRE-revamp stock shell (`#exp/stock`), which nothing links to any more -
- * every writer of this exact form (an old bookmark, a pasted link, a manually
- * typed address) is aiming at "open this conversation" on whatever shell is
- * actually live. Left alone it never reaches `parseHash` at all: `App()`
- * below only mounts the legacy `Shell()` under `#exp/stock`, so a bare
- * `#thread/<id>` falls through to the brain-b default with the id silently
- * dropped, and the SAME MODULE-SCOPE ordering problem as the sales-doc
- * rewrite above bites a second time, `route.ts`'s `WB_PREFIX` is read once,
- * at that module's own load, from whatever `location.hash` already says, so
- * rewriting from inside Shell would be one render too late. Normalising here,
- * before any workbench module has been imported, lands the id on
- * `resolveBootPlace`/Shell's boot-peer handling (W2-1's other half) instead
- * of being eaten.
+ * `#thread/<prospect_id>` is the first shell's address for "open this conversation"
+ * (an old bookmark or a pasted link). Rewritten at module scope, before any app
+ * module reads the hash, so the id is not dropped.
  */
 ;(() => {
   if (typeof location === 'undefined') return
@@ -75,32 +55,19 @@ const StockShell = lazy(() => import('./stockShell'))
   if (!m) return
   const id = decodeURIComponent(m[1])
   if (!id) return
-  // rebuild/shell: D is the default app on this branch, so the conversation
-  // opens in D's DMs.
   history.replaceState(null, '', `#exp/d/dms?thread=${encodeURIComponent(id)}`)
 })()
-import { getExpVariant, ExpGate } from './exp'
 
 /**
- * Start the chunks a signed-in cold open is about to need while React boots:
- * the workbench shell and, on the phone, the Claude candidate it mounts first.
- * Same module specifiers as the lazy() sites in src/exp, so the browser fetches
- * each once. Read-only checks here: getExpVariant() writes sessionStorage and
- * rewrites the hash, so it stays where it was, inside App.
+ * Start the chunks a signed-in cold open is about to need while React boots.
+ * Same module specifiers as the lazy() sites, so the browser fetches each once.
  */
 ;(() => {
   if (typeof window === 'undefined' || currentUserId() === null) return
-  if (/^#doc(\?|$)/.test(location.hash) || /^#exp\/stock\b/.test(location.hash)) return
-  try { if (!/^#exp\//.test(location.hash) && sessionStorage.getItem('exp_variant') === 'stock') return } catch { /* private mode */ }
+  if (/^#doc(\?|$)/.test(location.hash)) return
   void loadSupabase()
   void import('./providers')
-  // rebuild/shell: D is the default; the old shell only when its hash asks.
-  if (/^#exp\/(v2c?|brain-b)\b/.test(location.hash) && !dLandingHash(location.hash)) {
-    void import('./exp/v2c/Shell')
-    if (window.innerWidth < 1000) void import('./exp/brain/b')
-  } else {
-    void import('./d/Shell')
-  }
+  void import('./d/Shell')
 })()
 // DEV ONLY, see the bypass check in App() below. The `import.meta.env.DEV`
 // ternary (not just the render-site `if`) is required: `lazy(() =>
@@ -224,28 +191,15 @@ function routeFor(gate: 'blank' | 'login' | 'app'): ReactNode | null {
   // A SALES DOCUMENT IS A PAGE, NOT A PANEL. `#doc?slug=…&doc=…` paints the
   // document and nothing else — no rail, no phone chrome, no shell — because
   // the chips on the week's calls open it with target="_blank" and the point of
-  // the tab is to sit beside three other tabs on a call. Ahead of the
-  // experiment gate on purpose: the gate is sticky per session, and a document
-  // tab must not inherit whichever candidate the last hash chose.
+  // the tab is to sit beside three other tabs on a call. It comes ahead
+  // of the app shell on purpose.
   if (/^#doc(\?|$)/.test(location.hash)) {
     return <Suspense fallback={null}><SalesDoc /></Suspense>
   }
-  // Deploy decision 2026-08-02 ("apply, not additive"): the workbench — the
-  // faithful-revamp build the run verified — IS the app now. A load-time
-  // #exp/ hash still reaches any candidate; #exp/stock is the escape hatch to
-  // the pre-revamp shell.
-  // Every push, notification link and home-screen shortcut today's writers
-  // produce (`#exp/brain-b/...`, `#claude/voice`) lands in the matching D place
-  // on this build and never pins the tab to the old app (d/route.ts
-  // dLandingHash). Today's app stays one explicit link away (`app=today`).
+  // Direction D is the only app since 2026-12-25. Every push, notification link and
+  // home-screen shortcut still writes an old address (`#exp/brain-b/...`,
+  // `#claude/voice`); it lands in the matching D place (d/route.ts dLandingHash).
   const landing = dLandingHash(location.hash)
   if (landing) history.replaceState(null, '', landing)
-  const exp = getExpVariant()
-  if (exp === 'stock') return <Suspense fallback={null}><StockShell /></Suspense>
-  if (exp) return <ExpGate variant={exp} />
-  // Ivan picked finalist B, 2026-09-04 (goal run inbox-brain-app). #exp/v2 and
-  // #exp/brain-b stay reachable by hash.
-  // rebuild/shell (2026-09-27): Ivan picked direction D dark; on this branch D
-  // is the default app. `#exp/brain-b` still reaches today's app.
-  return <ExpGate variant="d" />
+  return <Suspense fallback={null}><ShellD /></Suspense>
 }

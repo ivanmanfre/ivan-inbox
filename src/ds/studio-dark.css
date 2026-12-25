@@ -242,6 +242,116 @@ html.inbox-native-dark .d-health {
   border-bottom: 1px solid rgba(245,183,73,.22);
   color: #F5B749;
 }
+/* Text on a button filled with the text colour: white in light, near-black here. */
+html.inbox-native-dark {
+  --ds-on-text: #12110F;
+}
+/* The Claude key stays a light button while its panel is open, so its label stays dark too. */
+html.inbox-native-dark[data-skin-on~='shell'] .d-desktop .d-nav .d-claude-key[aria-pressed='true'],
+html.inbox-native-dark[data-skin-on~='shell'] .d-desktop .d-nav .d-claude-key[aria-pressed='true'] .d-ico {
+  color: #12110F;
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) {
+  --b5-wash: rgba(243,239,230,.07);
+  --b5-wash-2: rgba(243,239,230,.12);
+  --b5-hair: rgba(243,239,230,.13);
+  --b5-card: var(--ds-surface-2);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dcl-chats {
+  --b5-card: var(--ds-surface-2);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-pn .d-nav a.d-on {
+  box-shadow: none;
+}
+
+/* Surfaces the light sheets paint with a fixed near-white. Their text follows the theme, so
+   without these it was near-white on near-white. Each selector repeats the light rule's own.
+   LinkedIn, X and email previews are left out: they set their own dark text. */
+html.inbox-native-dark[data-skin-on~='dms'] .dx-seats-thumb,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-seats-thumb > span,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-folders[data-dx-thumb]::before,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-folders:not([data-dx-thumb]) .dm-fd.dm-on {
+  background: var(--ds-surface-3);
+  box-shadow: var(--ds-shadow-sel);
+}
+html.inbox-native-dark[data-skin-on~='dms'] .dx-conv .dm-b-in .dm-b-body,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-card,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-list .dm-stale.dx-strip .d-btn {
+  background: var(--ds-surface-2);
+}
+html.inbox-native-dark[data-skin-on~='dms'] .dx-pane .dm-sum,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-conv .dm-ban,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-conv .dm-rest,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-strips .dm-ban,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-conv .dm-referral,
+html.inbox-native-dark[data-skin-on~='dms'] .dx-card .dm-bub-ed {
+  background: var(--ds-wash);
+}
+html.inbox-native-dark[data-skin-on~='dms'] .dx-conv .dm-ban:is(.dm-ban-hl, .dm-ban-warn),
+html.inbox-native-dark[data-skin-on~='dms'] .dx-strips .dm-ban:is(.dm-ban-warn, .dm-ban-hl) {
+  background: var(--ds-sev-attention-soft);
+}
+html.inbox-native-dark[data-skin-on~='content.calendar'] .cv2-cal :is(.cv2-mc-acts, .cv2-cc-more) :is(.cv2-more, .cv2-qa-b),
+html.inbox-native-dark[data-skin-on~='content.calendar'] .cv2-cc-more .cv2-more {
+  background: rgba(28,26,23,.92);
+}
+html.inbox-native-dark[data-skin-on~='content.calendar'] .cv2-cal :is(.cv2-mc-acts, .cv2-cc-more) :is(.cv2-more, .cv2-qa-b):hover {
+  background: var(--ds-surface-3);
+}
+html.inbox-native-dark[data-skin-on~='content.calendar'] .cv2-cell.cv2-tod,
+html.inbox-native-dark[data-skin-on~='content.calendar'] .cv2-cc-text .cv2-cc-t {
+  background: var(--ds-wash);
+}
+html.inbox-native-dark[data-skin-on~='content.lms'] .cv2-lm-more .cv2-more {
+  background: rgba(28,26,23,.92);
+}
+html.inbox-native-dark[data-skin-on~='content.review'] .cv2-grid .cv2-gp .cv2-li-empty {
+  background: var(--ds-wash);
+}
+html.inbox-native-dark[data-skin-on~='settings'] .ds4 .ds2-pair .d-key.ds2-pressed .d-face {
+  background: var(--ds-surface-3);
+  box-shadow: var(--ds-shadow-sel);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .d-psheet,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .d-bellp-phone,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .d-pn,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-dock,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-offline,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) :is(.po-dock, .d-sheet-bottom, .d-confirm-phone, .d-pn, .d-bellp-phone, .d-psheet, .d-toast) {
+  background: var(--ds-surface-1);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet :is(.dcl-runpop, .dcl-chip, .dcl-seg, .dcl-peek, .dcl-slash, .dcl-menu),
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-go.dcl-stop,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .hm4-matrix,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .hm4-phone .hm4-tasks,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-sys,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-sys.d-sys-crit,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-sev,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .op4 .d-failed .d-btn,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .op4 .ds-banner .d-btn,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-ck {
+  background: var(--ds-surface-2);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .op4-phone .op4-seats .ds-seg-marker,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-lens,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-pn .d-nav a.d-on,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .cn-more a:active {
+  background: var(--ds-surface-3);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dx-head,
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dm-dock.dx-dock {
+  background: rgba(20,19,17,.90);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off])[data-po-scrolled] .po-bar {
+  background: rgba(20,19,17,.90);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-app .dm-phone-thread .dm-sum {
+  background: var(--ds-wash);
+}
+html.inbox-native-dark[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .po-fade {
+  background: linear-gradient(rgba(16,15,13,0), rgba(16,15,13,.86) 55%);
+}
+
 html.inbox-native-dark ::-webkit-scrollbar { width: 8px; height: 8px; }
 html.inbox-native-dark ::-webkit-scrollbar-thumb { background: rgba(243,239,230,.18); border-radius: 4px; }
 html.inbox-native-dark ::-webkit-scrollbar-track { background: transparent; }

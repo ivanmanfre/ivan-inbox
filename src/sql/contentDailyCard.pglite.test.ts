@@ -48,11 +48,20 @@ const AT_11 = '2026-11-12T10:00:00Z'
 const DAY = '2026-11-12'
 const PASS = { verdict: 'PASS', score: 84 }
 
-async function setup() {
+// Making an empty database is most of the cost and some tests need 20 of them, so the schema is built once here and
+// every setup() loads its own copy.
+let built: Promise<Blob> | undefined
+async function build() {
   const db = new PGlite()
   await db.exec(schema)
   await db.exec(poland)
   await db.exec(migration)
+  const files = await db.dumpDataDir('none')
+  await db.close()
+  return files
+}
+async function setup() {
+  const db = new PGlite({ loadDataDir: await (built ??= build()) })
   await db.exec(`set test.uid = '11111111-1111-1111-1111-111111111111'`)
   return db
 }

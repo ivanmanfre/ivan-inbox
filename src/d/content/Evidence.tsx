@@ -28,9 +28,6 @@ export function qaIssues(feedback: string | null): string[] {
   return f.slice(i + 7).split('\n').map(x => x.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean)
 }
 
-const VERDICT: Record<string, string> = { PASS: 'Pass', QA_FAILED_HAND_REVIEW: 'Hand review', REVIEW: 'Review', FAIL: 'Fail' }
-export const verdictWord = (v: string | null | undefined) => (v ? VERDICT[v] ?? v.toLowerCase().replace(/_/g, ' ') : 'none')
-
 type Tab = 'qa' | 'art' | 'src' | 'log' | 'meta'
 
 /** Every evidence tab today's window carries (QA with the full register, Artifact, Source, Log with the note composer, Fields); the picked tab is remembered like today's (content.draftwindow). */

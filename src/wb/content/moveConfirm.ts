@@ -5,12 +5,13 @@ import { boardStateOf } from '../../lib/clientBoardState'
 // WHAT A CALENDAR MOVE REALLY DOES, said in the confirm.
 //
 // The move writes the date and nothing else. On Ivan's lane that is all it
-// is. On a client lane it is not: both client publishers (RISE and ARCH) post
+// is. On a client lane it is not: the client publishers (RISE and ARCH) post
 // any board-visible, unpublished row at review or scheduled once it has a
 // date (clientScheduleArmed). So dating a post that is already on the client's
 // board schedules it to go out, and the old confirm ("Status and board
 // visibility stay as they are") hid that. The write is unchanged; only the
-// words are.
+// words are. SwishDM joined on 2026-12-24: his publisher has posted since
+// 20 Oct, and only for posts already scheduled.
 // ---------------------------------------------------------------------------
 
 export type MoveConfirm = { title: string; message: string; confirmText: string }
@@ -21,10 +22,10 @@ type MoveRow = Pick<ContentDraft, 'client_id' | 'board_visible' | 'status' | 'pu
 export function movePublishesForClient(r: MoveRow | null | undefined): boolean {
   return !!r
     && !!r.client_id
-    && r.client_id !== 'swishdm'
     && r.board_visible === true
     && !r.published_at
-    && (r.status === 'review' || r.status === 'scheduled')
+    // Jonathan's publisher sends only status=scheduled, and a date does not change his status.
+    && (r.status === 'scheduled' || (r.status === 'review' && r.client_id !== 'swishdm'))
 }
 
 /**
@@ -44,6 +45,14 @@ export function moveConfirmCopy(r: MoveRow | null | undefined, day: string, time
           ? `${owner} has approved this on his panel, so it goes out on ${day} at ${time}.`
           : `It goes out on ${day} at ${time} once ${owner} approves it on his panel. Until then his publisher holds it.`,
         confirmText: 'Set the date',
+      }
+    }
+    // SwishDM: an approved, scheduled post goes out at the new time. His publisher still needs the board approval.
+    if (r!.client_id === 'swishdm') {
+      return {
+        title: 'Change when this posts?',
+        message: `This post is scheduled. Once approved on ${owner}’s board, it goes out on his LinkedIn on ${day} at ${time}.`,
+        confirmText: 'Change the time',
       }
     }
     return {

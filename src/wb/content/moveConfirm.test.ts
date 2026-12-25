@@ -24,6 +24,16 @@ describe('moveConfirmCopy: a date on a board post is a schedule', () => {
     expect(c.message).toContain('Mattan’s board')
   })
 
+  it('warns before moving a scheduled SwishDM post, which his publisher sends', () => {
+    const c = moveConfirmCopy(row({ client_id: 'swishdm', status: 'scheduled' }), 'Thu, Oct 1', '3:00 PM')
+    expect(c.confirmText).toBe('Change the time')
+    expect(c.message).toContain('goes out on his LinkedIn on Thu, Oct 1 at 3:00 PM')
+  })
+
+  it('keeps the plain move for a SwishDM post still in review: a date does not schedule it', () => {
+    expect(moveConfirmCopy(row({ client_id: 'swishdm' }), 'd', 't').confirmText).toBe('Move it')
+  })
+
   it('keeps the plain move for Ivan’s own posts', () => {
     const c = moveConfirmCopy(row({ client_id: null }), 'Tue, Sep 29', '9:00 AM')
     expect(c.confirmText).toBe('Move it')

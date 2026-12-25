@@ -36,10 +36,10 @@ describe('SwishDM client isolation', () => {
    await decideClientIdea('swish-idea','rejected','swishdm')
    expect(supabase.rpc).toHaveBeenCalledTimes(1)
  })
- it('keeps dates on Jonathan’s board from arming a disconnected publisher', () => {
+ it('treats a scheduled post on Jonathan’s board as one his publisher will send', () => {
    const row={id:'swish-post',client_id:'swishdm',status:'scheduled',board_visible:true,published_at:null,scheduled_at:'2026-10-16T12:00:00Z'}
-   expect(clientWillPublish(row)).toBe(false)
+   expect(clientWillPublish(row)).toBe(true)
    expect(stageOfLane(row as never,'swishdm')).toBe('review')
-   expect(movePublishesForClient(row)).toBe(false)
+   expect(movePublishesForClient(row)).toBe(true)
    expect(movePublishesForClient({...row,client_id:'risedtc'})).toBe(true)
  })

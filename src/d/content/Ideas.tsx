@@ -68,7 +68,6 @@ export function filtered(items: IdeaItem[], lane: Lane, f: FilterState): IdeaIte
     : applyFilters(items.map(i => i.client).filter((x): x is ClientIdea => !!x), CLIENT_IDEA_SPECS, f).map(i => i.id))
   return items.filter(i => keep.has(i.id))
 }
-export const PAGE = 40
 const Insights = lazy(() => import('./inputs/Inputs').then(m => ({ default: m.IdeaInsights })))
 function readPicks(): Record<Lane, IdeaItem[]> {
   return Object.fromEntries(LANES.map(l => { const r = readSwr<IdeaItem[]>(`content-idea-picks:${l}`); return [l, r && Date.now() - Date.parse(r.savedAt) < 86400000 && Array.isArray(r.payload) ? r.payload : []] })) as Record<Lane, IdeaItem[]>

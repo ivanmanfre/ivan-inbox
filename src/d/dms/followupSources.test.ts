@@ -65,3 +65,20 @@ it('an empty answer over a non-empty copy drops the copy, so the next open reads
   await readFollowupSources(FOLLOWUP_FRESH.mount)
   expect(rpc).toHaveBeenCalledTimes(3)
 })
+
+it('2026-12-24: the minute tick and an inbox land use the read in hand for 5 minutes, then ask again', async () => {
+  rpc.mockResolvedValue({ data: [src('p1')], error: null })
+  const t0 = Date.now()
+  await readFollowupSources(FOLLOWUP_FRESH.mount, t0)
+  for (let m = 1; m <= 4; m++) { await readFollowupSources(FOLLOWUP_FRESH.tick, t0 + m * 60_000); await readFollowupSources(FOLLOWUP_FRESH.land, t0 + m * 60_000) }
+  expect(rpc).toHaveBeenCalledTimes(1)
+  await readFollowupSources(FOLLOWUP_FRESH.tick, t0 + 5 * 60_000)
+  expect(rpc).toHaveBeenCalledTimes(2)
+})
+
+it('a background ask does not wait on a read that has hung for a minute', async () => {
+  rpc.mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce({ data: [src('p2')], error: null })
+  const t0 = Date.now()
+  void readFollowupSources(FOLLOWUP_FRESH.mount, t0)
+  expect((await readFollowupSources(FOLLOWUP_FRESH.tick, t0 + 60_000))[0].prospect.id).toBe('p2')
+})

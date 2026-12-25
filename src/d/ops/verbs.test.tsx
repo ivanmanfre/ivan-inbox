@@ -100,7 +100,11 @@ describe.each([OpsCard, CardV4])('Ops card verbs (%s)', Card => {
 })
 
 describe('Your list', () => {
-  const tasks = [row('task', 'ivan', 'First task'), { ...row('task', 'arch', 'Second task'), id: 't2' }]
+  // The list sorts newest first, so the times are fixed: two "now" stamps can land a millisecond apart.
+  const tasks = [
+    { ...row('task', 'ivan', 'First task'), created_at: '2026-01-02T10:00:00.000Z' },
+    { ...row('task', 'arch', 'Second task'), id: 't2', created_at: '2026-01-02T09:00:00.000Z' },
+  ]
   it('Done stamps the task without asking; remove and Clear all ask first', async () => {
     renderInFrame(<Tasks drafts={tasks} refresh={refresh} />, { hash: '#exp/d/ops' })
     fireEvent.click(document.querySelectorAll('[data-verb="tick"]')[0])
