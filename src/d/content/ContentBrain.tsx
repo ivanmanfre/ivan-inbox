@@ -1,7 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchDecisionHistory, fetchDraftSources, learnedFrom, sourceOf, type DecisionHistory, type DraftSourceRead, type SourceView } from '../../lib/brainPage'
-import { setBoardVisible, type ContentDraft } from '../../lib/content'
-import { useDConfirm } from '../ui/confirm'
+import { fetchDecisionHistory, fetchDraftSources, type DecisionHistory, type DraftSourceRead, type SourceView } from '../../lib/brainPage'
+import type { ContentDraft } from '../../lib/content'
 import { readEditorialDirection, type EditorialDirectionRead } from '../../lib/editorialDirection'
 import type { EditorialClient } from '../../lib/editorialTypes'
 import { fetchInputs, type InputsOutlier, type InputsPayload, type InputsState } from '../../lib/cb22'
@@ -9,124 +8,27 @@ import { fetchOutliers, putOutlierOnBoard, type OutlierRow, type OutliersPayload
 import { fetchPostAudience, type PostAudienceRow, type ReachRead } from '../../lib/reach'
 import { supabase } from '../../lib/supabase'
 import { readSwr, writeSwr } from '../../lib/swr'
-import { BRAIN_DROP_REASONS, reasonLabel, type SavedVerdict } from '../../lib/verdicts'
+import { reasonLabel, type SavedVerdict } from '../../lib/verdicts'
 import { ConfirmProvider } from '../../wb/chrome/ConfirmSheet'
 import { dHash } from '../route'
-import { useFrameMaybe } from '../shell/frame'
 import { Sheet } from '../ui/Sheet'
 import { Failed, Skeleton } from '../ui/states'
 import { useToast } from '../ui/toast'
-import { DAY_MS, LANES, LANE_NAME, OWNER, POSS, age, dayLabel, titleOf, type Lane } from './model'
-import type { WeekRead } from './useWeek'
-import { VerdictStrip } from './VerdictStrip'
-import { OutcomeRead } from './OutcomeRead'
+import { DAY_MS, LANE_NAME, OWNER, POSS, dayLabel, type Lane } from './model'
 import { foldText, laneOfRow } from './weekModel'
-import { giveReason, judge, markShown, useJudged } from './verdictStore'
 import './verdict.css'
 import './brain-page.css'
 
-// CONTENT BRAIN (run 51, 5 Oct; Astra's "one Content Brain page"). One page per account that opens on the
-// drafts waiting for review, newest first. Each card: the source on the left (the post's own text, or the
-// labelled example for a pattern-led idea; author, date, how it did against that author's usual) and the
-// draft on the right. Use = the existing Approve verdict (Ivan: approved, nothing publishes; Rise/Arch: the
-// verdict only, board unchanged). Edit = the existing open post and its editor (before/after kept as today).
-// Drop asks why first (chips or a sentence) and writes through the same verdict call, so every drop on this
-// page carries a reason. Below: what's working in the niche (the Outliers page's list), the seat's best posts,
-// then the recent decisions. Old planning views stay one link away; nothing was deleted.
+// The Content Brain parts that Plan, Review and the calendar use: sources, direction, niche ideas, best posts, recent decisions.
 
 const ClientDirectionPanel = lazy(() => import('../../wb/content/research/ResearchWorkspace').then(m => ({ default: m.ClientDirectionPanel })))
 
-const FIRST = 8
-const MAX_SOURCES = 60
-const CHIPS = [...BRAIN_DROP_REASONS, ['other', 'Other']] as const
 const VERDICT_WORD: Record<string, string> = { keep: 'Approved', edited: 'Approved after your edit', drop: 'Dropped' }
 
 /** Review's own rule (weekModel.buildNow): in review and unpublished; a Rise/Arch draft already on the client's board is his to decide. */
 export function waitsForReview(r: Pick<ContentDraft, 'status' | 'published_at' | 'client_id' | 'board_visible'>): boolean {
   const lane = laneOfRow(r)
   return !!lane && r.status === 'review' && !r.published_at && (lane === 'ivan' || r.board_visible !== true)
-}
-
-export function ContentBrain({ lane, setLane, read, verdicts, openId, onOpen, onChanged }: {
-  lane: Lane
-  setLane: (l: Lane) => void
-  read: WeekRead
-  verdicts: Map<string, SavedVerdict>
-  openId: string | null
-  onOpen: (id: string, lane: Lane) => void
-  onChanged: () => void
-}) {
-  const judged = useJudged()
-  const [all, setAll] = useState(false)
-  const waitingAll = useMemo(() => read.rows.filter(waitsForReview), [read.rows])
-  const counts = useMemo(() => Object.fromEntries(LANES.map(l => [l, waitingAll.filter(r => laneOfRow(r) === l && !verdicts.has(r.id) && !judged.has(r.id)).length])) as Record<Lane, number>, [waitingAll, verdicts, judged])
-  // Newest first. A draft with a saved verdict leaves; one judged in this session keeps its place as the strip.
-  const waiting = useMemo(() => waitingAll
-    .filter(r => laneOfRow(r) === lane && !verdicts.has(r.id))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at)), [waitingAll, lane, verdicts])
-  const shown = all ? waiting : waiting.slice(0, FIRST)
-  const ids = useMemo(() => waiting.slice(0, MAX_SOURCES).map(r => r.id), [waiting])
-  const sources = useSources(ids)
-  const own = usePostAudience(lane)
-
-  return (
-    <div className="cb" data-content-brain data-lane={lane}>
-      <div className="cb-top">
-        <div className="cn-wk2-chips" role="tablist" aria-label="Account">
-          {LANES.map(l => (
-            <button key={l} type="button" role="tab" aria-selected={l === lane} data-verb={`brain-lane-${l}`} onClick={() => setLane(l)}>
-              {LANE_NAME[l]}<b>{read.source === 'none' ? '…' : counts[l]}</b>
-            </button>
-          ))}
-        </div>
-        <DirectionLine lane={lane} />
-      </div>
-
-      <section className="cb-sec" aria-label="Ready to review">
-        <h2 className="cb-h"><b>Ready to review</b><span>{read.source === 'none' ? 'reading…' : `${counts[lane]} waiting · newest first`}</span>
-          <a href={dHash('content', 'now', lane === 'ivan' ? {} : { lane })}>All drafts →</a></h2>
-        <ReadState read={read} />
-        {read.source === 'none' && !read.settled ? <Skeleton lines={6} title={false} label="Reading the drafts" />
-          : read.source === 'none' && read.error ? <Failed what="the drafts" detail={read.error} onRetry={read.refresh} />
-            : waiting.length === 0 ? <p className="cb-empty">Nothing of {LANE_NAME[lane]}’s waits for review.</p>
-              : <>
-                {sources.error && <p className="cb-note" role="alert">Could not read the sources: {sources.error} <button type="button" onClick={sources.retry}>Retry</button></p>}
-                {shown.map(r => {
-                  const e = judged.get(r.id)
-                  if (e && !(e.phase === 'saved' && e.collapsed)) return <VerdictStrip key={r.id} e={e} chips={CHIPS} />
-                  if (e) return null
-                  return <DraftCard key={r.id} r={r} lane={lane} src={sourceOf(r, sources.map.get(r.id))} srcLoading={!sources.map.has(r.id) && sources.pending} open={r.id === openId} onOpen={() => onOpen(r.id, lane)} onChanged={onChanged} />
-                })}
-                {waiting.length > FIRST && <button type="button" className="cb-more" data-verb="brain-show-all" onClick={() => setAll(v => !v)}>{all ? `Show the newest ${FIRST}` : `Show all ${waiting.length}`}</button>}
-              </>}
-      </section>
-
-      <NicheIdeas lane={lane} />
-      <BestPosts lane={lane} own={own} />
-      <OutcomeRead lane={lane} />
-      <RecentDecisions lane={lane} verdicts={verdicts} />
-
-      <nav className="cb-links" aria-label="History and sources">
-        <div><b>Browse sources</b>
-          <a href={dHash('content', 'strategy', { lane, section: 'research' })}>Research library</a>
-          <a href={dHash('content', 'inputs', { lane })}>Outliers</a>
-          <a href={dHash('content', 'strategy', { lane, section: 'markets' })}>Markets</a>
-        </div>
-        <div><b>History and evidence</b>
-          <a href={dHash('content', 'strategy', { lane, section: 'this-week' })}>Saved weekly plans</a>
-          <a href={dHash('content', 'brain', { lane, view: 'patterns' })}>Patterns and benchmarks</a>
-          <a href={dHash('content', 'results', { lane })}>Results</a>
-          <a href={dHash('lanes', null, { sheet: 'outreach', for: lane })}>DM outreach results</a>
-        </div>
-      </nav>
-    </div>
-  )
-}
-
-function ReadState({ read }: { read: WeekRead }) {
-  if (read.source === 'cache') return <p className="cb-note" role="status">Saved copy{read.error ? <> · could not refresh: {read.error} <button type="button" onClick={read.refresh}>Retry</button></> : ' · refreshing…'}</p>
-  if (read.source === 'live' && read.error) return <p className="cb-note cb-bad" role="alert">Could not refresh: {read.error} <button type="button" onClick={read.refresh}>Retry</button></p>
-  return null
 }
 
 export function useSources(ids: string[]) {
@@ -144,84 +46,6 @@ export function useSources(ids: string[]) {
   }, [key, tick])
   // Pending = the read for the drafts on screen now has not answered yet (a newer list re-reads; the old map stays).
   return { map: state.map, pending: !state.error && !(state.key === key && state.loaded), error: state.error, retry: () => setTick(t => t + 1) }
-}
-
-function DraftCard({ r, lane, src, srcLoading, open, onOpen, onChanged }: {
-  r: ContentDraft; lane: Lane; src: SourceView; srcLoading: boolean; open: boolean; onOpen: () => void; onChanged: () => void
-}) {
-  const wide = useFrameMaybe()?.layout === 'desktop'
-  const [more, setMore] = useState(false)
-  const [why, setWhy] = useState(false)
-  const [chip, setChip] = useState<string | null>(null)
-  const [note, setNote] = useState('')
-  const ref = useRef<HTMLElement>(null)
-  const title = titleOf(r)
-  const confirm = useDConfirm()
-  const toast = useToast()
-  const [approving, setApproving] = useState(false)
-  const body = (r.post_body ?? '').trim()
-  const learning = learnedFrom(r, lane)
-  const fold = foldText(body, wide ? 9 : 6, wide ? 64 : 40)
-  const id = r.id
-  // Time to verdict starts when the card is half on screen (once per draft), as on Review.
-  useEffect(() => {
-    const el = ref.current
-    if (!el || typeof IntersectionObserver === 'undefined') { markShown(id); return }
-    const io = new IntersectionObserver(en => { if (en.some(x => x.isIntersecting)) { markShown(id); io.disconnect() } }, { threshold: 0.5 })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [id])
-  const use = async () => {
-    if (lane !== 'swishdm') { judge(id, 'keep', { reviewed: r, lane, title, onCommitted: onChanged }); return }
-    if (approving || !await confirm({ title: 'Put this on Jonathan’s board?', message: 'Jonathan sees this finished draft in his buffer for review. Nothing is scheduled or published.', confirmText: 'Put it on his board' })) return
-    setApproving(true)
-    try {
-      await setBoardVisible(id, true, r)
-      toast.show({ message: 'On Jonathan’s board.', sub: 'Jonathan decides from there. Nothing publishes.' })
-      onChanged(); window.dispatchEvent(new Event('wb-rows-changed'))
-    } catch (e) { toast.show({ message: e instanceof Error ? e.message : 'The draft could not go to the buffer.', tone: 'failed' }) }
-    finally { setApproving(false) }
-  }
-  const canDrop = !!chip || note.trim().length > 0
-  const drop = () => {
-    if (!canDrop) return
-    judge(id, 'drop', { lane, title, onCommitted: onChanged })
-    giveReason(id, chip ?? 'other', note.trim() || null)
-  }
-  return (
-    <article ref={ref} className={`cb-card${open ? ' cb-card-on' : ''}`} data-card-id={id} data-lane={lane}>
-      <SourceCol src={src} loading={srcLoading} />
-      <div className="cb-draft">
-        <div className="cb-lbl">Your draft<span>{LANE_NAME[lane]} · created {age(r.created_at)} ago{r.qa_verdict ? ` · QA ${String(r.qa_verdict).toLowerCase()}${r.qa_score ? ` ${r.qa_score}` : ''}` : ''}</span></div>
-        <button type="button" className="cb-title" data-verb="brain-open" onClick={onOpen}>{title}</button>
-        {body && <p className="cb-body">{(more ? body : fold.head).replace(/\n{3,}/g, '\n\n')}
-          {fold.folded && !more && <>{' '}<button type="button" className="cb-see" data-verb="brain-see-more" onClick={() => setMore(true)}>…see more</button></>}</p>}
-        {learning && <p className="cb-meta" data-learned-from>Learned from: {learning}</p>}
-        {!why ? (
-          <div className="cb-acts">
-            <button type="button" className="cb-key cb-use" data-verb="brain-use" disabled={approving} onClick={() => void use()}>{lane === 'swishdm' ? 'Approve → buffer' : 'Use'}</button>
-            <button type="button" className="cb-key" data-verb="brain-edit" onClick={onOpen}>Edit</button>
-            {lane !== 'swishdm' && <button type="button" className="cb-key cb-drop" data-verb="brain-drop" onClick={() => setWhy(true)}>Drop</button>}
-          </div>
-        ) : (
-          <form className="cb-why" aria-label="Why drop it" onSubmit={e => { e.preventDefault(); drop() }}>
-            <span className="cb-lbl">Why drop it?</span>
-            <div className="cb-chips" role="group" aria-label="Reason">
-              {BRAIN_DROP_REASONS.map(([slug, label]) => (
-                <button key={slug} type="button" data-verb="brain-reason" data-reason={slug} aria-pressed={chip === slug} onClick={() => setChip(c => c === slug ? null : slug)}>{label}</button>
-              ))}
-            </div>
-            <input type="text" value={note} maxLength={500} placeholder="Or say why in a few words" aria-label="Why, in your words" onChange={e => setNote(e.target.value)} />
-            <div className="cb-acts">
-              <button type="button" className="cb-key" data-verb="brain-drop-cancel" onClick={() => { setWhy(false); setChip(null); setNote('') }}>Cancel</button>
-              <button type="submit" className="cb-key cb-drop" data-verb="brain-drop-confirm" disabled={!canDrop}>Drop it</button>
-            </div>
-            <p className="cb-fine">{lane === 'ivan' ? 'Drop deletes the draft.' : `Drop deletes the draft from ${OWNER[lane]}’s queue.`} The reason is kept and the next weekly pick reads it. Undo for 5 seconds.</p>
-          </form>
-        )}
-      </div>
-    </article>
-  )
 }
 
 export function SourceCol({ src, loading }: { src: SourceView; loading: boolean }) {
@@ -304,10 +128,6 @@ export function useDirection(lane: Lane): DirectionState {
 /** The weekly policy when the seat has an adopted direction; null while reading or with none. */
 export function policyOf(st: DirectionState): Record<string, unknown> | null {
   return st.d?.status === 'active' ? (st.d.direction?.weekly_policy ?? null) as Record<string, unknown> | null : null
-}
-
-export function DirectionLine({ lane }: { lane: Lane }) {
-  return <DirectionView lane={lane} st={useDirection(lane)} />
 }
 
 export function DirectionView({ lane, st, weeklyTarget }: { lane: Lane; st: DirectionState; weeklyTarget?: number | null }) {

@@ -27,7 +27,6 @@ export const DROP_REASONS = [
   ['other', 'Other'],
   ['skip', 'Skip'],
 ] as const
-export type Reason = (typeof DROP_REASONS)[number][0]
 // The Content Brain page (run 51): a Drop there needs a reason, so no Skip. 'other' carries the free text.
 export const BRAIN_DROP_REASONS = [
   ['already_said', 'Already said'],
@@ -126,12 +125,4 @@ export async function readVerdicts(sinceIso: string | null = null): Promise<Save
   const { data, error } = await supabase.rpc('cb39_verdicts', { p_client: null, p_since: sinceIso })
   if (error) throw new Error(friendly(error.message))
   return ((data ?? []) as SavedVerdict[]).map(v => ({ ...v, reasons: v.reasons ?? [] }))
-}
-
-export type ToJudge = { total: number; by_lane: Partial<Record<'ivan' | 'risedtc' | 'arch' | 'swishdm', number>>; newest_release: string | null }
-export async function readToJudge(): Promise<ToJudge> {
-  const { data, error } = await supabase.rpc('cb39_to_judge', { p_client: null })
-  if (error) throw new Error(friendly(error.message))
-  const r = (data ?? {}) as Partial<ToJudge>
-  return { total: Number(r.total ?? 0), by_lane: r.by_lane ?? {}, newest_release: r.newest_release ?? null }
 }

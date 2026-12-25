@@ -16,7 +16,6 @@ export const DRAWER_W = 390
 export const DRAWER_COL = 398
 
 const RANK: Record<Tier, number> = { t4: 0, t3: 1, t2: 2, t1: 3 }
-export const tierRank = (t: Tier): number => RANK[t]
 
 function rawTier(w: number): Tier {
   return w >= TIER_FLOORS.t1 ? 't1' : w >= TIER_FLOORS.t2 ? 't2' : w >= TIER_FLOORS.t3 ? 't3' : 't4'

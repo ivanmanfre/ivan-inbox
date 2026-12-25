@@ -20,10 +20,6 @@ import { EmailCcField, EmailDraftEditor } from './EmailDraftEditor'
 
 const SCAN_DELIVERY_MODEL = 'rise_dm2_scan_delivery_v1'
 
-export function paras(text: string): string[] {
-  return text.split(/^[ \t]*-{3,}[ \t\r]*$|\n\n+/m).map(s => s.trim()).filter(Boolean)
-}
-
 function legPipe(t: Thread): string {
   const c = t.companionDraft ? messageChannel(t.companionDraft) : null
   return c === 'email' ? ' + email' : c === 'inmail' ? ' + InMail' : c ? ' + DM' : ''

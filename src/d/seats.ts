@@ -13,11 +13,9 @@ export const SEATS: readonly Seat[] = visibleOnly(ALL_SEATS)
 
 /** Studio seats: Ivan's offer sent from a teammate's own LinkedIn seat (Anna, Leah). Same lane rules. */
 export type StudioSeat = 'anna' | 'leah'
-export const STUDIO_SEATS: readonly StudioSeat[] = ['anna', 'leah']
 export const isStudioSeat = (s: string | null | undefined): s is StudioSeat => s === 'anna' || s === 'leah'
 /** First name and full name of a studio seat's person. */
 export const STUDIO_NAME: Record<StudioSeat, string> = { anna: 'Anna', leah: 'Leah' }
-export const STUDIO_FULL_NAME: Record<StudioSeat, string> = { anna: 'Anna Sol Manfredi', leah: 'Leah McMichael' }
 
 /** Outreach eligibility is separate from the content/measurement registry. */
 export const outreachSeats = (lanes: readonly { client_id: string }[]): Seat[] => SEATS.filter(s => isStudioSeat(s) || lanes.some(l => l.client_id === s))
@@ -42,8 +40,6 @@ export function seatOf(clientId: string | null | undefined): Seat | null {
 
 /** A per-seat number that may not be known. null = the read failed or has not landed. */
 export type SeatNumbers = Record<Seat, number | null>
-
-export const UNKNOWN_SEATS: SeatNumbers = { ivan: null, risedtc: null, arch: null, swishdm: null, anna: null, leah: null }
 
 // PostgREST `or` filter for one seat. Ivan's rows are NULL on older writes and
 // 'ivan' in the view; both are his, nothing else is. Rise also has a legacy 'rise'.

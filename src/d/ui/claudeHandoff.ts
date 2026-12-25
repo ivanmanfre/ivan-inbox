@@ -29,10 +29,6 @@ export function clearClaudeHandoff(): void {
   for (const f of subs) f()
 }
 
-export function readClaudeHandoff(): ClaudeHandoff | null {
-  return current
-}
-
 export function useClaudeHandoff(): ClaudeHandoff | null {
   return useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => current, () => null)
 }

@@ -614,25 +614,6 @@ export function readCache(): TodayCache | null {
   }
 }
 
-// ---------- inline approve support ----------
-// The Drafts screen stamps the thread's existing unipile_chat_id on the row it
-// approves (threadChatId, lib/inbox.ts) so the sender appends to the existing
-// chat instead of creating one — creating fails with 422 for non-connections.
-// Today's inline Approve has no loaded thread, so it looks the id up first and
-// hands it to the SAME approveDraft write path. Null is fine: that's exactly
-// what a thread with no chat id passes.
-export async function fetchThreadChatId(prospect_id: string): Promise<string | null> {
-  const { data, error } = await supabase.from('inbox_messages_v')
-    .select('unipile_chat_id,created_at')
-    .eq('prospect_id', prospect_id)
-    .not('unipile_chat_id', 'is', null)
-    .order('created_at', { ascending: false })
-    .limit(1)
-  if (error) return null
-  const row = (data ?? [])[0] as { unipile_chat_id?: string | null } | undefined
-  return row?.unipile_chat_id ?? null
-}
-
 // ---------- replies (campaign / inbound health) ----------
 // Client-side only: the same inbox view the rest of the app reads, narrowed to
 // inbound rows in the last 7 days. No edge-fn change, no new write path.

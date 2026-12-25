@@ -295,7 +295,6 @@ export function makeNodeHoverDrawer(theme: OrbitTheme) {
 // ─── spotlight + fx overlay (sparks, pulses, ripples, chords, streaks) ────
 
 export interface OverlayPoint { id: string; pt: LayoutPoint; recentFresh: boolean }
-export interface OverlayEdge { key: string; from: LayoutPoint; to: LayoutPoint; recent: boolean }
 
 export interface DrawLiveOverlayParams {
   ctx: CanvasRenderingContext2D;
