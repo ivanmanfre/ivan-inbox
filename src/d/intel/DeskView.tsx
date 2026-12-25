@@ -4,12 +4,13 @@ import { dHash } from '../route'
 import { useFrameMaybe } from '../shell/frame'
 import { Btn } from '../ui/Key'
 import { CardRow } from './CardRow'
-import { cardCount, copiedToast, copyForPass, deskLead, groupRows, passDate, passRows } from './deskModel'
+import { cardCount, copiedToast, copyForPass, groupRows, passDate, passRows } from './deskModel'
 import type { DeskSnap, IntelRow } from './types'
 import './desk.css'
 
-// D · INTEL, THE DESK. The cards the daily check picked for Ivan, then what the last pass found, then two folds:
-// what Claude still owes and what was checked and closed this week. Newest first, no rank, no pick, no write.
+// D · INTEL, THE DESK. Waiting on Ivan first, then what the daily check picked for him (with a clear link
+// when new cards are still waiting for a check), then lines to hand off, then collapsed folds for the agent
+// backlog, the last manual pass, and closed history. Newest first, no rank, no pick, no write.
 // A group or a fold with nothing in it is not drawn, and no count on this page ever reads 0.
 // The groups and their rows come from intel_desk_v1 as they are (deskModel.groupRows); nothing is re-sorted here.
 // "Waiting on you" is drawn only when a recorded check names Ivan (group yours has rows).
@@ -65,7 +66,6 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
 
   const c = snap.counts
   const date = passDate(snap)
-  const lead = deskLead(snap)
   const yours = [...g.yours.fresh, ...g.yours.stale]
   const last = [...g.last.fresh, ...g.last.stale]
   const lines = [...g.lines.fresh, ...g.lines.stale]
@@ -90,10 +90,13 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
         ? <Rows rows={g.new.fresh} openId={openId} onOpen={onOpen} />
         : <p className="itd-none">{daily ? 'No checked cards right now.' : 'No new cards since the last pass.'}</p>}
       {!!c.waiting && (
-        <p className="itd-none">{cardCount(c.waiting)} waiting for a check. <a className="its-link" href={dHash('intel', null, { view: 'library', status: 'unchecked' })}>See them in the Library</a></p>
+        <p className="itd-wait">
+          <span>{cardCount(c.waiting)} waiting for a check.</span>
+          <a className="its-link" href={dHash('intel', null, { view: 'library', status: 'unchecked' })}>See them in the Library</a>
+        </p>
       )}
       {nOlder > 0 && (
-        <Fold expanded label={`${nOlder} older, never checked`}>
+        <Fold label={`${nOlder} older, never checked`}>
           <Rows rows={g.new.stale} openId={openId} onOpen={onOpen} showDate />
         </Fold>
       )}
@@ -101,13 +104,18 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
   )
 
   // No pass yet: there is no last pass to draw, and the New group alone carries the empty line.
+  const lastLabel = [
+    date ? `Last pass · ${date}` : 'Last pass',
+    nPass > 0 ? `${cardCount(nPass)} checked` : '',
+  ].filter(Boolean).join(' · ')
   const groupLast = snap.last_pass && (
-    <section key="last" className="itd-g itd-g-last" aria-label="From the last pass">
-      <Head title="From the last pass" sub={nPass > 0 ? `${date}: ${cardCount(nPass)} checked.` : `${date}.`} />
-      {last.length > 0
-        ? <Rows rows={last} openId={openId} onOpen={onOpen} />
-        : <p className="itd-none">The last pass left nothing open and built nothing.</p>}
-    </section>
+    <div key="last" className="itd-g-last">
+      <Fold label={lastLabel}>
+        {last.length > 0
+          ? <Rows rows={last} openId={openId} onOpen={onOpen} />
+          : <p className="itd-none">The last pass left nothing open and built nothing.</p>}
+      </Fold>
+    </div>
   )
 
   const [plain, setPlain] = useState(false)
@@ -152,18 +160,7 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
           </section>
         )}
 
-        {lead === 'new' ? [groupNew, groupLast] : [groupLast, groupNew]}
-
-        {nOwed > 0 && (
-          <Fold expanded label={`Follow-ups · ${nOwed}`}>
-            <Rows rows={g.owed.fresh} openId={openId} onOpen={onOpen} />
-            {nOwedStale > 0 && (
-              <Fold expanded inner label={`${nOwedStale} older than 14 days`}>
-                <Rows rows={g.owed.stale} openId={openId} onOpen={onOpen} />
-              </Fold>
-            )}
-          </Fold>
-        )}
+        {groupNew}
 
         {lines.length > 0 && (
           <section className="itd-g itd-g-lines" aria-label="Lines to hand off">
@@ -171,6 +168,19 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
             <Rows rows={lines} openId={openId} onOpen={onOpen} />
           </section>
         )}
+
+        {nOwed > 0 && (
+          <Fold label={`Agent backlog · ${nOwed}`}>
+            <Rows rows={g.owed.fresh} openId={openId} onOpen={onOpen} />
+            {nOwedStale > 0 && (
+              <Fold inner label={`${nOwedStale} older than 14 days`}>
+                <Rows rows={g.owed.stale} openId={openId} onOpen={onOpen} />
+              </Fold>
+            )}
+          </Fold>
+        )}
+
+        {groupLast}
 
         {nClosed > 0 && (
           <Fold label={`Checked and closed this week: ${nClosed}.${nBuilt > 0 ? ` ${nBuilt} built.` : ''}`}>

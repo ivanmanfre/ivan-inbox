@@ -12,6 +12,8 @@
 
 .itd-rows{list-style:none;margin:0;padding:0;min-width:0}
 .itd-none{margin:0;padding:14px 12px;font:400 13px var(--f);color:var(--t3)}
+.itd-wait{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:8px 0 0;padding:10px 12px;border:1px solid var(--line2);border-radius:var(--r1);background:var(--p1);font:400 13px var(--f);color:var(--t2)}
+.itd-wait .its-link{font-weight:500;color:var(--t1);white-space:nowrap}
 
 /* A fold: one dashed line, shut at first. Open, it turns solid and its rows sit under it. */
 .itd-fold{min-width:0;margin-top:12px}
@@ -28,6 +30,7 @@
 .itd-phone .itd-tools{padding-top:8px}
 .itd-phone .itd-tools .d-btn{width:100%;height:44px;justify-content:center}
 .itd-phone .itd-foldk{min-height:44px}
+.itd-phone .itd-wait{min-height:44px}
 .itd-phone .itd-h{padding-left:4px;padding-right:4px}
 .itd-phone .itd-none{padding-left:4px;padding-right:4px}
 

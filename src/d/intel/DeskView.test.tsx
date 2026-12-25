@@ -27,14 +27,14 @@ const chips = (c: Element) => [...c.querySelectorAll('.itr-chip')].map(x => x.te
 afterEach(() => cleanup())
 
 describe('Desk on the day-one fixture (T2)', () => {
-  it('draws New first, then From the last pass, and no group for Ivan or for lines', () => {
+  it('draws New first with Last pass folded, and no group for Ivan or for lines', () => {
     const { container } = desk(dayOneDesk)
-    expect(heads(container)).toEqual(['New since the pass of 11 Dec', 'From the last pass'])
+    expect(heads(container)).toEqual(['New since the pass of 11 Dec'])
     expect(container.textContent).not.toContain('Waiting on you')
     expect(container.textContent).not.toContain('Lines to hand off')
     expect(container.querySelector('.itd-g-new .itd-h i')!.textContent).toBe('8')
     expect(container.querySelector('.itd-g-new .itd-h p')!.textContent).toBe('The feed kept these. Nobody has checked them yet.')
-    expect(container.querySelector('.itd-g-last .itd-h p')!.textContent).toBe('11 Dec: 12 cards checked.')
+    expect(screen.getByRole('button', { name: /Last pass · 11 Dec · 12 cards checked/ })).toBeTruthy()
   })
 
   it('shows the 8 new cards newest first, video rows with a thumbnail', () => {
@@ -47,24 +47,32 @@ describe('Desk on the day-one fixture (T2)', () => {
     for (const t of thumbs) expect(t.src).toContain('i.ytimg.com')
   })
 
-  it('shows every open group on arrival and keeps closed history folded', () => {
+  it('keeps secondary sections folded on arrival and expands them on click', () => {
     const { container } = desk(dayOneDesk)
-    expect(folds(container)).toEqual(['12 older, never checked', 'Follow-ups · 8', '3 older than 14 days', 'Checked and closed this week: 9.'])
-    expect([...container.querySelectorAll('.itd-foldk')].map(b => b.getAttribute('aria-expanded'))).toEqual(['true','true','true','false'])
-    expect(container.querySelectorAll('.itr-row')).toHaveLength(31)
+    expect(folds(container)).toEqual([
+      '12 older, never checked',
+      'Agent backlog · 8',
+      'Last pass · 11 Dec · 12 cards checked',
+      'Checked and closed this week: 9.',
+    ])
+    expect([...container.querySelectorAll('.itd-foldk')].map(b => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false'])
+    expect(container.querySelectorAll('.itr-row')).toHaveLength(8)
+    fireEvent.click(screen.getByRole('button', { name: /12 older, never checked/ }))
     const rows = [...container.querySelectorAll('.itd-g-new .itd-foldb .itr-row')]
     expect(rows).toHaveLength(12)
     for (const r of rows) expect(r.querySelector('.itr-age')!.textContent).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/)
+    fireEvent.click(screen.getByRole('button', { name: /Agent backlog · 8/ }))
     const owed = container.querySelectorAll('.itd-fold')[1]
-    expect(owed.querySelectorAll('.itr-row')).toHaveLength(7)
-    fireEvent.click(screen.getByRole('button', { name: /3 older than 14 days/ }))
     expect(owed.querySelectorAll('.itr-row')).toHaveLength(4)
-    fireEvent.click(screen.getByRole('button', { name: /Follow-ups · 8/ }))
+    fireEvent.click(screen.getByRole('button', { name: /3 older than 14 days/ }))
+    expect(owed.querySelectorAll('.itr-row')).toHaveLength(7)
+    fireEvent.click(screen.getByRole('button', { name: /Agent backlog · 8/ }))
     expect(owed.querySelectorAll('.itr-row')).toHaveLength(0)
   })
 
-  it('the two built rows of the last pass are on screen with no tap and read "Built (from notes)"', () => {
+  it('the two built rows of the last pass appear when Last pass is opened and read "Built (from notes)"', () => {
     const { container } = desk(dayOneDesk)
+    fireEvent.click(screen.getByRole('button', { name: /Last pass · 11 Dec/ }))
     const last = container.querySelector('.itd-g-last')!
     expect(last.querySelectorAll('.itr-row')).toHaveLength(4)
     expect(chips(last)).toEqual(['Built (from notes)', 'Built (from notes)', 'Tested, no', 'Test owed'])
@@ -73,6 +81,10 @@ describe('Desk on the day-one fixture (T2)', () => {
 
   it('has no vote, pick or write control: nothing is named Useful, Noise, Mute or Done (T7)', () => {
     const { container } = desk(dayOneDesk)
+    fireEvent.click(screen.getByRole('button', { name: /12 older, never checked/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Agent backlog · 8/ }))
+    fireEvent.click(screen.getByRole('button', { name: /3 older than 14 days/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Last pass · 11 Dec/ }))
     fireEvent.click(screen.getByRole('button', { name: /Checked and closed/ }))
     expect(container.querySelectorAll('.itr-row')).toHaveLength(dayOneDesk.rows.length)
     const names = [...container.querySelectorAll('button, a, input, [role]')].map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim())
@@ -93,7 +105,7 @@ describe('Desk with the daily check (db/20261223)', () => {
     expect(g.querySelector('.itr-line')!.textContent).toBe('We sent 40 notes last week and 3 name the trigger.\nNext: Name the trigger in the next 20 notes')
     expect(container.textContent).not.toContain('Nobody has checked')
     const link = screen.getByRole('link', { name: 'See them in the Library' })
-    expect(link.parentElement!.textContent).toBe('7 cards waiting for a check. See them in the Library')
+    expect(link.parentElement!.textContent).toBe('7 cards waiting for a check.See them in the Library')
     expect(link.getAttribute('href')).toBe('#exp/d/intel?view=library&status=unchecked')
   })
   it('says so when no checked card is there, and draws no zero', () => {
@@ -227,8 +239,9 @@ describe('No zero rows', () => {
       rows: dayOneDesk.rows.filter(r => r.group !== 'owed' || r.stale),
     }
     const { container } = desk(allOld)
-    expect(folds(container)).toContain('Follow-ups · 3')
+    expect(folds(container)).toContain('Agent backlog · 3')
     expect(container.textContent).not.toMatch(/Claude owes 0/)
+    fireEvent.click(screen.getByRole('button', { name: /Agent backlog · 3/ }))
     expect(screen.getByRole('button', { name: /3 older than 14 days/ })).toBeTruthy()
   })
   it('a stale item that names Ivan is counted in "Waiting on you", never 0', () => {
@@ -251,17 +264,17 @@ describe('No zero rows', () => {
     expect(container.textContent).not.toContain('Lines to hand off')
     expect(container.textContent).not.toContain('closed this week')
   })
-  it('one card checked reads "1 card checked."', () => {
+  it('one card checked reads "1 card checked"', () => {
     const s: DeskSnap = { ...dayOneDesk, last_pass: { ...dayOneDesk.last_pass!, n_cards: 1 } }
-    const { container } = desk(s)
-    expect(container.querySelector('.itd-g-last .itd-h p')!.textContent).toBe('11 Dec: 1 card checked.')
+    desk(s)
+    expect(screen.getByRole('button', { name: /Last pass · 11 Dec · 1 card checked/ })).toBeTruthy()
   })
-  it('the older not-checked cards show as a count with the fold open, also when nothing newer came in', () => {
+  it('the older not-checked cards show as a folded count, also when nothing newer came in', () => {
     const onlyOlder: DeskSnap = { ...dayOneDesk, counts: { ...dayOneDesk.counts, new: 0 }, rows: dayOneDesk.rows.filter(r => r.group !== 'new' || r.stale) }
     const { container } = desk(onlyOlder)
     expect(heads(container)[0]).toBe('New since the pass of 11 Dec')
     expect(folds(container)[0]).toBe('12 older, never checked')
-    expect(container.querySelector('.itd-foldk')!.getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('.itd-foldk')!.getAttribute('aria-expanded')).toBe('false')
     expect(container.querySelector('.itd-g-new .itd-h i')).toBeNull()
   })
   it('the closed fold says how many were built', () => {
@@ -274,9 +287,10 @@ describe('No zero rows', () => {
 })
 
 describe('Desk after a live pass, and with nothing at all', () => {
-  it('Waiting on you leads only because a check names Ivan; the last pass comes before the empty New group', () => {
+  it('Waiting on you leads, followed by New and Lines, while Last pass stays folded', () => {
     const { container } = desk(afterPassDesk)
-    expect(heads(container)).toEqual(['Waiting on you', 'From the last pass', 'New since the pass of 12 Dec', 'Lines to hand off'])
+    expect(heads(container)).toEqual(['Waiting on you', 'New since the pass of 12 Dec', 'Lines to hand off'])
+    expect(screen.getByRole('button', { name: /Last pass · 12 Dec/ })).toBeTruthy()
     const yours = container.querySelector('.itd-g-yours')!
     expect(yours.querySelector('.itd-h p')!.textContent).toBe('A check names you. Say it in chat.')
     expect(yours.querySelectorAll('.itr-row')).toHaveLength(afterPassDesk.rows.filter(r => r.group === 'yours').length)
@@ -292,16 +306,17 @@ describe('Desk after a live pass, and with nothing at all', () => {
     expect(container.querySelectorAll('.itr-row')).toHaveLength(0)
   })
 
-  it('a pass that left nothing open says so', () => {
+  it('a pass that left nothing open says so when expanded', () => {
     const quiet: DeskSnap = { ...dayOneDesk, rows: dayOneDesk.rows.filter(r => r.group !== 'last'), counts: { ...dayOneDesk.counts, last: 0 } }
     const { container } = desk(quiet)
+    fireEvent.click(screen.getByRole('button', { name: /Last pass · 11 Dec/ }))
     expect(container.querySelector('.itd-g-last .itd-none')!.textContent).toBe('The last pass left nothing open and built nothing.')
   })
 
   it('phone draws the same groups', () => {
     const { container } = desk(dayOneDesk, { layout: 'phone' })
     expect(container.querySelector('.itd-phone')).not.toBeNull()
-    expect(heads(container)).toEqual(['New since the pass of 11 Dec', 'From the last pass'])
+    expect(heads(container)).toEqual(['New since the pass of 11 Dec'])
   })
 })
 
