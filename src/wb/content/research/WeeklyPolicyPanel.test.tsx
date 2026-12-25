@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { EditorialClient } from '../../../lib/editorialTypes'
 import { WeeklyPolicyPanel } from './WeeklyPolicyPanel'
 
@@ -44,6 +44,8 @@ describe('editable weekly policy through the actual direction adapter', () => {
     render(<WeeklyPolicyPanel lane="ivan" client={client} onDirtyChange={onDirtyChange} />)
     await screen.findByText(/Current direction v1/)
     if (advanced) fireEvent.click(screen.getByRole('button', { name: 'Show objectives and evidence' }))
+    // The text can be on screen before each field's first effect has run; that effect would reset what is typed here.
+    await act(async () => {})
     const topics = screen.getByLabelText(label)
     topics.focus()
     fireEvent.change(topics, { target: { value: 'Synthetic new topic\nSecond synthetic topic' } })
