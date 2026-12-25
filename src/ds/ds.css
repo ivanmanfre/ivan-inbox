@@ -1064,6 +1064,7 @@ body :focus-visible{
   position:absolute; z-index:var(--ds-z-popover);
   min-width:200px; max-width:340px;
   padding:var(--ds-s2);
+  transform-origin:top left;
   background:var(--ds-surface-2);
   border-radius:var(--ds-r3);
   box-shadow:var(--ds-shadow-float);

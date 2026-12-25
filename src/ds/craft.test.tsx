@@ -7,14 +7,14 @@ import { Sheet } from './Sheet'
 afterEach(() => cleanup())
 
 describe('Popover', () => {
-  it('defaults transformOrigin to top left and honors explicit origin or style', () => {
+  it('leaves transformOrigin to CSS by default and honors explicit origin or style', () => {
     const { rerender } = render(
       <Popover open label="Menu">
         <PopoverItem>Open</PopoverItem>
       </Popover>,
     )
     const menu = screen.getByRole('menu', { name: 'Menu' })
-    expect(menu.style.transformOrigin).toBe('top left')
+    expect(menu.style.transformOrigin).toBe('')
 
     rerender(
       <Popover open label="Menu" origin="top right">
@@ -24,7 +24,7 @@ describe('Popover', () => {
     expect(screen.getByRole('menu', { name: 'Menu' }).style.transformOrigin).toBe('top right')
 
     rerender(
-      <Popover open label="Menu" style={{ transformOrigin: 'bottom center' }}>
+      <Popover open label="Menu" origin="top right" style={{ transformOrigin: 'bottom center' }}>
         <PopoverItem>Open</PopoverItem>
       </Popover>,
     )

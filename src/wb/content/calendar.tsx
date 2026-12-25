@@ -598,7 +598,7 @@ function AnchoredPanel({ anchorEl, avoidEl, onDismiss, label, children }: {
       data-side={pos?.side ?? 'below'}
       style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
     >
-      <Popover open label={label} className="a-ct-tip">{children}</Popover>
+      <Popover open origin={pos?.side === 'above' ? 'bottom left' : 'top left'} label={label} className="a-ct-tip">{children}</Popover>
     </div>,
     host,
   )
