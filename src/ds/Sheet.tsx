@@ -24,6 +24,7 @@ function SheetInner({ onClose, title, sub, foot, grip = true, className, childre
 
   const startDrag = (e: PointerEvent) => {
     if ((e.target as HTMLElement | null)?.closest('button,a,input,textarea,select,[role="button"]')) return
+    if (e.pointerType === 'mouse' && e.button === 0) e.preventDefault()
     dragControls.start(e)
   }
 

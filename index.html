@@ -22,7 +22,7 @@
     <meta name="apple-mobile-web-app-title" content="Inbox" />
     <title>Inbox</title>
     <style>html,body{background:#100F0D}html[data-pre-appearance="light"],html[data-pre-appearance="light"] body{background:#FAF9F7}</style>
-    <script>try{var r=document.documentElement;if(!r.classList.contains('brief-native')&&localStorage.getItem('inbox-appearance')==='light'){r.dataset.preAppearance='light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content='#FAF9F7'}}catch{}</script>
+    <script>try{var r=document.documentElement;if(!r.classList.contains('brief-native')&&!r.classList.contains('inbox-native-ios')&&navigator.userAgent.indexOf('DailyBrief/')<0&&localStorage.getItem('inbox-appearance')==='light'){r.dataset.preAppearance='light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content='#FAF9F7'}}catch{}</script>
   </head>
   <body>
     <div id="root"></div>
