@@ -66,16 +66,22 @@ async function fetchFollowupSources(): Promise<FollowupSource[]> {
 // on every window focus: 3 reads / 6.3 MB in 90 s of sitting on DMs. One shared read now: concurrent
 // asks share the request in flight, an ask answered by a read younger than its `fresh` window gets
 // that read, and the first open of a visit paints the last read of this session (lib/pageMemo).
-// The schedule is still never older than ~60 s while DMs is open (the minute tick asks for 55 s).
+// 2026-12-24: the answer is now ~3.7 MB (753 KB gzip), so reading it every minute cost ~45 MB an hour on an open
+// screen. The minute tick still runs and still works out what is due by now, but from the read in hand; the server
+// is asked again once that read is 5 minutes old. A person who answered or was messaged leaves the list at once
+// either way (upcomingItems checks the conversation itself). A verb's own land keeps the old 20 s window; a dated
+// verb, Retry and pull always read (force).
 // Never a failure, never an empty list over a known non-empty one (that copy is dropped instead).
-export const FOLLOWUP_FRESH = { mount: 60_000, land: 20_000, tick: 55_000, focus: 30_000, force: 0 } as const
+export const FOLLOWUP_FRESH = { mount: 60_000, verb: 20_000, land: 300_000, tick: 295_000, focus: 30_000, force: 0 } as const
+/** A read still in flight after this long may be lost: the next background ask starts its own. */
+const FOLLOWUP_JOIN_MS = 55_000
 const FOLLOWUP_MEMO = 'dms:followup-sources'
 let followupInFlight: { p: Promise<FollowupSource[]>; at: number } | null = null
 /** `fresh` 0 (the default, every explicit reload) always starts a new read: a verb's write must be in it. */
 export function readFollowupSources(fresh: number = FOLLOWUP_FRESH.force, now: number = Date.now()): Promise<FollowupSource[]> {
   const window_ = Number.isFinite(fresh) && fresh > 0 ? fresh : 0
   if (window_ > 0) {
-    if (followupInFlight && now - followupInFlight.at < window_) return followupInFlight.p
+    if (followupInFlight && now - followupInFlight.at < Math.min(window_, FOLLOWUP_JOIN_MS)) return followupInFlight.p
     const hit = recall<FollowupSource[]>(FOLLOWUP_MEMO, now)
     if (hit && now - hit.at < window_) return Promise.resolve(hit.value)
   }
@@ -137,10 +143,16 @@ export function useDmsData() {
   // A land of the inbox (a message moved) re-reads; the loadedAt already there when the page mounted does
   // not (the mount read above covers it: it was the second 2 MB read of every open).
   const landSeen = useRef(inbox.loadedAt)
+  // Set by a verb's refresh: the next land carries his own write, so the schedule is read for it too.
+  const verbLand = useRef(false)
+  const inboxRefresh = inbox.refresh, inboxRefreshChanged = inbox.refreshChanged
+  const refreshList = useCallback(() => { verbLand.current = true; inboxRefresh() }, [inboxRefresh])
+  const refreshChanged = useCallback((pids: readonly string[]) => { verbLand.current = true; inboxRefreshChanged(pids) }, [inboxRefreshChanged])
   useEffect(() => {
     if (!inbox.loadedAt || inbox.loadedAt === landSeen.current) return
     landSeen.current = inbox.loadedAt
-    reloadDated(FOLLOWUP_FRESH.land)
+    reloadDated(verbLand.current ? FOLLOWUP_FRESH.verb : FOLLOWUP_FRESH.land)
+    verbLand.current = false
   }, [inbox.loadedAt, reloadDated])
   const [agentRaw, reloadAgent] = useSide(readAgent)
   const agent: AgentSide = useMemo(() => {
@@ -195,7 +207,7 @@ export function useDmsData() {
     threads, loading: inbox.loading, error: inbox.error, loadedAt: inbox.loadedAt, priorityAt: inbox.priorityAt, fromCache: inbox.fromCache, cachedAt: inbox.cachedAt,
     // refreshList: the whole view (pull, Retry, a verb kept on the whole read). refreshChanged: a verb's own
     // conversations plus a changed-since sweep (hooks/useInbox, 2026-12-12 N1).
-    refreshList: inbox.refresh, refreshChanged: inbox.refreshChanged, refreshAll, patch, solved: inbox.solved,
+    refreshList, refreshChanged, refreshAll, patch, solved: inbox.solved,
     cameBack: { ...cameRaw, rows: cameBack }, dropCameBack: (pid: string) => editCame(r => r.filter(c => c.prospect_id !== pid)), reloadCame,
     ownerEngagers, reloadOwners, dropOwnerEngager: (card: OwnerEngagerCard) => editOwners(r => r.filter(c => c.tenant !== card.tenant || c.profile_id !== card.profile_id)),
     strangers, scanDays, interestRanks, warm, viewSeen, dropWarm: (pid: string) => editWarm(r => r.filter(c => c.prospect_id !== pid)), reloadWarm,
