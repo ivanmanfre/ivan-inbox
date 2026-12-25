@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor } from '@testing-library/react'
+import { cleanup, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { renderInFrame } from '../test-utils'
 import { AnswerRow, N } from './AnswerRow'
-import { NotBuilt } from './NotBuilt'
 import { SeatCounts, SeatTrio } from './SeatCounts'
 import { Key } from './Key'
 
@@ -48,13 +47,5 @@ describe('Key', () => {
     const k = document.querySelector('[data-verb="approve"]')!
     expect(k.className).toContain('d-key-p')
     expect(k.textContent).toBe('Approvea')
-  })
-})
-
-describe('NotBuilt', () => {
-  it('says so honestly and links today\'s page', () => {
-    renderInFrame(<NotBuilt place="ops" layout="phone" />, { layout: 'phone' })
-    expect(screen.getByText('Not built yet in this preview. Open today\'s page:')).toBeTruthy()
-    expect(screen.getByText("Today's Ops").getAttribute('href')).toBe('#exp/brain-b/ops?app=today')
   })
 })

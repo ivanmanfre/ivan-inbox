@@ -19,7 +19,6 @@ const feed = {
   clearAll: vi.fn(async (): Promise<string | null> => 'STAMP'), undoClear: vi.fn(async () => {}),
 }
 vi.mock('../../exp/brain/b/useFeedData', () => ({ useFeedData: () => feed }))
-vi.mock('./WorkQueue', () => ({ WorkQueue: () => null }))
 const dismissSystemAlert = vi.fn(async (_id: string) => {})
 vi.mock('../../lib/systemAlerts', async orig => ({ ...(await orig<typeof import('../../lib/systemAlerts')>()), dismissSystemAlert: (id: string) => dismissSystemAlert(id) }))
 const getTurn = vi.fn(async (_id: string) => ({ id: 'turn-1', thread_id: 'thr-1' }))
