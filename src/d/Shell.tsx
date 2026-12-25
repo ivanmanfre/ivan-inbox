@@ -9,7 +9,7 @@ import { DInboxProvider, HEAVY_PAGE_DELAY_MS, useDInbox } from './counts/inbox'
 import { usePull } from './dms/usePull'
 import { FrameCountsProvider, useFrameCounts } from './counts/useFrameCounts'
 import { PLACES, type Layout } from './places'
-import { canonicalHash, dHash, dLandingHash, isForeignHash, parseDHash, toDHash, type DRoute } from './route'
+import { canonicalHash, dHash, parseDHash, toDHash, type DRoute } from './route'
 import { BellButton, BellFeed } from './shell/Bell'
 import { ForegroundAlerts } from './shell/ForegroundAlerts'
 import { FrameCtx, useFrame, type Frame } from './shell/frame'
@@ -99,10 +99,9 @@ function useDRoute(): DRoute {
   useEffect(() => {
     const on = () => {
       if (!hashNavigationAllowed()) return
-      // A document route, the stock shell, the experiment reset and an explicit
-      // "today's app" link are their own pages (App.tsx): load them fresh.
+      // A document route is its own page (App.tsx): load it fresh.
       const h = location.hash
-      if (/^#doc(\?|$)/.test(h) || (isForeignHash(h) && !dLandingHash(h))) { location.reload(); return }
+      if (/^#doc(\?|$)/.test(h)) { location.reload(); return }
       setHash(read())
     }
     window.addEventListener('hashchange', on)

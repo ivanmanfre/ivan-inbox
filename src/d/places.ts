@@ -8,11 +8,11 @@ import type { DIconName } from './ui/icons'
 // A page agent builds `src/d/<place>/index.tsx` (default export, PlaceProps)
 // and nothing else in the frame: the lazy import below already points at the
 // folder, and until the folder holds a real page its index renders the honest
-// "Not built yet" state with a link to today's page (`today`).
+// "Not built yet" state.
 //
 // Change a line here only to rename a place, move it between the main and the
-// low nav (or out of the nav: 'hidden'), or change which brain-b page the placeholder links to. One line per
-// place, blank line between, so two agents never touch the same hunk.
+// low nav (or out of the nav: 'hidden'). One line per place,
+// blank line between, so two agents never touch the same hunk.
 // ---------------------------------------------------------------------------
 
 export type PlaceId = 'home' | 'lanes' | 'dms' | 'content' | 'ops' | 'sales' | 'intel' | 'claude' | 'settings'
@@ -38,32 +38,30 @@ export type PlaceDef = {
   nav: 'main' | 'low' | 'hidden'
   /** On the phone dock (the lime Claude key is the dock's own, not a place key). */
   dock: boolean
-  /** Today's equivalent page in the old app, for the "Not built yet" link. */
-  today: string
   Page: LazyExoticComponent<ComponentType<PlaceProps>>
 }
 
 export const PLACES: Record<PlaceId, PlaceDef> = {
-  home: { id: 'home', label: 'Home', icon: 'home', nav: 'main', dock: true, today: '#exp/brain-b/today', Page: lazy(() => import('./home')) },
+  home: { id: 'home', label: 'Home', icon: 'home', nav: 'main', dock: true, Page: lazy(() => import('./home')) },
 
   // Off the phone dock since X desk plan P3 (2026-11-03); still in the panel.
-  lanes: { id: 'lanes', label: 'Lanes', icon: 'lanes', nav: 'main', dock: false, today: '#exp/brain-b/sends', Page: lazy(() => import('./lanes')) },
+  lanes: { id: 'lanes', label: 'Lanes', icon: 'lanes', nav: 'main', dock: false, Page: lazy(() => import('./lanes')) },
 
-  dms: { id: 'dms', label: 'DMs', icon: 'dms', nav: 'main', dock: true, today: '#exp/brain-b/dms', Page: lazy(() => import('./dms')) },
+  dms: { id: 'dms', label: 'DMs', icon: 'dms', nav: 'main', dock: true, Page: lazy(() => import('./dms')) },
 
-  content: { id: 'content', label: 'Content', icon: 'content', nav: 'main', dock: true, today: '#exp/brain-b/content', Page: lazy(() => import('./content')) },
+  content: { id: 'content', label: 'Content', icon: 'content', nav: 'main', dock: true, Page: lazy(() => import('./content')) },
 
-  ops: { id: 'ops', label: 'Ops', icon: 'ops', nav: 'main', dock: true, today: '#exp/brain-b/ops', Page: lazy(() => import('./ops')) },
+  ops: { id: 'ops', label: 'Ops', icon: 'ops', nav: 'main', dock: true, Page: lazy(() => import('./ops')) },
 
-  sales: { id: 'sales', label: 'Sales', icon: 'sales', nav: 'main', dock: true, today: '#exp/brain-b/sales', Page: lazy(() => import('./sales')) },
+  sales: { id: 'sales', label: 'Sales', icon: 'sales', nav: 'main', dock: true, Page: lazy(() => import('./sales')) },
 
   // Back in the main nav 2026-11-20 (Ivan asked for it after the 11-17 trim hid it).
-  intel: { id: 'intel', label: 'Intel', icon: 'intel', nav: 'main', dock: false, today: '#exp/d/intel', Page: lazy(() => import('./intel')) },
+  intel: { id: 'intel', label: 'Intel', icon: 'intel', nav: 'main', dock: false, Page: lazy(() => import('./intel')) },
 
   // Keep the existing address so saved chat links and notifications reopen the same turn.
-  claude: { id: 'claude', label: 'Assistant', icon: 'claude', nav: 'main', dock: false, today: '#exp/brain-b/ask', Page: lazy(() => import('./claude')) },
+  claude: { id: 'claude', label: 'Assistant', icon: 'claude', nav: 'main', dock: false, Page: lazy(() => import('./claude')) },
 
-  settings: { id: 'settings', label: 'Settings', icon: 'settings', nav: 'low', dock: false, today: '#exp/brain-b/settings', Page: lazy(() => import('./settings')) },
+  settings: { id: 'settings', label: 'Settings', icon: 'settings', nav: 'low', dock: false, Page: lazy(() => import('./settings')) },
 }
 
 /** Draw order: main nav, then the hidden places (palette order only), then low nav. */
