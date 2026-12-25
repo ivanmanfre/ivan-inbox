@@ -63,9 +63,9 @@ describe('Desk on the day-one fixture (T2)', () => {
     for (const r of rows) expect(r.querySelector('.itr-age')!.textContent).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/)
     fireEvent.click(screen.getByRole('button', { name: /Agent backlog · 8/ }))
     const owed = container.querySelectorAll('.itd-fold')[1]
-    expect(owed.querySelectorAll('.itr-row')).toHaveLength(4)
+    expect(owed.querySelectorAll('.itr-row')).toHaveLength(5)
     fireEvent.click(screen.getByRole('button', { name: /3 older than 14 days/ }))
-    expect(owed.querySelectorAll('.itr-row')).toHaveLength(7)
+    expect(owed.querySelectorAll('.itr-row')).toHaveLength(8)
     fireEvent.click(screen.getByRole('button', { name: /Agent backlog · 8/ }))
     expect(owed.querySelectorAll('.itr-row')).toHaveLength(0)
   })
@@ -74,8 +74,8 @@ describe('Desk on the day-one fixture (T2)', () => {
     const { container } = desk(dayOneDesk)
     fireEvent.click(screen.getByRole('button', { name: /Last pass · 11 Dec/ }))
     const last = container.querySelector('.itd-g-last')!
-    expect(last.querySelectorAll('.itr-row')).toHaveLength(4)
-    expect(chips(last)).toEqual(['Built (from notes)', 'Built (from notes)', 'Tested, no', 'Test owed'])
+    expect(last.querySelectorAll('.itr-row')).toHaveLength(3)
+    expect(chips(last)).toEqual(['Built (from notes)', 'Built (from notes)', 'Tested, no'])
     expect(last.textContent).toContain('Shipped in the reply router.')
   })
 
@@ -105,8 +105,13 @@ describe('Desk with the daily check (db/20261223)', () => {
     expect(g.querySelector('.itr-line')!.textContent).toBe('We sent 40 notes last week and 3 name the trigger.\nNext: Name the trigger in the next 20 notes')
     expect(container.textContent).not.toContain('Nobody has checked')
     const link = screen.getByRole('link', { name: 'See them in the Library' })
-    expect(link.parentElement!.textContent).toBe('7 cards waiting for a check.See them in the Library')
+    expect(link.parentElement!.textContent).toBe('7 cards not checked yet.See them in the Library')
     expect(link.getAttribute('href')).toBe('#exp/d/intel?view=library&status=unchecked')
+  })
+  it('shows waiting link without duplicating empty text when 0 checked and some wait', () => {
+    const { container } = desk({ ...dailyDesk, counts: { ...dailyDesk.counts, new: 0 }, rows: dailyDesk.rows.filter(r => r.group !== 'new') })
+    expect(container.querySelector('.itd-g-new .itd-none')).toBeNull()
+    expect(container.querySelector('.itd-g-new .itd-wait')!.textContent).toBe('7 cards not checked yet.See them in the Library')
   })
   it('says so when no checked card is there, and draws no zero', () => {
     const { container } = desk({ ...dailyDesk, counts: { ...dailyDesk.counts, new: 0, waiting: 0 }, rows: dailyDesk.rows.filter(r => r.group !== 'new') })
@@ -239,9 +244,9 @@ describe('No zero rows', () => {
       rows: dayOneDesk.rows.filter(r => r.group !== 'owed' || r.stale),
     }
     const { container } = desk(allOld)
-    expect(folds(container)).toContain('Agent backlog · 3')
+    expect(folds(container)).toContain('Agent backlog · 4')
     expect(container.textContent).not.toMatch(/Claude owes 0/)
-    fireEvent.click(screen.getByRole('button', { name: /Agent backlog · 3/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Agent backlog · 4/ }))
     expect(screen.getByRole('button', { name: /3 older than 14 days/ })).toBeTruthy()
   })
   it('a stale item that names Ivan is counted in "Waiting on you", never 0', () => {
@@ -277,12 +282,15 @@ describe('No zero rows', () => {
     expect(container.querySelector('.itd-foldk')!.getAttribute('aria-expanded')).toBe('false')
     expect(container.querySelector('.itd-g-new .itd-h i')).toBeNull()
   })
-  it('the closed fold says how many were built', () => {
+  it('the closed fold says how many were built and notes truncation when count exceeds rows', () => {
     const { container } = desk(afterPassDesk)
     expect(folds(container).at(-1)).toBe('Checked and closed this week: 13.')
     const withBuilt: DeskSnap = { ...afterPassDesk, closed_by_status: { ...afterPassDesk.closed_by_status, built: 3 } }
     cleanup()
     expect(folds(desk(withBuilt).container).at(-1)).toBe('Checked and closed this week: 13. 3 built.')
+    const capped: DeskSnap = { ...afterPassDesk, counts: { ...afterPassDesk.counts, closed_7d: 91 } }
+    cleanup()
+    expect(folds(desk(capped).container).at(-1)).toBe('Checked and closed this week: 91. Showing 13.')
   })
 })
 
@@ -292,7 +300,7 @@ describe('Desk after a live pass, and with nothing at all', () => {
     expect(heads(container)).toEqual(['Waiting on you', 'New since the pass of 12 Dec', 'Lines to hand off'])
     expect(screen.getByRole('button', { name: /Last pass · 12 Dec/ })).toBeTruthy()
     const yours = container.querySelector('.itd-g-yours')!
-    expect(yours.querySelector('.itd-h p')!.textContent).toBe('A check names you. Say it in chat.')
+    expect(yours.querySelector('.itd-h p')!.textContent).toBe('Needs your answer. Reply in chat.')
     expect(yours.querySelectorAll('.itr-row')).toHaveLength(afterPassDesk.rows.filter(r => r.group === 'yours').length)
     for (const r of afterPassDesk.rows.filter(x => x.group === 'yours')) expect(r.check?.owed_by).toBe('ivan')
     expect(container.querySelector('.itd-g-new .itd-none')!.textContent).toBe('No new cards since the last pass.')

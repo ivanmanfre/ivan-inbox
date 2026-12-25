@@ -4,7 +4,7 @@ import { dHash } from '../route'
 import { useFrameMaybe } from '../shell/frame'
 import { Btn } from '../ui/Key'
 import { CardRow } from './CardRow'
-import { cardCount, copiedToast, copyForPass, groupRows, passDate, passRows } from './deskModel'
+import { cardCount, copiedToast, copyForPass, groupRows, isOpen, passDate, passRows } from './deskModel'
 import type { DeskSnap, IntelRow } from './types'
 import './desk.css'
 
@@ -44,9 +44,9 @@ function Head({ title, n, sub }: { title: string; n?: number; sub?: string }): J
   )
 }
 
-/** Open work starts expanded. Its rows are drawn only while it is open. */
-function Fold({ label, inner, children, expanded = false }: { expanded?: boolean; label: string; inner?: boolean; children: ReactNode }): JSX.Element {
-  const [open, setOpen] = useState(expanded)
+/** Secondary sections start folded. Their rows are drawn only while open. */
+function Fold({ label, inner, children }: { label: string; inner?: boolean; children: ReactNode }): JSX.Element {
+  const [open, setOpen] = useState(false)
   return (
     <div className={`itd-fold${inner ? ' itd-fold-in' : ''}${open ? ' itd-open' : ''}`}>
       <button type="button" className="itd-foldk" aria-expanded={open} onClick={() => setOpen(o => !o)}>
@@ -67,14 +67,19 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
   const c = snap.counts
   const date = passDate(snap)
   const yours = [...g.yours.fresh, ...g.yours.stale]
-  const last = [...g.last.fresh, ...g.last.stale]
+  const lastAll = [...g.last.fresh, ...g.last.stale]
+  const lastOpenFresh = g.last.fresh.filter(r => isOpen(r.eff_status))
+  const lastOpenStale = g.last.stale.filter(r => isOpen(r.eff_status))
+  const last = lastAll.filter(r => !isOpen(r.eff_status))
+  const owedFresh = [...lastOpenFresh, ...g.owed.fresh]
+  const owedStale = [...lastOpenStale, ...g.owed.stale]
   const lines = [...g.lines.fresh, ...g.lines.stale]
   const closed = [...g.closed.fresh, ...g.closed.stale]
   // A count from the read can be behind the rows it came with (the rows are capped, the counts are not): take the larger.
   const nOlder = Math.max(c.new_older, g.new.stale.length)
   const nYours = Math.max(c.yours + c.yours_stale, yours.length)
-  const nOwedStale = Math.max(c.owed_stale, g.owed.stale.length)
-  const nOwed = Math.max(c.owed + c.owed_stale, g.owed.fresh.length + g.owed.stale.length)
+  const nOwedStale = Math.max(c.owed_stale, owedStale.length)
+  const nOwed = Math.max(c.owed + c.owed_stale, owedFresh.length + owedStale.length)
   const nClosed = Math.max(c.closed_7d, closed.length)
   const nBuilt = Math.max(snap.closed_by_status?.built ?? 0, closed.filter(r => r.eff_status === 'built').length)
   const nPass = snap.last_pass?.n_cards ?? 0
@@ -88,10 +93,10 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
         : daily ? 'The best of the new cards. Each one was looked up in our own data first.' : 'The feed kept these. Nobody has checked them yet.'} />
       {g.new.fresh.length > 0
         ? <Rows rows={g.new.fresh} openId={openId} onOpen={onOpen} />
-        : <p className="itd-none">{daily ? 'No checked cards right now.' : 'No new cards since the last pass.'}</p>}
+        : !(daily && c.waiting) && <p className="itd-none">{daily ? 'No checked cards right now.' : 'No new cards since the last pass.'}</p>}
       {!!c.waiting && (
         <p className="itd-wait">
-          <span>{cardCount(c.waiting)} waiting for a check.</span>
+          <span>{cardCount(c.waiting)} not checked yet.</span>
           <a className="its-link" href={dHash('intel', null, { view: 'library', status: 'unchecked' })}>See them in the Library</a>
         </p>
       )}
@@ -143,19 +148,23 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
   }
   const toolsSlot = layout === 'desktop' ? frame?.toolsSlot ?? null : null
 
+  const closedLabel = `Checked and closed this week: ${nClosed}.${nBuilt > 0 ? ` ${nBuilt} built.` : ''}${nClosed > closed.length ? ` Showing ${closed.length}.` : ''}`
+
   return (
     <div className={`itd itd-${layout}`} onCopy={copySelection}>
-      {toolsSlot ? createPortal(copyKey, toolsSlot) : <div className="itd-tools">{copyKey}</div>}
+      {toolsSlot && createPortal(copyKey, toolsSlot)}
 
-      <div className="itd-actions">
-        <button type="button" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? 'Overview' : 'Select text'}</button>
-        {plain ? <label><input type="checkbox" checked={wholeDesk} onChange={e => setWholeDesk(e.target.checked)} /> Include closed cards and lines</label>
-          : <span>{toCopy.length} open · {layout === 'desktop' ? 'Drag across rows to copy full cards' : 'Select text across cards or copy all'}</span>}
-      </div>
-      {plain ? <textarea readOnly aria-label="Intel for T3" className="itd-text" value={copyForPass(batch)} /> : <>
+      {layout === 'desktop' && (
+        <div className="itd-actions">
+          <button type="button" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? 'Overview' : 'Select text'}</button>
+          {plain ? <label><input type="checkbox" checked={wholeDesk} onChange={e => setWholeDesk(e.target.checked)} /> Include closed cards and lines</label>
+            : <span>{toCopy.length} open · Drag across rows to copy full cards</span>}
+        </div>
+      )}
+      {plain && layout === 'desktop' ? <textarea readOnly aria-label="Intel for T3" className="itd-text" value={copyForPass(batch)} /> : <>
         {yours.length > 0 && (
           <section className="itd-g itd-g-yours" aria-label="Waiting on you">
-            <Head title="Waiting on you" n={nYours} sub="A check names you. Say it in chat." />
+            <Head title="Waiting on you" n={nYours} sub="Needs your answer. Reply in chat." />
             <Rows rows={yours} openId={openId} onOpen={onOpen} />
           </section>
         )}
@@ -171,10 +180,10 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
 
         {nOwed > 0 && (
           <Fold label={`Agent backlog · ${nOwed}`}>
-            <Rows rows={g.owed.fresh} openId={openId} onOpen={onOpen} />
+            <Rows rows={owedFresh} openId={openId} onOpen={onOpen} />
             {nOwedStale > 0 && (
               <Fold inner label={`${nOwedStale} older than 14 days`}>
-                <Rows rows={g.owed.stale} openId={openId} onOpen={onOpen} />
+                <Rows rows={owedStale} openId={openId} onOpen={onOpen} />
               </Fold>
             )}
           </Fold>
@@ -183,11 +192,13 @@ export default function DeskView({ layout, snap, openId, onOpen, onCopy }: DeskV
         {groupLast}
 
         {nClosed > 0 && (
-          <Fold label={`Checked and closed this week: ${nClosed}.${nBuilt > 0 ? ` ${nBuilt} built.` : ''}`}>
+          <Fold label={closedLabel}>
             <Rows rows={closed} openId={openId} onOpen={onOpen} />
           </Fold>
         )}
       </>}
+
+      {!toolsSlot && <div className="itd-tools">{copyKey}</div>}
     </div>
   )
 }

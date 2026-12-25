@@ -133,7 +133,7 @@ export function deskTitle(s: DeskSnap): string {
   const { fresh, older } = uncheckedCounts(s)
   if (s.counts.waiting !== undefined) {
     if (fresh > 0) return `${cardCount(fresh)} checked for you.`
-    return s.counts.waiting > 0 ? 'No checked cards right now.' : 'Nothing new.'
+    return s.counts.waiting > 0 ? `${cardCount(s.counts.waiting)} new, not checked yet.` : 'Nothing new.'
   }
   const date = passDate(s)
   if (fresh > 0) {
@@ -150,10 +150,9 @@ export function deskTitle(s: DeskSnap): string {
 export function deskSub(s: DeskSnap, now: number = Date.now()): string {
   const parts: string[] = []
   const yours = s.counts.yours + s.counts.yours_stale
-  const owed = s.counts.owed + s.counts.owed_stale
+  const { fresh } = uncheckedCounts(s)
   if (yours > 0) parts.push(`Waiting on you: ${yours}.`)
-  if (owed > 0) parts.push(`Claude owes ${owed}.`)
-  if (s.counts.waiting) parts.push(`${cardCount(s.counts.waiting)} waiting for a check.`)
+  if (s.counts.waiting && fresh > 0) parts.push(`${cardCount(s.counts.waiting)} not checked yet.`)
   const age = ageLabel(s.feed_read_at, now)
   if (age) parts.push(`Feed read ${age}.`)
   return parts.join(' ')
@@ -166,11 +165,6 @@ export function librarySub(s: DeskSnap): string {
   const parts = [`${t.checked.toLocaleString('en-US')} of ${cardCount(t.keeps).replace(' card', ' kept card')} ${t.checked === 1 ? 'has' : 'have'} a finding.`]
   if (t.seen_only > 0) parts.push(`${t.seen_only.toLocaleString('en-US')} ${t.seen_only === 1 ? 'was' : 'were'} only marked seen.`)
   return parts.join(' ')
-}
-
-/** Which group leads: 'new' while any card is not checked (new or older), else 'last'. */
-export function deskLead(s: DeskSnap): 'new' | 'last' {
-  return s.counts.new > 0 || s.counts.new_older > 0 ? 'new' : 'last'
 }
 
 /** The rows of each desk group, in the order they arrived, split into fresh and stale. A row with no group is left out. */

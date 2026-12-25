@@ -166,7 +166,7 @@ describe('T2 · the header on the day-one fixture', () => {
     await screen.findByText(/Last pass · 11 Dec/)
     // The 12 older not-checked cards are counted in the header itself, with their fold open.
     expect(titleSlot.querySelector('h1')!.textContent).toBe('8 new since the pass of 11 Dec. 12 older, never checked.')
-    expect(titleSlot.querySelector('p')!.textContent).toMatch(/^Claude owes 8\. Feed read .+\.$/)
+    expect(titleSlot.querySelector('p')!.textContent).toMatch(/^Feed read .+\.$/)
     expect(document.body.textContent).not.toContain('Waiting on you')
     expect(document.body.textContent).not.toContain('Lines to hand off')
     expect(document.body.textContent).not.toContain('Nothing new')
@@ -495,7 +495,7 @@ describe('Weekly review', () => {
   const batch = (...items: unknown[]) => ({ week: '2026-12-20', items })
   it('links from the desk without carrying over the open card', async () => {
     const {navigate} = page('#exp/d/intel?card=abc')
-    fireEvent.click(await screen.findByRole('button', {name:'Weekly review'}))
+    fireEvent.click(await screen.findByRole('button', {name:'Rate replies'}))
     expect(navigate).toHaveBeenCalledWith('#exp/d/intel?view=weekly')
   })
   it.each(['phone', 'desktop'] as const)('saves the decision before revealing the reply on %s', async layout => {

@@ -203,7 +203,7 @@ function IntelShell({ layout, route, navigate }: PlaceProps) {
   const tabs = (
     <nav className="its-tabs" aria-label="Intel views">
       <button type="button" className={view === 'desk' ? 'its-on' : ''} aria-current={view === 'desk' ? 'page' : undefined} onClick={() => go('desk')}>Desk</button>
-      <button type="button" className={weekly ? 'its-on' : ''} aria-current={weekly ? 'page' : undefined} onClick={() => go('weekly')}>Weekly review</button>
+      <button type="button" className={weekly ? 'its-on' : ''} aria-current={weekly ? 'page' : undefined} onClick={() => go('weekly')}>Rate replies</button>
       <button type="button" className={view === 'library' ? 'its-on' : ''} aria-current={view === 'library' ? 'page' : undefined} onClick={() => go('library')}>Library</button>
       <button type="button" className={benchmarking ? 'its-on' : ''} aria-current={benchmarking ? 'page' : undefined} onClick={() => go('benchmarks')}>Benchmarks</button>
       <a className="its-old" href={CLASSIC_HASH} onClick={toClassic}>Old lists</a>
