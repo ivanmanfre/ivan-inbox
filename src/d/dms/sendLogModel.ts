@@ -36,8 +36,6 @@ export function touchOf(m: Pick<InboxMessage, 'message_type' | 'channel' | 'ai_m
   return 'other'
 }
 
-export type SendRow = { m: InboxMessage; t: Thread; touch: Touch }
-
 export const LOG_DAYS = 30
 
 /** Every sent outbound message of these threads in the last LOG_DAYS, newest first. */

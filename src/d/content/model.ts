@@ -20,7 +20,6 @@ export const LANE_NAME: Record<Lane, string> = { ivan: 'Ivan', risedtc: 'Rise', 
 export const OWNER: Record<Lane, string> = { ivan: '', risedtc: 'Mattan', arch: 'Davorin', swishdm: 'Jonathan' }
 export const POSS: Record<Lane, string> = { ivan: 'Your', risedtc: 'Mattan’s', arch: 'Davorin’s', swishdm: 'Jonathan’s' }
 export const FEED: Record<Lane, string> = { ivan: 'your feed', risedtc: 'Mattan’s board', arch: 'Davorin’s board', swishdm: 'Jonathan’s board' }
-export const IDEA_OWNER: Record<Lane, string> = { ivan: 'yours', risedtc: 'Mattan’s', arch: 'Davorin’s', swishdm: 'Jonathan’s' }
 
 export const DAY_MS = 86_400_000
 export const WAIT_DAYS = 14
@@ -335,16 +334,6 @@ export function landingDay(key: string, takenKeys: Set<string>): string {
     t += DAY_MS
   }
   return key
-}
-
-/** Fourteen calendar days (weekends included) from the wall's first Monday. */
-export function pickDays(first: string): { key: string; dow: string; n: number; weekend: boolean }[] {
-  const t0 = Date.parse(`${first}T10:00:00Z`)
-  return Array.from({ length: 14 }, (_, i) => {
-    const t = t0 + i * DAY_MS
-    const dow = warsawDow(t)
-    return { key: warsawDay(t), dow, n: Number(warsawDm(t).split(' ')[0]), weekend: dow === 'Sat' || dow === 'Sun' }
-  })
 }
 
 export function scheduleLabel(iso: string, lane: Lane) {

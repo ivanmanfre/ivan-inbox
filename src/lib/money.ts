@@ -121,7 +121,6 @@ export function relAge(iso: string | null, now: number = Date.now()): string {
   return `${Math.floor(h / 24)}d ago`
 }
 
-export const UNVERIFIED_SUFFIX = 'unverified (source: memory, awaiting Stripe read)'
 export const NO_SOURCE_TEXT = 'no source row'
 // Distinct from NO_SOURCE_TEXT on purpose: a period with no non-null
 // usd_presettle input (every contributing row was NULL, or there were no
@@ -463,19 +462,6 @@ export async function fetchEngineCounterDay(days = 30, now: number = Date.now())
   )
 }
 
-// A row that is present but carries no observed_at at all (the view itself
-// never fetched fresh) is still SOME source — vs_lane_day_v / engine_counter's
-// `observed_at` is the freshness stamp Section 4 cites. When a period has no
-// rows at all, the caller renders NO_SOURCE_TEXT instead of a synthesised 0.
-export function latestObservedAt(rows: { observed_at: string | null }[]): string | null {
-  let latest: string | null = null
-  for (const r of rows) {
-    if (!r.observed_at) continue
-    if (!latest || r.observed_at > latest) latest = r.observed_at
-  }
-  return latest
-}
-
 // A denominator skeptic's audit (2026-09-02) found the day/week tables
 // blending two vendors that are not comparable: `vendor='anthropic_api'`
 // rows are per-client-per-day TOKEN aggregates, not Apify runs, so a plain
@@ -750,8 +736,6 @@ export async function fetchCashConfig(): Promise<{
     observedAt: cash?.updated_at ?? asOf?.updated_at ?? null,
   }
 }
-
-export const STRIPE_UNVERIFIED_BANNER = 'Stripe cells: unverified (source: memory, awaiting Stripe read)'
 
 // EXISTENCE ONLY — the value column is never selected, so the key can never
 // reach the client even by an editing mistake later in this file.

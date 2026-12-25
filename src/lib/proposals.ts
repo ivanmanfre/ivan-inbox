@@ -50,9 +50,6 @@ export const COLUMNS = 'id, client_id, kind, body, context, created_at'
 // asserting a shape the writer never promised.
 // ---------------------------------------------------------------------------
 
-export type RosterRole =
-  | 'direct_competitor' | 'buyer_voice' | 'format_reference' | 'warm_anchor'
-
 export type WeeklyRecommendation = {
   week_start?: string | null
   slot?: 'supported' | 'timely' | 'experiment' | null

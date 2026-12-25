@@ -3,12 +3,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import {
   bucketDrafts, groupByStage, fetchContentDrafts, fetchDraftDetail, fetchIdeaCandidates,
-  fetchIdeaCounts, fetchLaneProbe, fetchPipelineHealth, fetchScheduledQueue, splitIdeas,
+  fetchIdeaCounts, fetchLaneProbe, fetchScheduledQueue, splitIdeas,
   type ContentBuckets, type ContentDraft, type ContentDraftDetail, type ContentLane,
-  type ContentStages, type IdeaCandidate, type IdeaCounts, type PipelineHealth,
+  type ContentStages, type IdeaCandidate, type IdeaCounts,
   type ScheduledQueueRow,
 } from '../lib/content'
-import { fetchAlerts, fetchDailySummaries, type AgentSummary } from '../lib/agent'
 import { fetchClientIdeas, type ClientIdea } from '../lib/clientIdeas'
 import {
   fetchResourceDetail, fetchResources, fetchStyleRoster,
@@ -350,18 +349,6 @@ export function useScheduledQueue(enabled: boolean) {
   return aux
 }
 
-// The pipeline's vital signs, for Ops (2026-08-07). Four head-count queries, no
-// rows — see fetchPipelineHealth for why Ops does not mount the lane's page.
-export function usePipelineHealth(enabled: boolean) {
-  return useAux<PipelineHealth>(
-    () => (enabled ? fetchPipelineHealth() : Promise.resolve(EMPTY_HEALTH)),
-    EMPTY_HEALTH, [enabled])
-}
-
-const EMPTY_HEALTH: PipelineHealth = {
-  errored: 0, pastDue: 0, stalledGenerating: 0, failedPublish: 0,
-}
-
 // R7 — the Ideas stage. Also tenancy-column-less, also Ivan by construction.
 //
 // Phase 6 ask 3: the rows come back whole and are PARTITIONED by content_type
@@ -408,18 +395,4 @@ export function useResources(lane: ContentLane) {
 // lane's already-loaded rows rather than fetched.
 export function useStyleRoster() {
   return useAux<StylePrompt[]>(() => fetchStyleRoster(), [], [])
-}
-
-// R8/R9 — the two n8nclaw streams IA §6 places in Ivan's lane: the alert COUNT
-// (every live row is outside the 14-day window, so the count is the whole
-// story) and the daily summaries. Read-only; no ack, no send.
-export function useAgentDigest(enabled: boolean) {
-  const [olderUnsent, setOlderUnsent] = useState(0)
-  const aux = useAux<AgentSummary[]>(
-    () => (enabled
-      ? Promise.all([fetchAlerts(), fetchDailySummaries()])
-        .then(([alerts, summaries]) => { setOlderUnsent(alerts.olderUnsent); return summaries })
-      : Promise.resolve([])),
-    [], [enabled])
-  return { ...aux, olderUnsent }
 }

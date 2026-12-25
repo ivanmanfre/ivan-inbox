@@ -125,9 +125,3 @@ export function monthCounts(items: PlanItem[], monthKeys: Set<string>): { schedu
 export function undated(rows: ContentDraft[]): CalendarRail[] {
   return buildCalendarRail(rows)
 }
-
-/** "waited 12d" for the rail. */
-export function waited(iso: string, now: number = Date.now()): string {
-  const d = Math.max(0, Math.floor((now - Date.parse(iso)) / DAY_MS))
-  return d < 1 ? 'today' : `${d}d`
-}

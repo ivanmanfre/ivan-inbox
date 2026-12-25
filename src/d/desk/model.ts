@@ -180,8 +180,6 @@ export function parseSse(buffer: string): { frames: SseFrame[]; rest: string } {
 
 // ---- held actions ----------------------------------------------------------
 
-export const DEFAULT_HOLD_MS = 8000
-
 /** Seconds left on a hold, or 0 when it has run out. */
 export function holdLeft(since: number, holdMs: number, now: number): number {
   return Math.max(0, Math.ceil((since + holdMs - now) / 1000))

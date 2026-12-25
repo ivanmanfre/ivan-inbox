@@ -4,7 +4,6 @@
    seat or to one campaign. Nothing here writes.
    ========================================================================== */
 import { supabase } from '../../lib/supabase'
-import { FAILED_SEND_FILTER } from '../../lib/sends'
 import type { CameBackCard } from '../../wb/dms/cameBackData'
 import type { Seat } from '../seats'
 import type { SeatKey } from '../seatGroups'
@@ -193,15 +192,4 @@ export async function fetchPauses(): Promise<Pauses> {
     if (v && Number.isFinite(Date.parse(v))) (out.byKey ??= {})[key] = v
   }
   return out
-}
-
-export type Blocked = { id: string; prospect_name: string; client_id: string; send_blocked_at: string; send_blocked_reason: string | null }
-/** Newest blocked sends across seats, same exclusions as the send log totals (discards, owner holds and unreachable recipients are not failures). */
-export async function fetchBlocked(limit = 8): Promise<Blocked[]> {
-  const { data, error } = await supabase.from('inbox_messages_v').select('id, prospect_name, client_id, send_blocked_at, send_blocked_reason')
-    .eq('direction', 'outbound').not('send_blocked_at', 'is', null)
-    .or(FAILED_SEND_FILTER)
-    .order('send_blocked_at', { ascending: false }).limit(limit)
-  if (error) throw error
-  return (data ?? []) as Blocked[]
 }

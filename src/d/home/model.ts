@@ -17,7 +17,6 @@ import { readyOf, type ReadySeat } from '../lanes/glance/ready'
 
 export type Read<T> = { v: T; stale?: string } | { wait: true } | { fail: string }
 
-export const val = <T,>(v: T): Read<T> => ({ v })
 const slot = <T, U>(s: { value: T | null; failed: string | null }, f: (v: T) => U): Read<U> =>
   s.value != null ? { v: f(s.value) } : s.failed ? { fail: s.failed } : { wait: true }
 
