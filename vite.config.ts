@@ -5,8 +5,10 @@ import { execSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-// Stamped into the bundle so a screenshot can be traced to a build. Without it the
+// Stamped into index.html so a screenshot can be traced to a build. Without it the
 // only way to tell a stale tab from a broken fix is to argue about it.
+// 2026-12-24: it used to be inlined into the entry chunk, which gave that chunk, and every chunk
+// importing from it, a new name on every deploy (144 of 214 files, 1.42 MB gzip per device).
 const BUILD = (() => {
   try { return execSync('git rev-parse --short HEAD').toString().trim() } catch { return 'dev' }
 })()
@@ -22,8 +24,14 @@ const previewFiles: Record<string, string> = {
 export default defineConfig({
   server: { host: '127.0.0.1' },
   base: './',
-  define: { __BUILD__: JSON.stringify(BUILD) },
-  plugins: [{ name: 'local-editorial-preview-files', apply: 'serve', configureServer(server) {
+  // Chunks import each other by a stable name and index.html maps it to the hashed file, so a deploy
+  // renames only the chunks whose own code changed. Without the map one changed leaf renames all of
+  // its importers up to the entry, and through the entry the whole app. Needs iOS/Safari 16.4+.
+  build: { chunkImportMap: true },
+  define: { __BUILD__: 'globalThis.__INBOX_BUILD__' },
+  plugins: [{ name: 'build-stamp', transformIndexHtml: () => [
+    { tag: 'script', children: `globalThis.__INBOX_BUILD__=${JSON.stringify(BUILD)}`, injectTo: 'head-prepend' as const },
+  ] }, { name: 'local-editorial-preview-files', apply: 'serve', configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
       if (!req.url?.startsWith('/__editorial_preview/')) return next()
       const name = req.url.slice('/__editorial_preview/'.length).split('?')[0]
