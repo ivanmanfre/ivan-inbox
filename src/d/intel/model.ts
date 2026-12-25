@@ -117,13 +117,13 @@ export function kindOf(i: { kind?: string | null }): string {
 /** Video-style tile (thumbnail, length, "from mm:ss") only for YouTube. Everything else is a text tile. */
 export const isVideo = (i: { kind?: string | null }): boolean => kindOf(i) === 'youtube'
 
-const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', github: 'GitHub', blog: 'Blog', reddit: 'Reddit', kyle: 'Kyle call', podcast: 'Podcast' }
+const KIND_LABEL: Record<string, string> = { youtube: 'YouTube', github: 'GitHub', blog: 'Blog', reddit: 'Reddit', hn: 'Hacker News', kyle: 'Kyle call', podcast: 'Podcast' }
 /** An unknown kind shows as itself, so a new source type never crashes or hides. */
 export function kindLabel(kind: string): string {
   return Object.prototype.hasOwnProperty.call(KIND_LABEL, kind) ? KIND_LABEL[kind] : kind
 }
 
-const OPEN_LABEL: Record<string, string> = { github: 'Open on GitHub', blog: 'Open the post', reddit: 'Open the thread', kyle: 'Open the call notes', youtube: 'Open on YouTube' }
+const OPEN_LABEL: Record<string, string> = { github: 'Open on GitHub', blog: 'Open the post', reddit: 'Open the thread', hn: 'Open the thread', kyle: 'Open the call notes', youtube: 'Open on YouTube' }
 export function openLabel(kind: string): string {
   return Object.prototype.hasOwnProperty.call(OPEN_LABEL, kind) ? OPEN_LABEL[kind] : 'Open'
 }
@@ -136,6 +136,11 @@ export function metaChip(i: Pick<IntelItem, 'kind' | 'meta' | 'published_at' | '
   if (kind === 'youtube') return length(i.duration_sec)
   if (kind === 'github') { const n = num(m.stars); return n === null ? null : `\u2605 ${n}` }
   if (kind === 'reddit') { const n = num(m.comments); return n === null ? null : `${n} comments` }
+  if (kind === 'hn') {
+    const pts = num(m.points), cmts = num(m.num_comments ?? m.comments)
+    const parts = [pts !== null ? `${pts} pts` : null, cmts !== null ? `${cmts} comments` : null].filter(Boolean)
+    return parts.length ? parts.join(' \u00b7 ') : null
+  }
   if (kind === 'blog') {
     const n = num(m.chars), w = num(m.words)
     if (n !== null && n > 0) return `~${Math.max(1, Math.round(n / 1100))} min read`

@@ -57,6 +57,7 @@ export function statusText(r: IntelRow): string {
   if (r.eff_status === 'built' && r.check && (r.check.confidence === 'exact' || r.check.confidence === 'high')) return 'Built (from notes)'
   if (r.check?.source === 'auto' && r.eff_status === 'do') return 'Worth doing'
   if (r.check?.source === 'auto' && r.eff_status === 'test') return 'Worth testing'
+  if (r.check?.source === 'auto' && r.eff_status === 'proposed') return 'Wildcard idea'
   return STATUS_LABEL[r.eff_status] ?? String(r.eff_status)
 }
 

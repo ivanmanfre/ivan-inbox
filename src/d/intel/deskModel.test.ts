@@ -109,7 +109,9 @@ describe('with the daily check (db/20261223)', () => {
   })
   it('a picked card reads as a suggestion: what was found, then the next step, and nobody owes it', () => {
     const [test, todo] = dailyDesk.rows
-    expect([chipText(test), chipText(todo)]).toEqual(['Worth testing', 'Worth doing'])
+    const wildcard: IntelRow = { ...test, eff_status: 'proposed', check: { ...test.check!, status: 'proposed' } }
+    expect([chipText(test), chipText(todo), chipText(wildcard)]).toEqual(['Worth testing', 'Worth doing', 'Wildcard idea'])
+    expect(statusText({ ...wildcard, check: { ...wildcard.check!, source: 'chat' } })).toBe('Proposed, not adopted')
     expect(rowLine(test)).toBe('We sent 40 notes last week and 3 name the trigger.\nNext: Name the trigger in the next 20 notes')
     expect(rowLine({ ...todo, check: { ...todo.check!, finding: null } })).toBe(`${todo.check!.reason}\nNext: Make both jobs read the whole list`)
     const text = copyForPass([test], NOW)
