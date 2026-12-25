@@ -4,7 +4,7 @@ import { ideaDecision } from './selectionDecision'
 import { useEffect, useState } from 'react'
 import { ClientRpcError, decideIdea, deleteIdea, ideaDecidable, IDEA_NOT_OURS } from '../../lib/content'
 import { decideClientIdea, quoteLabel, riseIdeaFormat, type RiseIdeaFormat } from '../../lib/clientIdeas'
-import { contributionsLine, type IdeaScoreRead, type IdeaScoreRow } from '../../lib/ideaScores'
+import type { IdeaScoreRead } from '../../lib/ideaScores'
 import { label } from '../../lib/labels'
 import { absTime } from '../../exp/v2c/fmt'
 import { useDConfirm } from '../ui/confirm'
@@ -21,12 +21,6 @@ import { EarlyReadChip } from './EarlyReadChip'
 // optional note as the reason); a client's bank through today's gated RPC
 // (operator_approve_idea). Approve and Reject ask nothing, as today; Delete
 // (Ivan's bank only, as today) asks once.
-/** Today's closed-row outlier line: "Outlier 0.82 (unvalidated) · Carousel · contrarian +0.3". */
-export function outlierLine(row: IdeaScoreRow | undefined, unvalidated: boolean): string | null {
-  if (!row || row.score === null) return null
-  const c = contributionsLine(row)
-  return `Outlier ${row.score.toFixed(2)}${unvalidated ? ' (unvalidated)' : ''}${row.recommended_format ? ` · ${label(row.recommended_format)}` : ''}${c ? ` · ${c}` : ''}`
-}
 
 const BANK: Record<Lane, string> = { ivan: 'Your idea bank', risedtc: 'Mattan’s ideas', arch: 'Davorin’s ideas', swishdm: 'Jonathan’s ideas' }
 

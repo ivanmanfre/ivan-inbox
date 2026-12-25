@@ -37,7 +37,7 @@
 /* ---- conversation: 16/24 prose, ink bubble, quiet meta ---- */
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-conv{padding:12px var(--po-gutter) 16px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-day,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-session{font:500 13px/18px var(--ds-font);letter-spacing:0;text-transform:none;color:var(--ds-text-3);text-align:center;margin:10px 0 12px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-me{margin:0 0 6px 44px;padding:10px 16px;background:var(--ds-text);color:#fff;border:0;border-radius:20px 20px 6px 20px;font:400 16px/22px var(--ds-font)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-me{margin:0 0 6px 44px;padding:10px 16px;background:var(--ds-text);color:var(--ds-on-text,#fff);border:0;border-radius:20px 20px 6px 20px;font:400 16px/22px var(--ds-font)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-me small{display:none}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-ans{margin:14px 0 26px}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-focus{box-shadow:none;background:var(--ds-accent-soft);border-radius:14px;padding:10px 12px;margin-left:-12px;margin-right:-12px}
@@ -104,7 +104,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-row .dcl-ib.dcl-on,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-row .dcl-ib.dcl-rec-on{background:var(--b5-wash-2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-hint{flex:1}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-hint span{display:none}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-go{width:44px;height:44px;margin:0;background:var(--ds-text);color:#fff;box-shadow:none;border:0;transition:transform var(--po-d-sel) var(--po-ease),background-color var(--po-d-sel) var(--po-ease)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-go{width:44px;height:44px;margin:0;background:var(--ds-text);color:var(--ds-on-text,#fff);box-shadow:none;border:0;transition:transform var(--po-d-sel) var(--po-ease),background-color var(--po-d-sel) var(--po-ease)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-go .dcl-ico{width:20px;height:20px;stroke-width:2.2}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-go:disabled{background:var(--b5-wash-2);color:var(--ds-text-3);border:0}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-psheet .dcl-go.dcl-stop{background:#fff;color:var(--ds-text);box-shadow:0 0 0 1px var(--b5-wash-2)}
@@ -192,7 +192,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dcl-chats .d-failed{margin:12px 0;padding:14px 16px;gap:12px;border:0;border-radius:18px;background:var(--ds-sev-attention-soft)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dcl-chats .d-failed p{font:600 15px/21px var(--ds-font)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dcl-chats .d-failed small{font:400 13px/18px var(--ds-font)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dcl-chats .d-failed .d-btn{height:44px;min-width:44px;padding:0 16px;border:0;border-radius:22px;background:var(--ds-text);color:#fff;box-shadow:none;font:600 15px/20px var(--ds-font)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .dcl-chats .d-failed .d-btn{height:44px;min-width:44px;padding:0 16px;border:0;border-radius:22px;background:var(--ds-text);color:var(--ds-on-text,#fff);box-shadow:none;font:600 15px/20px var(--ds-font)}
 @keyframes b5-shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
 @media (prefers-reduced-motion:reduce){:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) :is(.dcl-chats,.dcl-conv) .d-skel i{animation:none}}
 

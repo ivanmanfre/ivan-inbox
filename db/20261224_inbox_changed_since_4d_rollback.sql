@@ -1,4 +1,4 @@
--- Rollback for db/20261224_inbox_changed_since_4d.sql: the body that was live on 2026-12-24 (6 hours). NOT APPLIED.
+-- Rollback for db/20261224_inbox_changed_since_4d.sql: the body that was live on 2026-12-24 (6 hours). Run only to go back.
 CREATE OR REPLACE FUNCTION public.inbox_changed_since(p_since timestamp with time zone)
  RETURNS jsonb
  LANGUAGE sql

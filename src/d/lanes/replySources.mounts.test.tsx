@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import fixture from '../../lib/reply-source-v1.fixture.json'
 const { rpc, from } = vi.hoisted(() => {
  const rpc = vi.fn()
@@ -12,21 +12,15 @@ const { rpc, from } = vi.hoisted(() => {
  return { rpc, from }
 })
 vi.mock('../../lib/supabase', () => ({ supabase: { rpc, from, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) }, channel: () => ({ on() { return this }, subscribe() { return this } }), removeChannel: () => {} } }))
-import { PerfCharts } from './Performance'
 import { CampaignSheet } from './CampaignSheet'
-import { CampaignSheet as WorkbenchCampaign } from '../../wb/sends/CampaignSheet'
 import { OutreachBlock } from '../../wb/content/OutreachBlock'
-import { OverviewView as WorkbenchOverview } from '../../wb/sends/Overview'
-import { OverviewView as StockOverview } from '../../screens/kpi/OverviewView'
 import { History } from '../dms/History'
 import { LogSheet } from './LogSheet'
 import { Inline } from './LSheet'
 import { FAILED_SEND_FILTER } from '../../lib/sends'
-import { DmHistory } from '../../wb/dms/DmHistory'
 import { msg, threads } from '../dms/fixtures'
 import { renderInFrame } from '../test-utils'
 import type { CampaignPerf } from '../../lib/campaignPerf'
-import type { BandCtx } from './bandCells'
 const campaign: CampaignPerf = { campaign_id: 'campaign-a', campaign_name: 'Shared Cold lane', client_id: 'arch', is_active: true, invites_7d: 2, dms_7d: 1, replied_7d: 0, positive_7d: 0, calls_7d: 0, calls_30d: 0, accept_judged: 1, accept_72h: 0, last_send: null }
 const detail = () => ({ data: fixture.detail, error: null })
 const replies = () => rpc.mock.calls.filter(([name]) => name === 'inbox_reply_source')
@@ -36,17 +30,9 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new 
  rpc.mockImplementation(async name => name === 'outreach_reply_sources' ? { data: fixture.metrics, error: null } : name === 'inbox_reply_source' ? detail() : { data: null, error: null })
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.clearAllMocks() })
-it('mounts seat metrics in Performance without replacing the old lane rates', async () => {
- const ctx = { d: { cc: { value: null, failed: null } }, range: '30d', now: Date.now() } as unknown as BandCtx
- render(<PerfCharts seat="arch" ctx={ctx} />)
- expect(await screen.findByText('First observed text replies')).toBeTruthy()
- expect(screen.getByText('Reply rate per lane, 30 days')).toBeTruthy()
- expect(aggregate()[0][1]).toEqual({ p_client_id: 'arch', p_days: 30, p_campaign_id: null })
-})
-it.each(['d', 'workbench'] as const)('uses stable campaign ID in the %s campaign sheet and labels the old comparison', async shell => {
+it('uses stable campaign ID in the campaign sheet and labels the old comparison', async () => {
  const c = { ...campaign }
- if (shell === 'd') renderInFrame(<CampaignSheet c={c} onClose={() => {}} now={Date.now()} />)
- else render(<WorkbenchCampaign c={c} onClose={() => {}} />)
+ renderInFrame(<CampaignSheet c={c} onClose={() => {}} now={Date.now()} />)
  expect(await screen.findByText('First observed text replies')).toBeTruthy()
  expect(screen.getByText('Shared lane comparison')).toBeTruthy()
  expect(aggregate()[0][1]).toEqual({ p_client_id: 'arch', p_days: 30, p_campaign_id: 'campaign-a' })
@@ -55,22 +41,6 @@ it('mounts Strategy metrics for its seat beside the legacy fixed-window block', 
  render(<OutreachBlock lane="risedtc" />)
  expect(await screen.findByText('First observed text replies')).toBeTruthy()
  expect(aggregate()[0][1]).toEqual({ p_client_id: 'risedtc', p_days: 30, p_campaign_id: null })
-})
-it.each(['workbench', 'stock'] as const)('keeps separate labelled denominators for all seats in the %s overview', async shell => {
- const View = shell === 'workbench' ? WorkbenchOverview : StockOverview
- render(<View client="all" timeframe="30d" />)
- await waitFor(() => expect(screen.getAllByText('First observed text replies')).toHaveLength(6))
- const ids = aggregate().map(([, p]) => p.p_client_id).sort()
- expect(ids).toEqual(['anna', 'arch', 'ivan', 'leah', 'risedtc', 'swishdm'])
- for (const name of ['Ivan', 'Rise', 'Arch', 'SwishDM', 'Anna', 'Leah']) expect(screen.getByRole('region', { name: `Reply sources for ${name}` })).toBeTruthy()
-})
-it('mounts the selected seat instead of an all-client denominator in both overview shells', async () => {
- const view = render(<StockOverview client="arch" timeframe="custom" range={{ from: '2026-09-01', to: '2026-09-15' }} />)
- expect(await screen.findByText('First observed text replies')).toBeTruthy()
- expect(aggregate().map(([, p]) => p.p_client_id)).toEqual(['arch'])
- view.unmount(); rpc.mockClear(); render(<WorkbenchOverview client="risedtc" timeframe="7d" />)
- expect(await screen.findByText('First observed text replies')).toBeTruthy()
- expect(aggregate().map(([, p]) => p.p_client_id)).toEqual(['risedtc'])
 })
 it('loads one thread source and matches first/latest badges only by stable reply ID', async () => {
  const first = fixture.detail.data.first_reply!, latest = fixture.detail.data.latest_reply!
@@ -101,24 +71,11 @@ it.each(['reaction', 'no text'])('does not invent a text reply source in a %s th
  expect(await screen.findByText('No observed text replies. Reactions are separate.')).toBeTruthy()
  expect(screen.queryByText(/First observed reply ·/)).toBeNull()
 })
-it('does not read alternate thread source details until that detail expands', async () => {
- const [t] = threads([msg({ prospect_id: 'p-a', direction: 'inbound', sent_at: '2026-10-07T10:00:00Z', prospect_name: 'Ada Fixture' })])
- render(<DmHistory threads={[t]} onOpen={() => {}} />)
- fireEvent.click(screen.getByRole('button', { name: 'DM history' }))
- expect(replies()).toHaveLength(0)
- const summary = screen.getByText('Reply source for Ada Fixture')
- const element = summary.closest('details')!; element.open = true; fireEvent(element, new Event('toggle'))
- expect(await screen.findByText('First observed text reply')).toBeTruthy(); expect(replies()).toHaveLength(1)
-})
-it('keeps messages and legacy Performance usable when the new RPC is missing', async () => {
+it('keeps messages usable when the new RPC is missing', async () => {
  rpc.mockImplementation(async name => name === 'inbox_reply_source' || name === 'outreach_reply_sources' ? { data: null, error: { code: 'PGRST202' } } : { data: null, error: null })
  const [t] = threads([msg({ prospect_id: 'p-a', direction: 'inbound', sent_at: '2026-10-07T10:00:00Z', message_text: 'Existing message' })])
  render(<History t={t} />)
  expect(await screen.findByText(/Reply sources are unavailable/)).toBeTruthy(); expect(screen.getByText('Existing message')).toBeTruthy()
- cleanup()
- const ctx = { d: { cc: { value: null, failed: null } }, range: '7d', now: Date.now() } as unknown as BandCtx
- render(<PerfCharts seat="arch" ctx={ctx} />)
- expect(await screen.findByText(/Reply sources are unavailable/)).toBeTruthy(); expect(screen.getByText('Reply rate per lane, 7 days')).toBeTruthy()
 })
 
 it('removes first/latest source badges above fifteen minutes while the original thread stays available', async () => {

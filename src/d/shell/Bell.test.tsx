@@ -18,8 +18,6 @@ const feed = {
   clearAll: vi.fn(async (): Promise<string | null> => 'STAMP'), undoClear: vi.fn(async () => {}),
 }
 vi.mock('../../exp/brain/b/useFeedData', () => ({ useFeedData: () => feed }))
-// Waiting on you reads the brief and the queue piles; it has its own test.
-vi.mock('./WorkQueue', () => ({ WorkQueue: () => null }))
 
 const resolveAllSystemAlerts = vi.fn(async () => 'ALERT-STAMP')
 const undoResolveAll = vi.fn(async (_stamp: string) => {})

@@ -79,10 +79,6 @@ export function applyFilters<T>(rows: T[], specs: FacetSpec<T>[], state: FilterS
   }))
 }
 
-export function activeFilters(state: FilterState): [string, string][] {
-  return Object.entries(state).filter(([, v]) => !!v)
-}
-
 // ---------- prominence ----------
 //
 // The facets are all real and all counted honestly; what was wrong was that all

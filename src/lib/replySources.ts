@@ -36,8 +36,6 @@ export type SourceDetail = {
   schema_version: 1; as_of: string;
   first_reply: ReplySource | null; latest_reply: ReplySource | null;
 };
-export type ReadResult<T> = { status: 'ok'; data: T }
-  | { status: 'preview' | 'not_configured' | 'not_found' | 'unavailable'; data: null };
 export type ReadState<T> = { kind: 'loading' }
   | { kind: 'ready'; data: T; delayed?: true }
   | { kind: 'preview' | 'not_configured' | 'empty' | 'unavailable' | 'denied' }

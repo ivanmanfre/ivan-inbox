@@ -96,7 +96,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fn-acts{padding:0 16px 14px 68px;gap:8px;background:var(--b5-card)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fn-acts .d-btn,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fn-acts .d-btn:hover{position:relative;height:36px;padding:0 16px;border:0;border-radius:18px;background:var(--b5-wash);box-shadow:none;font:600 14px/20px var(--ds-font);color:var(--ds-text)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fn-acts .d-btn::after{content:'';position:absolute;inset:-4px -2px}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fn-acts .d-btn.d-btn-p{background:var(--ds-text);color:#fff}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fn-acts .d-btn.d-btn-p{background:var(--ds-text);color:var(--ds-on-text,#fff)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fg-items{border-left:0;margin:0;background:var(--b5-card)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fg-items > .d-fn-wrap::before{content:'';position:absolute;top:0;left:68px;right:0;height:.5px;background:var(--b5-hair);z-index:1}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-fn.d-fn-n{padding-left:0}
@@ -106,7 +106,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-routine-h{min-height:52px;padding:0 16px;gap:10px;font:500 16px/22px var(--ds-font);letter-spacing:0;text-transform:none;color:var(--ds-text)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-routine-h b{font:500 15px/20px var(--ds-font);font-variant-numeric:tabular-nums;color:var(--ds-text-3)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-routine-h em{font:500 15px/20px var(--ds-font);color:var(--ds-text-2)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-newpill{top:84px;height:36px;padding:0 16px;border-radius:18px;background:var(--ds-text);color:#fff;font:600 14px/36px var(--ds-font);box-shadow:0 8px 24px -6px rgba(19,18,16,.35)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-newpill{top:84px;height:36px;padding:0 16px;border-radius:18px;background:var(--ds-text);color:var(--ds-on-text,#fff);font:600 14px/36px var(--ds-font);box-shadow:0 8px 24px -6px rgba(19,18,16,.35)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-newpill::after{content:'';position:absolute;inset:-4px}
 
 /* ---- shared states inside the bell: skeleton shimmer, failed card, empty ---- */
@@ -118,7 +118,7 @@
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-failed>.d-ico{color:var(--ds-sev-attention-ui);stroke:var(--ds-sev-attention-ui)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-failed p{font:600 15px/21px var(--ds-font)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-failed small{font:400 13px/18px var(--ds-font);color:var(--ds-text-2)}
-:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-failed .d-btn,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-failed .d-btn:hover{height:44px;min-width:44px;padding:0 16px;border:0;border-radius:22px;background:var(--ds-text);color:#fff;box-shadow:none;font:600 15px/20px var(--ds-font)}
+:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-failed .d-btn,:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-failed .d-btn:hover{height:44px;min-width:44px;padding:0 16px;border:0;border-radius:22px;background:var(--ds-text);color:var(--ds-on-text,#fff);box-shadow:none;font:600 15px/20px var(--ds-font)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-empty{padding:44px 20px;font:600 17px/22px var(--ds-font);color:var(--ds-text-2)}
 :root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-empty small{display:none}
 @media (prefers-reduced-motion:reduce){:root[data-skin-on~='shell'][data-layout='phone']:not([data-phone-oxygen-off]) .d-bellp-phone .d-skel i{animation:none}}

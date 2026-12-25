@@ -1,35 +1,21 @@
-import { PGlite } from '@electric-sql/pglite'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buildSynthesisBriefs } from '../lib/editorialSynthesis'
 import { canonicalBriefPayload } from '../lib/editorialBriefs'
 import { normalizeCollectorRow } from '../lib/editorialCollectorBridge'
-// @ts-ignore The release importer is an external .mjs artifact with no declaration file.
-import { importInitialBatch, validateInitialBatchSeed } from '../../../../tools/import-initial-batch.mjs'
+import { editorialDb, putSource, seedBriefs } from './editorialSeed.fixture'
 
-const seed = JSON.parse(readFileSync('../../../content-brain-01-evidence-briefs-2026-09-20-out/INITIAL-BATCH-IMPORT.json', 'utf8'))
-const sql105 = readFileSync('db/105_editorial_brief_contract.sql', 'utf8')
-const sql106 = readFileSync('db/106_editorial_refresh.sql', 'utf8')
-const source = readFileSync('db/088_lane_allowed.sql', 'utf8')
-const begin = source.indexOf('create or replace function public.lane_allowed')
-const tail = 'grant execute on function public.lane_allowed(text) to service_role;'
-const lane = source.slice(begin, source.indexOf(tail) + tail.length)
+// The one-time importer and its seed are private files that are not in this public repo.
+const importer = new URL('../../../../tools/import-initial-batch.mjs', import.meta.url)
+const seedFile = '../../../content-brain-01-evidence-briefs-2026-09-20-out/INITIAL-BATCH-IMPORT.json'
 
-describe('Run 1 seed import against local FK-enforced 105/106', { timeout: 120_000 }, () => {
-  it('validates all hashes, imports once and replays without duplicates', async () => {
-    const db = new PGlite()
-    await db.exec(`create role anon; create role authenticated; create role service_role;
-      create table public.client_registry(client_id text primary key,display_name text,is_active boolean,platform jsonb);
-      create or replace function public.operator_gate_ok(p_gate text) returns boolean language sql stable
-      as $$ select coalesce(p_gate,'')='clientops' $$;`)
-    await db.exec(lane)
-    await db.exec(sql105)
-    await db.exec(sql106)
-    await db.exec(`insert into public.client_registry(client_id,display_name,is_active,platform) values
-      ('ivan','Ivan',true,'{"measurement":{"roster":[{"account":"ivan"}]}}'),
-      ('risedtc','RISE',true,'{"measurement":{"roster":[{"account":"rise"}]}}'),
-      ('arch','ARCH',true,'{"measurement":{"roster":[{"account":"arch"}]}}')`)
+describe('editorial refresh, review and draft reservation against local FK-enforced 105/106', { timeout: 120_000 }, () => {
+  it.skipIf(!existsSync(importer) || !existsSync(seedFile))(
+    'imports the private first batch once and replays without duplicates (skipped: the importer and its seed are not in this repo)', async () => {
+    const { importInitialBatch, validateInitialBatchSeed } = await import(/* @vite-ignore */ importer.href)
+    const seed = JSON.parse(readFileSync(seedFile, 'utf8'))
+    const db = await editorialDb()
     const checked = validateInitialBatchSeed(seed)
     expect(checked.brief_hashes.length).toBe(38)
     await importInitialBatch(db, seed)
@@ -40,30 +26,40 @@ describe('Run 1 seed import against local FK-enforced 105/106', { timeout: 120_0
     }
     const pointers = await db.query<{ n: number }>(`select count(*)::int n from public.editorial_current_batch`)
     expect(pointers.rows[0].n).toBe(3)
-    const ready = seed.plan[3].records.find((x: any) => x.client_id === 'ivan' && x.brief_id === 'brief-ivan-01' && x.version === 2)
+    const malicious = structuredClone(seed)
+    malicious.plan[3].records[0].content_hash = '0'.repeat(64)
+    expect(() => validateInitialBatchSeed(malicious)).toThrow(/hash mismatch/)
+  })
+
+  it('reserves only exact reviewed briefs, then refreshes, reviews and revokes', async () => {
+    const db = await editorialDb()
+    const seed = await seedBriefs(db)
+    const pointers = await db.query<{ n: number }>(`select count(*)::int n from public.editorial_current_batch`)
+    expect(pointers.rows[0].n).toBe(2)
+    const { ready, unfinished } = seed
     const stale = await db.query<{ result: any }>(`select public.editorial_reserve_draft('clientops','ivan',
-      'brief-ivan-01',2,$1,'draft-test-1','post') result`, ['0'.repeat(64)])
+      $2,2,$1,'draft-test-1','post') result`, ['0'.repeat(64), ready.identity.brief_id])
     expect(stale.rows[0].result).toMatchObject({ state: 'conflict', blocked_reason: 'content_hash_mismatch' })
     const firstDraft = await db.query<{ result: any }>(`select public.editorial_reserve_draft('clientops','ivan',
-      'brief-ivan-01',2,$1,'draft-test-1','post') result`, [ready.content_hash])
+      $2,2,$1,'draft-test-1','post') result`, [ready.identity.content_hash, ready.identity.brief_id])
     expect(firstDraft.rows[0].result.state).toBe('accepted')
     const replayDraft = await db.query<{ result: any }>(`select public.editorial_reserve_draft('clientops','ivan',
-      'brief-ivan-01',2,$1,'draft-test-1','post') result`, [ready.content_hash])
+      $2,2,$1,'draft-test-1','post') result`, [ready.identity.content_hash, ready.identity.brief_id])
     expect(replayDraft.rows[0].result.artifact_id).toBe(firstDraft.rows[0].result.artifact_id)
     expect(replayDraft.rows[0].result.idempotent_replay).toBe(true)
     const blocked = await db.query<{ result: any }>(`select public.editorial_reserve_draft('clientops','ivan',
-      'brief-ivan-06',2,$1,'draft-blocked','post') result`,
-      [seed.plan[3].records.find((x: any) => x.client_id === 'ivan' && x.brief_id === 'brief-ivan-06' && x.version === 2).content_hash])
-    expect(blocked.rows[0].result.state).toBe('blocked')
-    const heldPromo = seed.plan[3].records.find((x: any) => x.client_id === 'risedtc' &&
-      x.brief_id === 'brief-risedtc-05' && x.version === 2)
+      $2,1,$1,'draft-blocked','post') result`,
+      [unfinished.identity.content_hash, unfinished.identity.brief_id])
+    expect(blocked.rows[0].result).toMatchObject({ state: 'blocked', blocked_reason: 'essential_material_missing' })
+    const heldPromo = seed.promo
     const publicPromo = await db.query<{ result: any }>(`select public.editorial_reserve_draft('clientops','risedtc',
-      'brief-risedtc-05',2,$1,'promo-public','promotion') result`, [heldPromo.content_hash])
+      $2,2,$1,'promo-public','promotion') result`, [heldPromo.identity.content_hash, heldPromo.identity.brief_id])
     expect(publicPromo.rows[0].result).toMatchObject({ state: 'blocked', blocked_reason: 'essential_material_missing' })
     const internalPromo = await db.query<{ result: any }>(`select public.editorial_reserve_draft('clientops','risedtc',
-      'brief-risedtc-05',2,$1,'promo-internal','internal_copy') result`, [heldPromo.content_hash])
+      $2,2,$1,'promo-internal','internal_copy') result`, [heldPromo.identity.content_hash, heldPromo.identity.brief_id])
     expect(internalPromo.rows[0].result.state).toBe('accepted')
-    const promoRead = await db.query<{ result: any }>(`select editorial_brief_json('risedtc','brief-risedtc-05',2) result`)
+    const promoRead = await db.query<{ result: any }>(`select editorial_brief_json('risedtc',$1,2) result`,
+      [heldPromo.identity.brief_id])
     const promoReviewed = structuredClone(promoRead.rows[0].result)
     promoReviewed.identity.version = 3
     promoReviewed.identity.content_hash = ''
@@ -74,42 +70,38 @@ describe('Run 1 seed import against local FK-enforced 105/106', { timeout: 120_0
     promoReviewed.readiness = 'needs_material'
     promoReviewed.identity.content_hash = createHash('sha256').update(canonicalBriefPayload(promoReviewed)).digest('hex')
     const reviewedHeld = await db.query<{ result: any }>(`select editorial_commit_review('clientops','risedtc',
-      'brief-risedtc-05',2,$1,'review-held-copy','pass','Internal copy only',
-      'operator:other-human',$2::jsonb,$3) result`, [heldPromo.content_hash,
-      JSON.stringify(promoReviewed), promoReviewed.identity.content_hash])
+      $4,2,$1,'review-held-copy','pass','Internal copy only',
+      'operator:other-human',$2::jsonb,$3) result`, [heldPromo.identity.content_hash,
+      JSON.stringify(promoReviewed), promoReviewed.identity.content_hash, heldPromo.identity.brief_id])
     expect(reviewedHeld.rows[0].result).toMatchObject({ state: 'accepted', version: 3 })
     const heldAfterReview = await db.query<{ result: any }>(`select editorial_reserve_draft('clientops','risedtc',
-      'brief-risedtc-05',3,$1,'promo-reviewed-internal','internal_copy') result`,
-      [promoReviewed.identity.content_hash])
+      $2,3,$1,'promo-reviewed-internal','internal_copy') result`,
+      [promoReviewed.identity.content_hash, heldPromo.identity.brief_id])
     expect(heldAfterReview.rows[0].result.state).toBe('accepted')
-    const uncorrected = seed.plan[3].records.find((x: any) => x.client_id === 'ivan' &&
-      x.brief_id === 'brief-ivan-06' && x.version === 1)
     const invalidInternal = await db.query<{ result: any }>(`select public.editorial_reserve_draft('clientops','ivan',
-      'brief-ivan-06',1,$1,'uncorrected-internal','internal_copy') result`, [uncorrected.content_hash])
+      $2,1,$1,'uncorrected-internal','internal_copy') result`, [unfinished.identity.content_hash, unfinished.identity.brief_id])
     expect(invalidInternal.rows[0].result).toMatchObject({ state: 'blocked', blocked_reason: 'essential_material_missing' })
 
     // A second batch consumes new evidence, an existing scoped decision and an
     // own-outcome snapshot. A decision landing DURING synthesis is kept and
     // marked for reconciliation; it cannot overwrite the old proposal.
     await db.exec(`create table public.own_posts(id text primary key,post_text text,linkedin_url text,
-      posted_at timestamptz,metric_capture_date timestamptz,num_likes integer,num_comments integer,
+      posted_at timestamptz,metrics_updated_at timestamptz,num_likes integer,num_comments integer,
       num_impressions integer)`)
     await db.query(`insert into public.own_posts values('new-own-observation',
       'A new own post records five qualified replies from a defined cohort.',
-      'https://example.test/own-post','2026-09-20','2026-09-21',7,5,240)`)
+      'https://example.test/own-post','2026-09-20T00:00:00Z','2026-09-21T00:00:00Z',7,5,240)`)
     const collector = await db.query<Record<string, unknown>>(`select * from public.own_posts
       where id='new-own-observation'`)
     const source = await normalizeCollectorRow('ivan','own_posts',collector.rows[0],new Date().toISOString())
-    const cols = Object.keys(source)
-    await db.query(`insert into public.editorial_sources(${cols.join(',')}) values(${cols.map((_, i) => `$${i + 1}`).join(',')})`,
-      cols.map(c => { const v = (source as unknown as Record<string, unknown>)[c]; return v && typeof v === 'object' ? JSON.stringify(v) : v }))
-    await db.query(`select public.editorial_record_decision('clientops','ivan','brief','brief-ivan-01',2,2,
-      'defer','Prefer a source-backed next topic','angle','decision-before-refresh')`)
+    await putSource(db, source)
+    await db.query(`select public.editorial_record_decision('clientops','ivan','brief',$1,2,2,
+      'defer','Prefer a source-backed next topic','angle','decision-before-refresh')`, [ready.identity.brief_id])
     await db.query(`insert into public.editorial_outcome_snapshots(client_id,snapshot_id,brief_id,brief_version,
       metric,observed_value,denominator,scope,event_definition,attribution)
-      values('ivan','outcome-next','brief-ivan-01',2,'qualified replies',5,'225 warm sends',
-      'own lane','qualified reply recorded','direct')`)
-    const direction = seed.batches.find((b: any) => b.client_id === 'ivan').input_manifest.direction_version
+      values('ivan','outcome-next',$1,2,'qualified replies',5,'225 warm sends',
+      'own lane','qualified reply recorded','direct')`, [ready.identity.brief_id])
+    const direction = seed.direction
     const started = await db.query<{ result: any }>(`select public.editorial_begin_refresh('clientops','ivan',$1,'second-input') result`, [direction])
     const receipt = started.rows[0].result
     expect(receipt.status).toBe('running')
@@ -120,8 +112,8 @@ describe('Run 1 seed import against local FK-enforced 105/106', { timeout: 120_0
     expect(manifest.rows[0].source_refs).toContainEqual({ source_id: 'new-own-observation', seen_version: 1 })
     expect(manifest.rows[0].decision_ids).toHaveLength(1)
     expect(manifest.rows[0].outcome_snapshot_ids).toContain('outcome-next')
-    await db.query(`select public.editorial_record_decision('clientops','ivan','brief','brief-ivan-02',1,1,
-      'defer','Need another comparison','candidate','decision-during-refresh')`)
+    await db.query(`select public.editorial_record_decision('clientops','ivan','brief',$1,1,1,
+      'defer','Need another comparison','candidate','decision-during-refresh')`, [unfinished.identity.brief_id])
     const briefs = await buildSynthesisBriefs({ clientId: 'ivan', batchId: receipt.batch_id,
       directionVersion: direction, sourceCutoff: new Date().toISOString(), sources: [source as never],
       voiceRefs: [{ prompt_id: 'voice-fixture', version: '1', hash: 'c'.repeat(64) }],
@@ -248,8 +240,5 @@ describe('Run 1 seed import against local FK-enforced 105/106', { timeout: 120_0
     for (const wire of [researchAfterRevocation.rows[0].result, readAfterRevocation.rows[0].result, briefPage.rows[0].result]) {
       expect(JSON.stringify(wire)).not.toContain(String(source.passage))
     }
-    const malicious = structuredClone(seed)
-    malicious.plan[3].records[0].content_hash = '0'.repeat(64)
-    expect(() => validateInitialBatchSeed(malicious)).toThrow(/hash mismatch/)
   })
 })

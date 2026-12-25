@@ -1,4 +1,4 @@
--- NOT APPLIED. Written for review with the app change in the same pull request; nobody has run it on the live database.
+-- APPLIED to the live database on 2026-12-25 (migration inbox_changed_since_4d).
 -- Rollback: db/20261224_inbox_changed_since_4d_rollback.sql
 --
 -- inbox_changed_since answers "which conversations moved since X", but only for X under 6 hours old. Past that it

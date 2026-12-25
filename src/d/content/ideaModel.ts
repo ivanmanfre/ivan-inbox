@@ -60,14 +60,6 @@ export function fromClient(i: ClientIdea, lane: Lane, now?: number): IdeaItem {
   }
 }
 
-export function byScore(a: IdeaItem, b: IdeaItem): number {
-  return (b.score ?? -Infinity) - (a.score ?? -Infinity)
-}
-
-export function scoreText(s: number | null): string {
-  return s == null || s < 0 ? 'none' : String(Math.round(s))
-}
-
 /** A source_ref is a link on some sources and a row id on others; only the link shape is drawn. */
 export function linkOf(ref: string | null | undefined): string | null {
   return ref && /^https?:/.test(ref) ? ref : null

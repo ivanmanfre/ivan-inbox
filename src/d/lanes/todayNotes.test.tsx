@@ -8,7 +8,6 @@ afterEach(() => { cleanup() })
 const today = { brief: null as unknown, counts: null, health: null as unknown, error: null as string | null, fromCache: false, degraded: false, cachedAt: null, loading: false, refreshing: false }
 vi.mock('../../hooks/useToday', () => ({ useToday: () => today }))
 const { TodayNotes } = await import('./TodayNotes')
-const { queueHash } = await import('../shell/WorkQueue')
 
 const brief = (over: object = {}) => ({
   generated_at: '2026-09-27T08:00:00Z', urgencies: [], needs_you: { comment_drafts: [], dm_drafts: [], feed_drafts: [] },
@@ -39,15 +38,4 @@ describe('Lanes: today\'s sending lines', () => {
     renderInFrame(<TodayNotes />)
     expect(screen.getByText(/Could not read today's brief/)).toBeTruthy()
   })
-})
-
-describe('Waiting on you: where a queue row opens', () => {
-  const base = { tier: 1 as const, title: 't', sub: null, waitingSince: '2026-09-20T00:00:00Z', ageDays: 7 }
-  it.each([
-    [{ ...base, id: 'r', kind: 'reply' as const, lane: 'arch', openId: 'p1' }, '#exp/d/dms?thread=p1'],
-    [{ ...base, id: 'o', kind: 'ops' as const, lane: 'ivan', openId: null }, '#exp/d/ops'],
-    [{ ...base, id: 'c', kind: 'contentReview' as const, lane: 'risedtc', openId: null }, '#exp/d/content/review?lane=risedtc'],
-    [{ ...base, id: 'e', kind: 'contentError' as const, lane: 'ivan', openId: null }, '#exp/d/content/errors'],
-    [{ ...base, id: 'i', kind: 'ideas' as const, lane: 'arch', openId: null }, '#exp/d/content/ideas?lane=arch'],
-  ])('%#', (item, hash) => { expect(queueHash(item)).toBe(hash) })
 })

@@ -137,11 +137,3 @@ export function Sec({ label, n, tail }: { label: ReactNode; n?: ReactNode; tail?
 export function Quiet({ children }: { children: ReactNode }) {
   return <div className="dm-quiet">{children}</div>
 }
-
-export function Fold({ label, open, count, onToggle, verb }: { label: ReactNode; open: boolean; count: number; onToggle: () => void; verb: string }) {
-  return (
-    <button type="button" className="dm-fold" aria-expanded={open} data-verb={verb} onClick={onToggle}>
-      <span>{label}</span><span>{open ? 'Hide' : 'Show'} {count}</span>
-    </button>
-  )
-}

@@ -126,6 +126,15 @@ describe('useInbox warm start from the device snapshot', () => {
     expect(h.fullReads).toBe(1)
   })
 
+  it('2026-12-24: a focus while the warm start is still reading adds a sweep, never the whole view', async () => {
+    h.snapshot = snap('2026-11-15T17:30:00.000Z')
+    renderHook(() => useInbox())
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(h.fullReads).toBe(0)
+    expect(h.order.filter(o => o === 'delta')).toHaveLength(2)
+  })
+
   it('an explicit refresh after a warm start reads the whole view', async () => {
     h.snapshot = snap()
     const { result } = renderHook(() => useInbox())
@@ -136,7 +145,7 @@ describe('useInbox warm start from the device snapshot', () => {
   })
 
   it('an overdue snapshot lands first, then the whole read follows two minutes later in the background', async () => {
-    h.snapshot = snap('2026-11-15T19:00:00.000Z')
+    h.snapshot = snap('2026-11-15T17:30:00.000Z')
     const { result } = renderHook(() => useInbox())
     await settle()
     expect(h.fullReads).toBe(0)
@@ -152,6 +161,11 @@ describe('useInbox warm start from the device snapshot', () => {
     await settle()
     expect(h.order).toEqual(['probes', 'first', 'delta'])
     expect(result.current.threads.find(t => t.prospect_id === 'B')!.last.message_text).toBe('edited, never stamped')
+    // The catch-up is kept at once (the next short open starts from it), with the old whole-read time.
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000) })
+    expect(h.saved).toHaveLength(1)
+    expect(h.saved[0].fullAt).toBe(h.snapshot!.fullAt)
+    expect(Date.parse(h.saved[0].watermark)).toBeGreaterThan(Date.parse(h.snapshot!.watermark))
     await act(async () => { await vi.advanceTimersByTimeAsync(125_000); window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(60_000) })
     expect(h.fullReads).toBe(0)
     await act(async () => { await vi.advanceTimersByTimeAsync(FULL_EVERY_MS + 15 * 60_000) })
@@ -174,7 +188,7 @@ describe('useInbox warm start from the device snapshot', () => {
   })
 
   it('an explicit whole read cancels the overdue one', async () => {
-    h.snapshot = snap('2026-11-15T19:00:00.000Z')
+    h.snapshot = snap('2026-11-15T17:30:00.000Z')
     const { result } = renderHook(() => useInbox())
     await settle()
     await act(async () => { result.current.refresh(); await vi.advanceTimersByTimeAsync(50) })

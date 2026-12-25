@@ -617,5 +617,3 @@ export function useRealtime({ onEscalate }: {
     open, close, skip, setMuted, feedResult,
   }
 }
-
-export type Realtime = ReturnType<typeof useRealtime>

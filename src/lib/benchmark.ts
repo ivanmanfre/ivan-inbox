@@ -310,8 +310,3 @@ export function per1kLine(d: OwnDist, floorN: number): string | null {
   if (!d || d.n_imp < floorN || d.k50 === null) return null
   return `${num(d.k50)} · ${num(d.k75)} · ${num(d.k90)} per 1,000 impressions`
 }
-
-/** Recent posts, newest first, with the percentile resolved to a phrase. */
-export function recentRows(rows: OwnRecent[]): Array<OwnRecent & { label: string | null }> {
-  return (rows || []).map(r => ({ ...r, label: pctLabel(r.pct) }))
-}
