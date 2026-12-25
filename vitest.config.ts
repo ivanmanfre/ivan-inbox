@@ -15,5 +15,7 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx}', 'supabase/**/*.{test,spec}.{ts,tsx}'],
     // Edge-function tests written for Deno run with `npm run test:deno` (see tools/deno-tests.mjs for the rule).
     exclude: [...configDefaults.exclude, ...denoTests()],
+    // Tests that start a database took up to 4.8 s on GitHub's machines, too close to the default limit of 5 s.
+    testTimeout: 20_000,
   },
 })

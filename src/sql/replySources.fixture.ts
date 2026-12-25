@@ -4,11 +4,9 @@ export const AS_OF = '2026-10-07T12:00:00Z'
 export const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
 export const OPERATOR = id(900)
 // Column names and types match the saved 2026-10-07 live schema. No private source data is copied.
-export async function fixture() {
+async function build() {
  const db = new PGlite()
  await db.exec(`
- -- The live database runs in UTC. PGlite takes the machine's time zone.
- set timezone='UTC';
  create role anon; create role authenticated; create role service_role;
  alter default privileges grant execute on functions to anon, authenticated, service_role;
  create schema auth;
@@ -39,6 +37,16 @@ create table public.outreach_prospects (id uuid, campaign_id uuid, linkedin_url 
  insert into outreach_agent_accounts(client_id,operator_ids) values ('ivan',array['${OPERATOR}'::uuid]);
  `)
  if (existsSync('db/20261007_reply_sources.sql')) await db.exec(readFileSync('db/20261007_reply_sources.sql','utf8'))
+ const files = await db.dumpDataDir('none')
+ await db.close()
+ return files
+}
+// Making an empty database is most of the cost, so the schema is built once per test file and each test loads a copy.
+let built: Promise<Blob> | undefined
+export async function fixture() {
+ const db = new PGlite({ loadDataDir: await (built ??= build()) })
+ // The live database runs in UTC. PGlite takes the machine's time zone.
+ await db.exec("set timezone='UTC'")
  return db
 }
 export async function insert(db: PGlite, table: string, values: Record<string, unknown>) {
