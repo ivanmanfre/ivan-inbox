@@ -58,6 +58,7 @@ html.d-root,html.d-root body{background:#0A0A09}
 :root[data-skin-on~='tokens'] .d-app :where(button,a,[tabindex]):focus-visible{outline-color:var(--ds-focus)}
 :root[data-skin-on~='type'] .d-app{--f:var(--ds-font);--m:var(--ds-font);font-family:var(--ds-font)}
 .d-app *,.d-app *::before,.d-app *::after{box-sizing:border-box}
+.d-app :where(button,a,[role="button"]){touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .d-app :where(h1,h2,h3,h4,p,ul,ol,figure){margin:0}
 .d-app :where(button){font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 .d-app :where(a){color:inherit;text-decoration:none}
@@ -248,6 +249,7 @@ html.d-root,html.d-root body{background:#0A0A09}
 .d-confirm-chip{min-height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line,#8884);background:transparent;color:var(--t2);font:inherit;font-size:13px;cursor:pointer}
 .d-confirm-chip[aria-pressed="true"]{color:var(--t1,inherit);border-color:currentColor}
 .d-confirm-reason-input{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line,#8884);background:transparent;color:inherit;font:inherit;font-size:14px}
+@media (pointer:coarse){.d-confirm-reason-input{font-size:16px}}
 .d-confirm-k{display:flex;gap:9px;margin-top:10px}
 .d-toasts{position:fixed;z-index:70;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 .d-desktop .d-toasts{top:auto;bottom:24px;right:calc(var(--drawer-col,0px) + 16px);width:416px}
@@ -259,6 +261,7 @@ html.d-root,html.d-root body{background:#0A0A09}
 /* An incoming toast (the day's post card): slides in, no timer, a close mark; a swipe sideways closes it too. */
 .d-toast.d-toast-in{position:relative;flex-direction:column;align-items:stretch;padding:12px 44px 12px 14px;animation:d-toast-slide 280ms cubic-bezier(.2,.8,.2,1) both}
 .d-toast-x{position:absolute;top:4px;right:4px;width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--t2);font-size:20px;line-height:1;cursor:pointer}
+.d-phone .d-toast-x{width:44px;height:44px}
 .d-toast-x:focus-visible{outline:2px solid var(--t1);outline-offset:-2px}
 .d-phone .d-toast.d-toast-in{animation-name:d-toast-rise}
 @keyframes d-toast-slide{from{transform:translateX(32px);opacity:0}}
@@ -279,7 +282,7 @@ html.d-root,html.d-root body{background:#0A0A09}
 .d-pl b{display:block;font:600 15px var(--f);letter-spacing:0;text-transform:none;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d-pl .d-pl-fail{font-style:normal;color:var(--warn)}
 .d-ptools{display:flex;gap:8px;align-items:center}.d-ptools:empty{display:none}
-.d-phone .d-bell{width:38px;height:38px}
+.d-phone .d-bell{width:44px;height:44px}
 .d-phone .d-health,.d-phone .d-offline{padding:9px 16px}
 .d-pans{padding:8px 16px 12px}
 .d-pans .d-at{display:block}
@@ -287,7 +290,7 @@ html.d-root,html.d-root body{background:#0A0A09}
 .d-pans .d-at h1 .d-n{font:500 22px var(--m);color:var(--num);letter-spacing:-1px}
 .d-pans .d-at h1 .d-n-zero{color:var(--t3)}.d-pans .d-at h1 .d-n-unk{color:var(--warn)}
 .d-pans .d-at p{color:var(--t2);font-size:14px;margin-top:4px}
-.d-fade{position:fixed;left:0;right:0;bottom:0;height:130px;background:linear-gradient(transparent,var(--bg) 45%);z-index:8;pointer-events:none}
+.d-fade{position:fixed;left:0;right:0;bottom:0;height:130px;background:linear-gradient(transparent,var(--bg) 45%);background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--bg) 16%,transparent) 18%,color-mix(in srgb,var(--bg) 52%,transparent) 34%,color-mix(in srgb,var(--bg) 86%,transparent) 46%,var(--bg) 58%);z-index:8;pointer-events:none}
 .d-dock{position:fixed;left:10px;right:10px;bottom:var(--dock-bottom);height:var(--dock-h);border:1px solid var(--line2);border-radius:31px;background:var(--p1);padding:5px;display:flex;gap:2px;align-items:center;z-index:9}
 .d-dk{flex:1;min-width:0;height:50px;border-radius:25px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--t2);gap:1px}
 .d-dk.d-on{background:var(--p3);color:var(--t1);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}

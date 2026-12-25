@@ -8,12 +8,14 @@ export interface PopoverProps {
   open: boolean
   /** Positioning is the caller's; the popover only draws and animates. */
   style?: CSSProperties
+  /** Anchor corner the popover scales from (defaults to top-left unless style sets transformOrigin). */
+  origin?: string
   label: string
   className?: string
   children?: ReactNode
 }
 
-export function Popover({ open, style, label, className, children }: PopoverProps) {
+export function Popover({ open, style, origin = 'top left', label, className, children }: PopoverProps) {
   return (
     <AnimatePresence>
       {open ? (
@@ -21,11 +23,11 @@ export function Popover({ open, style, label, className, children }: PopoverProp
           data-ds="Popover"
           role="menu"
           aria-label={label}
-          style={style}
+          style={{ transformOrigin: origin, ...style }}
           className={cx('ds-popover', className)}
-          initial={{ opacity: 0, y: -4, scale: 0.985 }}
+          initial={{ opacity: 0, y: -4, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -4, scale: 0.985 }}
+          exit={{ opacity: 0, y: -4, scale: 0.96 }}
           transition={fadeT}
         >
           {children}

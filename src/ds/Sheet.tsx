@@ -1,5 +1,5 @@
-import { AnimatePresence, motion } from 'motion/react'
-import type { ReactNode } from 'react'
+import { AnimatePresence, animate, motion, useMotionValue } from 'motion/react'
+import { useEffect, type ReactNode } from 'react'
 import { springSoft, fadeT } from './motion'
 import { IconButton } from './IconButton'
 import { cx } from './util'
@@ -22,12 +22,20 @@ export interface SheetProps {
  * point; a flick past the threshold dismisses. The scrim fades with distance.
  */
 export function Sheet({ open, onClose, title, sub, foot, grip = true, className, children }: SheetProps) {
+  const y = useMotionValue(0)
+  const scrimOpacity = useMotionValue(0)
+
+  useEffect(() => {
+    if (open) y.set(0)
+  }, [open, y])
+
   return (
     <AnimatePresence>
       {open ? (
         <>
           <motion.div
             className="ds-scrim"
+            style={{ opacity: scrimOpacity }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -40,14 +48,27 @@ export function Sheet({ open, onClose, title, sub, foot, grip = true, className,
             aria-modal="true"
             aria-label={typeof title === 'string' ? title : 'Sheet'}
             className={cx('ds-sheet', className)}
+            style={{ y }}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={springSoft}
             drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={(_, info) => { if (info.offset.y > 120 || info.velocity.y > 600) onClose() }}
+            dragConstraints={{ top: 0 }}
+            dragElastic={{ top: 0.15, bottom: 0.2 }}
+            dragMomentum={false}
+            onDrag={(_, info) => {
+              const dy = Math.max(0, info.offset.y)
+              scrimOpacity.set(Math.max(0, 1 - dy / 320))
+            }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 120 || info.velocity.y > 600) {
+                onClose()
+              } else {
+                animate(y, 0, { ...springSoft, velocity: info.velocity.y })
+                animate(scrimOpacity, 1, springSoft)
+              }
+            }}
           >
             {grip ? <div className="ds-sheet-grip"><span /></div> : null}
             {title || sub ? (

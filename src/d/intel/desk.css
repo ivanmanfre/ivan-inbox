@@ -15,10 +15,10 @@
 
 /* A fold: one dashed line, shut at first. Open, it turns solid and its rows sit under it. */
 .itd-fold{min-width:0;margin-top:12px}
-.itd-foldk{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;min-height:36px;margin:0;padding:0 12px;border:1px dashed var(--line2);border-radius:var(--r1);background:none;color:var(--t2);font:500 13px var(--f);text-align:left;cursor:pointer}
+.itd-foldk{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;min-height:36px;margin:0;padding:0 12px;border:1px dashed var(--line2);border-radius:var(--r1);background:none;color:var(--t2);font:500 13px var(--f);text-align:left;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .itd-foldk span{min-width:0;overflow-wrap:anywhere}
 .itd-foldk i{flex:none;font:400 11.5px var(--m);font-style:normal;color:var(--t3)}
-.itd-foldk:hover{color:var(--t1);border-color:var(--strong)}
+@media (hover:hover) and (pointer:fine){.itd-foldk:hover{color:var(--t1);border-color:var(--strong)}}
 .itd-open>.itd-foldk{border-style:solid;color:var(--t1)}
 .itd-foldb{min-width:0}
 .itd-g>.itd-fold{margin-top:8px}
@@ -41,3 +41,4 @@
 .itd-actions button{background:var(--p1);border:1px solid var(--line2);border-radius:var(--r1);color:var(--t1);font:500 13px var(--f);padding:8px 12px;cursor:pointer;white-space:nowrap}
 .itd-actions label{display:flex;align-items:center;gap:6px}
 .itd-text{display:block;width:100%;height:65dvh;resize:vertical;box-sizing:border-box;padding:16px;border:1px solid var(--line2);border-radius:var(--r1);background:var(--p1);color:var(--t1);font:400 14px/1.55 var(--f);-webkit-user-select:text;user-select:text}
+@media (pointer:coarse){.itd-text{font-size:16px}}

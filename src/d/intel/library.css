@@ -8,14 +8,14 @@
 
 /* Scope: a small segmented control in a well, as the Sales pane tabs. */
 .itl-seg{display:inline-flex;align-self:flex-start;gap:2px;max-width:100%;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--p2)}
-.itl-seg button{height:26px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--t2);font:500 12.5px var(--f);cursor:pointer;white-space:nowrap}
-.itl-seg button:hover{color:var(--t1)}
+.itl-seg button{height:26px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--t2);font:500 12.5px var(--f);cursor:pointer;white-space:nowrap;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (hover:hover) and (pointer:fine){.itl-seg button:hover{color:var(--t1)}}
 .itl-seg button.itl-on{background:var(--p1);color:var(--t1);box-shadow:0 0 0 1px var(--line2)}
 
 .itl-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
-.itl-chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--t2);font:500 12.5px var(--f);cursor:pointer;white-space:nowrap}
+.itl-chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--t2);font:500 12.5px var(--f);cursor:pointer;white-space:nowrap;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .itl-chip i{font:400 11px var(--m);font-style:normal;color:var(--t3);font-variant-numeric:tabular-nums}
-.itl-chip:hover{color:var(--t1);border-color:var(--line2)}
+@media (hover:hover) and (pointer:fine){.itl-chip:hover{color:var(--t1);border-color:var(--line2)}}
 .itl-chip.itl-on{background:var(--p3);color:var(--t1);border-color:var(--strong)}
 
 .itl-count{margin:2px 0 6px;font:400 12px var(--m);color:var(--t3);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -25,8 +25,8 @@
 
 /* Hairline rules between rows, no card and no shadow. The row itself is B4's (itr-). */
 .itl-list{list-style:none;margin:0;padding:0;min-width:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.itl-more{display:flex;align-items:center;justify-content:center;margin:16px auto 8px;height:34px;padding:0 16px;border:1px solid var(--line2);border-radius:var(--r1);background:var(--p1);color:var(--t2);font:500 13px var(--f);cursor:pointer}
-.itl-more:hover{color:var(--t1);border-color:var(--strong)}
+.itl-more{display:flex;align-items:center;justify-content:center;margin:16px auto 8px;height:34px;padding:0 16px;border:1px solid var(--line2);border-radius:var(--r1);background:var(--p1);color:var(--t2);font:500 13px var(--f);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (hover:hover) and (pointer:fine){.itl-more:hover{color:var(--t1);border-color:var(--strong)}}
 .itl .itl-failed{margin:12px 0}
 
 /* Phone: 44px targets. Each chip row scrolls sideways inside itself, the page never does. */
