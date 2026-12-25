@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ageLabel, BUCKET_LABEL, cardCount, chipText, confidenceNote, copiedToast, COPY_HEAD, COPY_TAIL, copyForPass, dayLabel, deskLead, deskSub, deskTitle, groupRows, isDeskSnap,
+  ageLabel, BUCKET_LABEL, cardCount, chipText, confidenceNote, copiedToast, COPY_HEAD, COPY_TAIL, copyForPass, dayLabel, deskSub, deskTitle, groupRows, isDeskSnap,
   librarySub, passRows, rowLink, seenLine,
   libQueryPatch, metaLine, parseLibQuery, passDate, proofLine, rowLine, rowThumb, searchRows, STATUS_LABEL, statusText, statusTone, viewOf,
 } from './deskModel'
@@ -101,11 +101,11 @@ describe('with the daily check (db/20261223)', () => {
   it('the header counts checked cards, and says how many still wait', () => {
     expect(deskTitle(dailyDesk)).toBe('2 cards checked for you.')
     expect(deskTitle(with_({ new: 1 }))).toBe('1 card checked for you.')
-    expect(deskTitle(with_({ new: 0 }))).toBe('No checked cards right now.')
+    expect(deskTitle(with_({ new: 0 }))).toBe('7 cards new, not checked yet.')
     expect(deskTitle(with_({ new: 0, waiting: 0 }))).toBe('Nothing new.')
-    expect(deskSub(dailyDesk, NOW)).toBe('Waiting on you: 1. Claude owes 7. 7 cards waiting for a check. Feed read today.')
-    expect(deskSub(with_({ waiting: 0 }), NOW)).not.toContain('waiting for a check')
-    expect(deskLead(dailyDesk)).toBe('new')
+    expect(deskSub(dailyDesk, NOW)).toBe('Waiting on you: 1. 7 cards not checked yet. Feed read today.')
+    expect(deskSub(with_({ new: 0 }), NOW)).toBe('Waiting on you: 1. Feed read today.')
+    expect(deskSub(with_({ waiting: 0 }), NOW)).not.toContain('not checked yet')
   })
   it('a picked card reads as a suggestion: what was found, then the next step, and nobody owes it', () => {
     const [test, todo] = dailyDesk.rows
@@ -122,21 +122,21 @@ describe('with the daily check (db/20261223)', () => {
 })
 
 describe('deskSub and librarySub', () => {
-  it('the Desk line holds only what needs someone, and counts the items over 14 days old too', () => {
+  it('the Desk line holds only what needs Ivan and when the feed last read', () => {
     const sub = deskSub(dayOneDesk, NOW)
-    expect(sub).toBe('Claude owes 8. Feed read today.')
+    expect(sub).toBe('Feed read today.')
     expect(sub).not.toContain('Waiting on you')
+    expect(sub).not.toContain('Claude owes')
   })
   it('starts with Waiting on you only when a check names Ivan', () => {
-    expect(deskSub(afterPassDesk, NOW)).toBe('Waiting on you: 1. Claude owes 7. Feed read today.')
+    expect(deskSub(afterPassDesk, NOW)).toBe('Waiting on you: 1. Feed read today.')
   })
   it('never prints a zero: a part with nothing in it is left out', () => {
     expect(deskSub(emptyDesk, NOW)).toBe('')
     const old: DeskSnap = { ...dayOneDesk, feed_read_at: new Date(NOW - 3 * 86400000).toISOString() }
     expect(deskSub(old, NOW).endsWith('Feed read 3 days ago.')).toBe(true)
-    // Every open item is over 14 days old: the header still names them.
     const allOld: DeskSnap = { ...dayOneDesk, counts: { ...dayOneDesk.counts, owed: 0, owed_stale: 11, yours: 0, yours_stale: 2 } }
-    expect(deskSub(allOld, NOW)).toBe('Waiting on you: 2. Claude owes 11. Feed read today.')
+    expect(deskSub(allOld, NOW)).toBe('Waiting on you: 2. Feed read today.')
     for (const s of [dayOneDesk, afterPassDesk, emptyDesk, allOld]) expect(deskSub(s, NOW)).not.toMatch(/(owes|you:) 0\b/)
   })
   it('the Library line says how many kept cards have a finding, in plain words', () => {
@@ -150,13 +150,7 @@ describe('deskSub and librarySub', () => {
   })
 })
 
-describe('deskLead and viewOf', () => {
-  it('new leads while any card is not checked, new or older', () => {
-    expect(deskLead(dayOneDesk)).toBe('new')
-    expect(deskLead({ ...dayOneDesk, counts: { ...dayOneDesk.counts, new: 0 } })).toBe('new')
-    expect(deskLead(afterPassDesk)).toBe('last')
-    expect(deskLead(emptyDesk)).toBe('last')
-  })
+describe('viewOf', () => {
   it('the route alone picks the view', () => {
     expect(viewOf(q(''))).toBe('desk')
     expect(viewOf(q('view=library'))).toBe('library')

@@ -88,7 +88,7 @@ afterEach(() => {
 describe('T1 · the route picks the page', () => {
   it('the default route draws the Desk from the desk read', async () => {
     const { container } = page()
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     expect(container.querySelector('.its-page')).not.toBeNull()
     expect(container.querySelector('.it-page')).toBeNull()
     expect(deskCalls()).toBe(1)
@@ -137,7 +137,7 @@ describe('T1 · the route picks the page', () => {
   it('the Desk link to the Library keeps an open card in the address', async () => {
     const id = dayOneDesk.rows[0].id
     const { navigate } = page(`#exp/d/intel?card=${id}`)
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     fireEvent.click(screen.getByRole('button', { name: 'Library' }))
     const q = parseDHash(navigate.mock.calls[0][0] as string).query
     expect(q.get('view')).toBe('library')
@@ -163,22 +163,23 @@ describe('T1 · the route picks the page', () => {
 describe('T2 · the header on the day-one fixture', () => {
   it('reads the count of new cards word for word, and puts nothing on Ivan', async () => {
     const { titleSlot } = page()
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     // The 12 older not-checked cards are counted in the header itself, with their fold open.
     expect(titleSlot.querySelector('h1')!.textContent).toBe('8 new since the pass of 11 Dec. 12 older, never checked.')
-    expect(titleSlot.querySelector('p')!.textContent).toMatch(/^Claude owes 8\. Feed read .+\.$/)
+    expect(titleSlot.querySelector('p')!.textContent).toMatch(/^Feed read .+\.$/)
     expect(document.body.textContent).not.toContain('Waiting on you')
     expect(document.body.textContent).not.toContain('Lines to hand off')
     expect(document.body.textContent).not.toContain('Nothing new')
     const older = screen.getByRole('button', { name: /12 older, never checked/ })
-    expect(older.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: /Follow-ups · 8/ })).toBeTruthy()
+    expect(older.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('button', { name: /Agent backlog · 8/ }).getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: /Last pass · 11 Dec/ }))
     expect([...document.querySelectorAll('.itd-g-last .itr-chip')].map(c => c.textContent).slice(0, 2)).toEqual(['Built (from notes)', 'Built (from notes)'])
   })
 
   it('on the phone the header is in the page, and the card opens in the sheet', async () => {
     const { container } = page('#exp/d/intel', 'phone')
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     expect(container.querySelector('.its-phone h1')!.textContent).toBe('8 new since the pass of 11 Dec. 12 older, never checked.')
     expect(container.querySelector('.its-pane')).toBeNull()
     fireEvent.click(container.querySelector('.itr-row button')!)
@@ -197,7 +198,7 @@ describe('T3 · a failed read never swaps in the old page', () => {
     expect(line.textContent).toContain('The desk did not refresh.')
     expect(line.textContent).toContain('Showing the saved copy.')
     expect(line.textContent).toMatch(/Saved copy from [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d{1,2}:\d{2}\./)
-    expect(screen.getByText('From the last pass')).toBeTruthy()
+    expect(screen.getByText(/Last pass · 11 Dec/)).toBeTruthy()
     expect(container.querySelector('.it-page')).toBeNull()
     expect(intelReads()).toEqual([])
     h.deskError = null
@@ -224,7 +225,7 @@ describe('T3 · a failed read never swaps in the old page', () => {
     expect(navigate).toHaveBeenCalledWith('#exp/d/intel?view=classic')
     h.deskError = null
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -253,7 +254,7 @@ describe('T5 · a call card never links out', () => {
   it('with the call card open there is no anchor in the pane and no old dashboard address anywhere', async () => {
     const id = cardKyle.item!.id
     const { container } = page(`#exp/d/intel?card=${id}`)
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     const pane = container.querySelector('.its-pane')!
     await waitFor(() => expect(h.calls.some(c => c.name === 'intel_card_v1' && c.args.p_id === id)).toBe(true))
     await waitFor(() => expect(pane.textContent).toContain(cardKyle.item!.title))
@@ -319,7 +320,7 @@ describe('the open card', () => {
   it('a row tap opens the pane and writes the card into the address with no back step; Escape closes it', async () => {
     const replace = vi.spyOn(window.history, 'replaceState')
     const { container } = page()
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     expect(container.querySelector('.its-pane')).toBeNull()
     expect(container.querySelector('.its-has-pane')).toBeNull()
     const id = dayOneDesk.rows[2].id
@@ -398,7 +399,7 @@ describe('T6 · copy', () => {
     const writeText = vi.fn((_t: string) => Promise.resolve())
     clip(writeText)
     const first = page()
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     fireEvent.keyDown(window, { key: 'c', metaKey: true })
     expect(writeText).not.toHaveBeenCalled()
     fireEvent.keyDown(window, { key: 'c' })
@@ -407,14 +408,14 @@ describe('T6 · copy', () => {
     expect(writeText).toHaveBeenCalledTimes(1)
     first.unmount()
     page('#exp/d/intel', 'phone')
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     fireEvent.keyDown(window, { key: 'c' })
     expect(writeText).toHaveBeenCalledTimes(1)
   })
 
   it('a copy event on a selection in the list carries the instruction and then the selection', async () => {
     const { container } = page()
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     const picked = 'Card about cold notes\nCard about a reply sorting repo'
     vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => picked } as unknown as Selection)
     const setData = vi.fn()
@@ -425,7 +426,7 @@ describe('T6 · copy', () => {
 
   it('a copy event with nothing selected is left alone', async () => {
     const { container } = page()
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => '' } as unknown as Selection)
     const setData = vi.fn()
     expect(fireEvent.copy(container.querySelector('.its-list .itr-row')!, { clipboardData: { setData } })).toBe(true)
@@ -436,7 +437,7 @@ describe('T6 · copy', () => {
 describe('T7 · nothing to tap through', () => {
   it('the Desk has no element named Useful, Noise, Mute or Done', async () => {
     page()
-    await screen.findByText('From the last pass')
+    await screen.findByText(/Last pass · 11 Dec/)
     for (const name of ['Useful', 'Noise', 'Mute', 'Done']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
       expect(screen.queryByRole('link', { name })).toBeNull()
@@ -494,7 +495,7 @@ describe('Weekly review', () => {
   const batch = (...items: unknown[]) => ({ week: '2026-12-20', items })
   it('links from the desk without carrying over the open card', async () => {
     const {navigate} = page('#exp/d/intel?card=abc')
-    fireEvent.click(await screen.findByRole('button', {name:'Weekly review'}))
+    fireEvent.click(await screen.findByRole('button', {name:'Rate replies'}))
     expect(navigate).toHaveBeenCalledWith('#exp/d/intel?view=weekly')
   })
   it.each(['phone', 'desktop'] as const)('saves the decision before revealing the reply on %s', async layout => {
