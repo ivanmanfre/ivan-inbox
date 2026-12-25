@@ -1006,6 +1006,7 @@ body :focus-visible{
   display:flex; align-items:center; justify-content:center;
   padding:var(--ds-s3) var(--ds-s0) var(--ds-s2);
   cursor:grab;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
 }
 .ds-sheet-grip span{
   width:36px; height:4px; border-radius:var(--ds-r-pill);
@@ -1015,10 +1016,12 @@ body :focus-visible{
   flex:0 0 auto;
   display:flex; align-items:center; gap:var(--ds-s3);
   padding:var(--ds-s2) var(--ds-gutter) var(--ds-s4);
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
 }
 .ds-sheet-head-main{ flex:1 1 auto; min-width:0 }
 .ds-sheet-body{
   flex:1 1 auto; min-height:0; overflow-y:auto;
+  overscroll-behavior:contain;
   padding:var(--ds-s0) var(--ds-gutter) var(--ds-s6);
   touch-action:pan-y;
 }
@@ -1063,6 +1066,7 @@ body :focus-visible{
   position:absolute; z-index:var(--ds-z-popover);
   min-width:200px; max-width:340px;
   padding:var(--ds-s2);
+  transform-origin:top left;
   background:var(--ds-surface-2);
   border-radius:var(--ds-r3);
   box-shadow:var(--ds-shadow-float);

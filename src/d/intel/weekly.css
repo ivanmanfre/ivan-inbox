@@ -9,7 +9,8 @@
 .iw-review fieldset{margin:16px 0;padding:0;border:0;min-width:0;display:grid;gap:6px}
 .iw-review label,.iw-review button{font:500 14px/1.35 var(--f);min-height:44px;box-sizing:border-box;cursor:pointer;border:1px solid var(--line2);border-radius:var(--r1);color:var(--t1);background:transparent}
 .iw-review label{display:flex;gap:10px;align-items:center;padding:10px 12px}
-.iw-review label:hover,.iw-review label:has(input:checked){background:var(--p3);border-color:var(--t2)}
+.iw-review label:has(input:checked){background:var(--p3);border-color:var(--t2)}
+@media (hover:hover) and (pointer:fine){.iw-review label:hover{background:var(--p3);border-color:var(--t2)}}
 .iw-review input{margin:0;flex-shrink:0;width:16px;height:16px;accent-color:var(--t1)}
 .iw-review button{padding:10px 16px}
 .iw-review button[type=submit]{background:var(--t1);color:var(--p1);font-weight:600}

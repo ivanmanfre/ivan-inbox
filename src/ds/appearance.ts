@@ -30,6 +30,7 @@ export function readWebAppearance(): WebAppearance {
 
 export function applyWebAppearance(mode: WebAppearance = readWebAppearance()): WebAppearance {
   if (typeof document === 'undefined') return mode
+  delete document.documentElement.dataset.preAppearance
   if (nativeAppearance()) return readWebAppearance()
   const dark = mode === 'dark'
   document.documentElement.classList.toggle(DARK_CLASS, dark)

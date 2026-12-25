@@ -200,6 +200,7 @@ function MorePill({ facets, state, setState, sheet, badgeKeys, label, search, on
       ) : (
         <Popover
           open={open}
+          origin={place.flip ? 'top right' : 'top left'}
           label={facets.map(f => f.label).join(' · ') || 'Every facet in the loaded rows'}
           className="a-ct-menu"
           style={place.maxH ? { maxHeight: place.maxH } : undefined}
