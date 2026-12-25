@@ -3,7 +3,6 @@ import { BODY_CAP, buildInboxCache, keepWhole, orderForCache, projectThread, rea
 import { swrKey } from './swr'
 import { searchThreads } from './inbox'
 import type { InboxMessage, Thread } from './inbox'
-import { dmsEmptyKind } from '../wb/dms/InboxList'
 
 class MemStore {
   map = new Map<string, string>()
@@ -169,12 +168,3 @@ describe('a stored shape that cannot be trusted whole is a miss', () => {
   })
 })
 
-describe('a cache-only paint is never a verified read', () => {
-  it('dmsEmptyKind still says loading when the host has no live stamp', () => {
-    // The host passes `verifiedAt={loadedAt}`, and loadedAt is stamped ONLY by a
-    // fetch that resolved. A seeded paint therefore cannot reach the honest-empty
-    // copy even when the cached list is itself empty.
-    expect(dmsEmptyKind(0, '', null)).toBe('loading')
-    expect(dmsEmptyKind(0, '', '2026-09-08T10:00:00Z')).toBe('verified')
-  })
-})

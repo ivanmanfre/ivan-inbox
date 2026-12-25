@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { isClamped, mergeAlerts, norm, splitReviewByLane } from './glance'
-import { rollup } from '../exp/v2c/Rail'
 
 // The glance layer shipped 230 lines of derivation and no tests. These are the
 // four traps that were documented as live-database decisions and never asserted:
@@ -54,59 +53,6 @@ describe('splitReviewByLane', () => {
     expect(splitReviewByLane([])).toEqual({
       byLane: { ivan: 0, risedtc: 0, arch: 0 , swishdm: 0}, other: 0,
     })
-  })
-})
-
-describe('rollup', () => {
-  it('equals the sum of the visible rail counts and nothing else', () => {
-    const counts = { dms: 7, content: 95, magnets: 3 }
-    const r = rollup(counts)
-    expect(r.n).toBe(105)
-    expect(r.n).toBe(Object.values(counts).reduce((a, b) => a + b, 0))
-  })
-
-  it('names every summand, so the arithmetic is checkable on the screen', () => {
-    const r = rollup({ dms: 7, content: 95 })
-    expect(r.note).toContain('7')
-    expect(r.note).toContain('95')
-    // The parts are all present, so no number in the total is invisible below it.
-    const named = [...r.note.matchAll(/\b(\d+)\b/g)].map(m => Number(m[1]))
-    expect(named).toContain(7)
-    expect(named).toContain(95)
-  })
-
-  it('a zero count is not a summand and is not named', () => {
-    // A permanently blank slot is the defect the port audit found on 17 of the
-    // old sidebar's 21 rows. A count of zero renders nothing at all.
-    const r = rollup({ dms: 0, content: 4 })
-    expect(r.n).toBe(4)
-    // Exactly one summand is named, so the zero lane never appears in the note.
-    expect(r.note.split('. ')[0]).not.toContain('+')
-    expect(r.note).not.toMatch(/\b0\b/)
-  })
-
-  it('states what it does NOT cover, because a global number invites the wrong assumption', () => {
-    const r = rollup({ content: 4 })
-    expect(r.note).toMatch(/does not cover/i)
-  })
-
-  it('all zero is silence, and silence is information', () => {
-    const r = rollup({ dms: 0, content: 0, magnets: 0 })
-    expect(r.n).toBe(0)
-    expect(r.note).toBe('Nothing waiting on the rail.')
-  })
-
-  it('an empty counts map is the same silence', () => {
-    expect(rollup({}).n).toBe(0)
-  })
-
-  it('a key that is not a rail job cannot enter the total', () => {
-    // The containment rule: the roll-up is the RAIL's counts added up. A number
-    // with no row beneath it is impossible by construction, and this asserts it
-    // rather than trusting the comment.
-    const r = rollup({ content: 4, notARailJob: 999 } as Record<string, number>)
-    expect(r.n).toBe(4)
-    expect(r.note).not.toContain('999')
   })
 })
 

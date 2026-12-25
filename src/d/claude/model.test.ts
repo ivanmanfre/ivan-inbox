@@ -98,7 +98,7 @@ describe('runner band', () => {
   })
 })
 
-import { claudeLandingHash } from '../route'
+import { dLandingHash } from '../route'
 import { errorCopy, turnMetaLine, sessionWords } from './model'
 import { modelLabel, modelNote } from './More'
 import { jobNote } from './Runner'
@@ -106,14 +106,9 @@ import { jobNote } from './Runner'
 describe('push landing (cold tap)', () => {
   const T = '941ef84c-7d86-4d27-bad2-895df2820bbc', U = '33b27e4d-5460-42e7-a429-55a794b7d808'
   it('today\'s turn and job pushes land in D\'s Claude place', () => {
-    expect(claudeLandingHash(`#exp/brain-b/ask?thread=${T}&turn=${U}`)).toBe(`#exp/d/claude?thread=${T}&turn=${U}`)
-    expect(claudeLandingHash('#exp/brain-b/ask?job=j1&report=1')).toBe('#exp/d/claude?job=j1&report=1')
-    expect(claudeLandingHash('#claude/voice')).toBe('#exp/d/claude?voice=1')
-  })
-  it('every other old address is left alone', () => {
-    expect(claudeLandingHash('#exp/brain-b/dms')).toBeNull()
-    expect(claudeLandingHash('#exp/brain-b/ask')).toBeNull()
-    expect(claudeLandingHash('#exp/d/lanes')).toBeNull()
+    expect(dLandingHash(`#exp/brain-b/ask?thread=${T}&turn=${U}`)).toBe(`#exp/d/claude?thread=${T}&turn=${U}`)
+    expect(dLandingHash('#exp/brain-b/ask?job=j1&report=1')).toBe('#exp/d/claude?job=j1&report=1')
+    expect(dLandingHash('#claude/voice')).toBe('#exp/d/claude?voice=1')
   })
 })
 

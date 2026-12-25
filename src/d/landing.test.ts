@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalHash, dLandingHash, toDHash, todayAppHash } from './route'
+import { canonicalHash, dLandingHash, toDHash } from './route'
 
 const T = '11111111-1111-4111-8111-111111111111'
 const U = '22222222-2222-4222-8222-222222222222'
@@ -30,10 +30,12 @@ describe('dLandingHash: every address today writes lands in D on a cold start', 
     ['#exp/v2/content?section=sales', '#exp/d/content?section=sales'],
   ])('%s -> %s', (from, to) => { expect(dLandingHash(from)).toBe(to) })
 
-  it('leaves today\'s app reachable on purpose', () => {
-    expect(dLandingHash('#exp/brain-b')).toBeNull()
-    expect(dLandingHash('#exp/brain-b/sales?app=today')).toBeNull()
-    expect(dLandingHash(todayAppHash('#exp/brain-b/orbit?tenant=ivan&range=30d'))).toBeNull()
+  it('an address that used to open the previous app on purpose lands in D', () => {
+    expect(dLandingHash('#exp/brain-b')).toBe('#exp/d/home')
+    expect(dLandingHash('#exp/v2/')).toBe('#exp/d/home')
+    expect(dLandingHash('#exp/brain-b/sales?app=today')).toBe('#exp/d/sales')
+    expect(canonicalHash('#exp/stock')).toBe('#exp/d/home')
+    expect(canonicalHash('#exp/off')).toBe('#exp/d/home')
   })
 
   it('leaves every non-old address alone', () => {
@@ -44,11 +46,6 @@ describe('dLandingHash: every address today writes lands in D on a cold start', 
 
   it('never carries the keep-today marker into D', () => {
     expect(toDHash('#exp/brain-b/sales?app=today&slug=x')).toBe('#exp/d/sales?slug=x')
-  })
-
-  it('todayAppHash keeps the query and adds the marker once', () => {
-    expect(todayAppHash('#exp/brain-b/orbit?tenant=ivan')).toBe('#exp/brain-b/orbit?tenant=ivan&app=today')
-    expect(todayAppHash('#exp/brain-b/orbit?app=today')).toBe('#exp/brain-b/orbit?app=today')
   })
 
   // Push notifications and runner links already delivered point at the X desk's old addresses.

@@ -5,7 +5,6 @@ import type { ContentDraftDetail } from '../../lib/content'
 const mock = vi.hoisted(() => ({ fetchDraftDetail: vi.fn(), from: vi.fn(), safeRows: [] as { client_id: string | null }[] }))
 vi.mock('../../lib/content', async orig => ({ ...(await orig<typeof import('../../lib/content')>()), ...mock }))
 vi.mock('../../lib/supabase', () => ({ supabase: { from: mock.from, channel: () => { const chain = { on: () => chain, subscribe: () => chain }; return chain }, removeChannel: vi.fn() } }))
-import { useGlanceCounts } from '../../exp/v2c/useGlanceCounts'
 import { useSubjects } from './useSubjects'
 import { clearClaudeHandoff } from '../ui/claudeHandoff'
 const route = { place: 'content' as const, sub: 'now', query: new URLSearchParams('draft=member&lane=ivan') }
@@ -50,15 +49,4 @@ it('ordinary draft subjects retain body and QA summary without external refetch'
  const subject = result.current.find(subject => subject.kind === 'draft')!
  expect(subject.full).toBe('Stored full body'); expect(subject.summary).toMatch(/quality check said.*9/)
  expect(mock.fetchDraftDetail).toHaveBeenCalledOnce()
-})
-
-it('glance counts exclude held rows and retain ordinary visible counts', async () => {
- const { result, unmount } = renderHook(() => useGlanceCounts())
- await waitFor(() => expect(result.current.loadedAt).not.toBeNull())
- expect(result.current.contentReview).toBe(0)
- expect(mock.from.mock.calls.map(call => call[0])).not.toContain('carousel_drafts')
- unmount(); mock.safeRows = [{ client_id: null }, { client_id: 'risedtc' }]
- const ordinary = renderHook(() => useGlanceCounts())
- await waitFor(() => expect(ordinary.result.current.contentReview).toBe(2))
- expect(ordinary.result.current.contentReviewByLane).toMatchObject({ ivan: 1, risedtc: 1 })
 })
