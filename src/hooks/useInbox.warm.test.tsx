@@ -123,6 +123,15 @@ describe('useInbox warm start from the device snapshot', () => {
     expect(h.fullReads).toBe(1)
   })
 
+  it('2026-12-24: a focus while the warm start is still reading adds a sweep, never the whole view', async () => {
+    h.snapshot = snap('2026-11-15T17:30:00.000Z')
+    renderHook(() => useInbox())
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(h.fullReads).toBe(0)
+    expect(h.order.filter(o => o === 'delta')).toHaveLength(2)
+  })
+
   it('an explicit refresh after a warm start reads the whole view', async () => {
     h.snapshot = snap()
     const { result } = renderHook(() => useInbox())
@@ -133,7 +142,7 @@ describe('useInbox warm start from the device snapshot', () => {
   })
 
   it('an overdue snapshot lands first, then the whole read follows two minutes later in the background', async () => {
-    h.snapshot = snap('2026-11-15T19:00:00.000Z')
+    h.snapshot = snap('2026-11-15T17:30:00.000Z')
     const { result } = renderHook(() => useInbox())
     await settle()
     expect(h.fullReads).toBe(0)
@@ -158,7 +167,7 @@ describe('useInbox warm start from the device snapshot', () => {
   })
 
   it('an explicit whole read cancels the overdue one', async () => {
-    h.snapshot = snap('2026-11-15T19:00:00.000Z')
+    h.snapshot = snap('2026-11-15T17:30:00.000Z')
     const { result } = renderHook(() => useInbox())
     await settle()
     await act(async () => { result.current.refresh(); await vi.advanceTimersByTimeAsync(50) })
