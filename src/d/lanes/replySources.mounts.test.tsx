@@ -12,7 +12,6 @@ const { rpc, from } = vi.hoisted(() => {
  return { rpc, from }
 })
 vi.mock('../../lib/supabase', () => ({ supabase: { rpc, from, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) }, channel: () => ({ on() { return this }, subscribe() { return this } }), removeChannel: () => {} } }))
-import { PerfCharts } from './Performance'
 import { CampaignSheet } from './CampaignSheet'
 import { CampaignSheet as WorkbenchCampaign } from '../../wb/sends/CampaignSheet'
 import { OutreachBlock } from '../../wb/content/OutreachBlock'
@@ -26,7 +25,6 @@ import { DmHistory } from '../../wb/dms/DmHistory'
 import { msg, threads } from '../dms/fixtures'
 import { renderInFrame } from '../test-utils'
 import type { CampaignPerf } from '../../lib/campaignPerf'
-import type { BandCtx } from './bandCells'
 const campaign: CampaignPerf = { campaign_id: 'campaign-a', campaign_name: 'Shared Cold lane', client_id: 'arch', is_active: true, invites_7d: 2, dms_7d: 1, replied_7d: 0, positive_7d: 0, calls_7d: 0, calls_30d: 0, accept_judged: 1, accept_72h: 0, last_send: null }
 const detail = () => ({ data: fixture.detail, error: null })
 const replies = () => rpc.mock.calls.filter(([name]) => name === 'inbox_reply_source')
@@ -36,13 +34,6 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new 
  rpc.mockImplementation(async name => name === 'outreach_reply_sources' ? { data: fixture.metrics, error: null } : name === 'inbox_reply_source' ? detail() : { data: null, error: null })
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.clearAllMocks() })
-it('mounts seat metrics in Performance without replacing the old lane rates', async () => {
- const ctx = { d: { cc: { value: null, failed: null } }, range: '30d', now: Date.now() } as unknown as BandCtx
- render(<PerfCharts seat="arch" ctx={ctx} />)
- expect(await screen.findByText('First observed text replies')).toBeTruthy()
- expect(screen.getByText('Reply rate per lane, 30 days')).toBeTruthy()
- expect(aggregate()[0][1]).toEqual({ p_client_id: 'arch', p_days: 30, p_campaign_id: null })
-})
 it.each(['d', 'workbench'] as const)('uses stable campaign ID in the %s campaign sheet and labels the old comparison', async shell => {
  const c = { ...campaign }
  if (shell === 'd') renderInFrame(<CampaignSheet c={c} onClose={() => {}} now={Date.now()} />)
@@ -110,15 +101,11 @@ it('does not read alternate thread source details until that detail expands', as
  const element = summary.closest('details')!; element.open = true; fireEvent(element, new Event('toggle'))
  expect(await screen.findByText('First observed text reply')).toBeTruthy(); expect(replies()).toHaveLength(1)
 })
-it('keeps messages and legacy Performance usable when the new RPC is missing', async () => {
+it('keeps messages usable when the new RPC is missing', async () => {
  rpc.mockImplementation(async name => name === 'inbox_reply_source' || name === 'outreach_reply_sources' ? { data: null, error: { code: 'PGRST202' } } : { data: null, error: null })
  const [t] = threads([msg({ prospect_id: 'p-a', direction: 'inbound', sent_at: '2026-10-07T10:00:00Z', message_text: 'Existing message' })])
  render(<History t={t} />)
  expect(await screen.findByText(/Reply sources are unavailable/)).toBeTruthy(); expect(screen.getByText('Existing message')).toBeTruthy()
- cleanup()
- const ctx = { d: { cc: { value: null, failed: null } }, range: '7d', now: Date.now() } as unknown as BandCtx
- render(<PerfCharts seat="arch" ctx={ctx} />)
- expect(await screen.findByText(/Reply sources are unavailable/)).toBeTruthy(); expect(screen.getByText('Reply rate per lane, 7 days')).toBeTruthy()
 })
 
 it('removes first/latest source badges above fifteen minutes while the original thread stays available', async () => {

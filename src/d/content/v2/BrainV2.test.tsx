@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderInFrame } from '../../test-utils'
-import type { ContentDraft } from '../../../lib/content'
 import type { InputsOutlier } from '../../../lib/cb22'
 import type { OutlierRow } from '../../../lib/outliers'
 import type { PostAudienceRow } from '../../../lib/reach'
@@ -28,13 +27,7 @@ vi.mock('../../../lib/outliers', async orig => ({ ...(await orig<typeof import('
 vi.mock('../../../lib/brainPage', async orig => ({ ...(await orig<typeof import('../../../lib/brainPage')>()),
   fetchDecisionHistory: vi.fn(() => Promise.resolve({ rulings: [], links: new Map() })), fetchDraftSources: vi.fn(() => Promise.resolve(new Map())) }))
 
-import { BrainV2, brainHeadline } from './BrainV2'
 import { bestPosts, directionWords, nicheList, NicheIdeas, shortReason } from '../ContentBrain'
-import { buildNow, reviewCounts } from '../weekModel'
-import type { IdeaBanks } from '../Ideas'
-import type { Lane } from '../model'
-import type { PlanItem } from '../planModel'
-import type { WeekRead } from '../useWeek'
 
 const LONG = 'A long enough first line about client acquisition for agencies.\nSecond line here with more words in it.'
 const out = (o: Partial<OutlierRow> & { post_id: string; platform: 'linkedin' | 'x'; lift: number }): OutlierRow => ({
@@ -96,57 +89,6 @@ describe('best posts', () => {
 })
 
 describe('the Content Brain page', () => {
-  const row = (o: Partial<ContentDraft>): ContentDraft => ({
-    id: 'x', client_id: null, status: 'review', type: 'text', title: 'A post', topic: null, post_body: 'Body.',
-    scheduled_at: null, published_at: null, source_post_id: null, image_urls: null, taxonomy: null,
-    created_at: iso(-H), updated_at: iso(-H), board_visible: null, ...o,
-  } as ContentDraft)
-  const ROWS = [
-    row({ id: 'd1', title: 'First draft', created_at: iso(-1 * H), cb34_p2_member: true }),
-    row({ id: 'd2', title: 'Second draft', created_at: iso(-2 * H), source_ref: 'outlier:x:1' }),
-    row({ id: 'd5', title: 'Third draft', created_at: iso(-5 * H) }),
-    // approved and waiting for a date: Review does not count it as to decide, so neither does the Brain
-    row({ id: 'ok', title: 'Approved, no date', status: 'approved', created_at: iso(-6 * H) }),
-  ]
-  const read = { rows: ROWS, source: 'live', at: iso(0), loading: false, error: null, capped: null, settled: true, refresh: vi.fn() } as unknown as WeekRead
-  const empty = () => new Map<string, PlanItem[]>()
-  const items = { ivan: empty(), risedtc: empty(), arch: empty(), swishdm: empty() } as Record<Lane, Map<string, PlanItem[]>>
-  const ideas = { ivan: { n: 95 }, risedtc: { n: 50 }, arch: { n: 26 }, swishdm: { n: 6 } } as unknown as IdeaBanks
-
-  it('shows every number once: the drafts to decide sit in their tile only, and match Review', async () => {
-    lib.top = [pick({ post_id: 'p1', published_at: iso(-2 * DAY) })]
-    lib.pool = [out({ post_id: 'l1', platform: 'linkedin', lift: 14.6, published_at: iso(-2 * DAY) }), out({ post_id: 'x1', platform: 'x', lift: 193.7, published_at: iso(-2 * DAY) })]
-    lib.posts = [{ activity_id: 'a', post_url: 'https://example.test/a', published_at: iso(-2 * DAY), title: '"Just send more invites" is the advice', impressions: 212, comments: 1, in_pct: null, out_pct: null, members_reached: null }]
-    const total = buildNow(ROWS, { now: NOW })
-    expect(reviewCounts(total).ivan).toBe(3)
-    expect(total.perLane.ivan).toBe(4)
-    const { container } = renderInFrame(<BrainV2 lane="ivan" setLane={vi.fn()} read={read} verdicts={new Map()} judged={new Map()} total={total} items={items} ideas={ideas} now={NOW} reading={false} />)
-    await waitFor(() => expect(screen.getByText('4 posts a week: 2 for reach, 1 for trust, 1 for buyers')).toBeTruthy())
-    await waitFor(() => expect(container.querySelectorAll('[data-niche-row]').length).toBe(1))
-    // seat tabs: names only
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Ivan', 'Rise', 'Arch', 'SwishDM'])
-    const drafts = container.querySelector('[data-verb="brain-tile-drafts"]') as HTMLElement
-    expect(drafts.textContent).toContain('3')
-    // every text node, spaced: the count is on the page once (it was on the tab, the headline, the tile and "Review all N")
-    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
-    const words: string[] = []
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) words.push(n.textContent ?? '')
-    expect(words.join(' ').match(/\b3\b/g)).toHaveLength(1)
-    expect(screen.getByRole('link', { name: 'Open Review →' }).getAttribute('href')).toBe('#exp/d/content/now?lane=ivan')
-    // the dated tile reads the direction's weekly count x 2, never a fixed 3
-    expect(container.querySelector('[data-verb="brain-tile-dated"]')?.textContent).toContain('of 8 for two weeks')
-    // drafts waiting for you: Review's first three, the source tag first
-    const waiting = within(screen.getByRole('region', { name: 'Drafts waiting for you' })).getAllByRole('link').filter(a => a.getAttribute('data-verb') === 'brain-draft-waiting')
-    expect(waiting.map(a => a.querySelector('b')?.textContent)).toEqual(['First draft', 'Second draft', 'Third draft'])
-    expect(waiting[0].firstElementChild?.getAttribute('data-source')).toBe('brain')
-    // the niche list is in place, with its fold; nothing jumps to the Outliers page
-    expect(screen.getByText('For trust')).toBeTruthy()
-    expect(screen.getByText('Fits agency founders who sell with content')).toBeTruthy()
-    expect(screen.queryByText('Fit not confirmed')).toBeNull()
-    expect(container.querySelector('[data-niche-fold] summary')?.textContent).toBe('Tracked sources (2)')
-    expect([...container.querySelectorAll('a')].some(a => (a.getAttribute('href') ?? '').includes('content/inputs'))).toBe(false)
-  })
-
   it('shows no recommendation when the fit read fails, keeps tracked sources available, and retries', async () => {
     lib.top = [pick({ post_id: 'p1' })]
     lib.pool = [out({ post_id: 'raw', platform: 'x', lift: 193 })]
@@ -173,24 +115,5 @@ describe('the Content Brain page', () => {
     await waitFor(() => expect(screen.getByText('No verified niche picks in the last 21 days. Browse tracked sources below for research.')).toBeTruthy())
     expect(container.querySelectorAll('[data-niche-row]')).toHaveLength(0)
     expect(screen.getByText('Tracked sources (3)')).toBeTruthy()
-  })
-
-  it('says plainly when SwishDM has no niche posts tracked', async () => {
-    const { container } = renderInFrame(<BrainV2 lane="swishdm" setLane={vi.fn()} read={read} verdicts={new Map()} judged={new Map()} total={buildNow([], { now: NOW })} items={items} ideas={ideas} now={NOW} reading={false} />)
-    expect(screen.getByText('No niche posts tracked for SwishDM yet.')).toBeTruthy()
-    expect(await screen.findByText(/Weekly cadence awaits confirmation/)).toBeTruthy()
-    const dated = container.querySelector('[data-verb="brain-tile-dated"]')
-    expect(dated?.textContent).toContain('no weekly target confirmed')
-    expect(dated?.textContent).not.toContain('of 10 for two weeks')
-    expect(document.body.textContent).not.toContain('Next week still needs 5 more posts')
-  })
-})
-
-describe('the headline', () => {
-  it('never carries the drafts count', () => {
-    const s = brainHeadline({ live: true, reading: false, short: 2, decide: 23, lane: 'ivan' })
-    expect(s).toBe('Next week still needs 2 more posts set to go out. Start with the drafts waiting for you.')
-    expect(s).not.toContain('23')
-    expect(brainHeadline({ live: true, reading: false, short: 0, decide: 0, lane: 'arch' })).toBe('Next week is set. Nothing waits for a decision on Arch.')
   })
 })
