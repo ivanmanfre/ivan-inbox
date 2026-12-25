@@ -1,7 +1,6 @@
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest'
 import { bulkVerbsFor } from './BulkBar'
-import { rangeIds } from './commandStore'
 import type { RowCap, SelectedRow } from './commandStore'
 
 const row = (id: string, caps: RowCap[], kind: SelectedRow['kind'] = 'draft'): SelectedRow =>
