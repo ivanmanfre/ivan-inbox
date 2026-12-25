@@ -93,6 +93,7 @@ describe('intel model', () => {
     expect(openLabel('github')).toBe('Open on GitHub')
     expect(openLabel('blog')).toBe('Open the post')
     expect(openLabel('reddit')).toBe('Open the thread')
+    expect(openLabel('hn')).toBe('Open the thread')
     expect(openLabel('kyle')).toBe('Open the call notes')
     expect(openLabel('youtube')).toBe('Open on YouTube')
     // A kind that names an Object.prototype member must not resolve to that member.
@@ -100,6 +101,7 @@ describe('intel model', () => {
     expect(kindLabel('constructor')).toBe('constructor')
     expect(openLabel('constructor')).toBe('Open')
     expect(openLabel('__proto__')).toBe('Open')
+    expect(kindLabel('hn')).toBe('Hacker News')
     expect(kindLabel('kyle')).toBe('Kyle call')
     expect(kindLabel('podcast')).toBe('Podcast')
     expect(kindLabel('weird')).toBe('weird')
@@ -109,6 +111,9 @@ describe('intel model', () => {
     const i = (o: Partial<IntelItem>) => ({ published_at: '2026-11-10T15:00:00Z', duration_sec: 1440, meta: null, ...o }) as IntelItem
     expect(metaChip(i({ kind: 'github', meta: { stars: 143, window: 'week', created_at: 'x' } }))).toBe('\u2605 143')
     expect(metaChip(i({ kind: 'reddit', meta: { comments: 27, subreddit: 'x' } }))).toBe('27 comments')
+    expect(metaChip(i({ kind: 'hn', meta: { points: 142, num_comments: 38 } }))).toBe('142 pts \u00b7 38 comments')
+    expect(metaChip(i({ kind: 'hn', meta: { points: 55 } }))).toBe('55 pts')
+    expect(metaChip(i({ kind: 'hn', meta: null }))).toBeNull()
     expect(metaChip(i({ kind: 'blog', meta: { chars: 9900 } }))).toBe('~9 min read')
     expect(metaChip(i({ kind: 'kyle', meta: { minutes: 50, call_type: null } }))).toBe('Nov 10')
     expect(metaChip(i({ kind: 'youtube' }))).toBe('24 min')
