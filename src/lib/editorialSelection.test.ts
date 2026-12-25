@@ -1,11 +1,19 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { normalizeCollectorRow } from './editorialCollectorBridge'
 import { selectSynthesisSources } from './editorialSelection'
 import { buildSynthesisBriefs } from './editorialSynthesis'
 
-const snapshot = JSON.parse(readFileSync(new URL(
-  '../../../../content-brain-01-evidence-briefs-2026-09-20-out/research/snapshots/risedtc.json', import.meta.url), 'utf8'))
+// Invented numbers and text, in the shape of one row of the market study (the real study is not in this public repo).
+const finding = {
+  kind: 'market', study_id: 'example-study', finding_id: 'example-finding', metric_id: 'weighted_engagement_lift',
+  observed_value: 12.5, baseline_value: 400, baseline_n: 18, lift: 12.5,
+  formula: '(likes + 3*comments + 5*reposts) / author median', method_version: 'example-method-v1',
+  age_comparability: 'unknown', limitations: ['One post only'], validation_state: 'computed',
+  selection_method: 'top lift per author',
+  source_posts: [{ canonical_source_id: 'example-post-1', source_url: 'https://example.test/post-1',
+    author_id: 'example-author', published_at: '2026-09-10T00:00:00Z', last_captured_at: '2026-09-19T00:00:00Z',
+    post_text: 'We moved the size chart above the buy button. Fewer people asked about sizes after that.' }],
+}
 
 describe('measured study source preservation', () => {
   it('counts retained rows without readable bodies instead of crashing or selecting them', () => {
@@ -21,7 +29,6 @@ describe('measured study source preservation', () => {
   })
 
   it('links a captured RISE finding to its single original author and rejects coincidental metric values', async () => {
-    const finding = snapshot.market.items.find((x: any) => x.kind === 'market' && x.source_posts?.length === 1)
     const post = finding.source_posts[0]
     const source = await normalizeCollectorRow('risedtc', 'client_research_study_posts', {
       ...post, client_id: 'risedtc', study_id: finding.study_id,
