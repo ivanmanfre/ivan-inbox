@@ -1,4 +1,5 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
+import { denoTests } from './tools/deno-tests.mjs'
 
 export default defineConfig({
   test: {
@@ -12,5 +13,7 @@ export default defineConfig({
     // src + the edge functions' own units (inbox-claude assembler / depth-block);
     // everything the default glob used to pick up EXCEPT goal-runs.
     include: ['src/**/*.{test,spec}.{ts,tsx}', 'supabase/**/*.{test,spec}.{ts,tsx}'],
+    // Edge-function tests written for Deno run with `npm run test:deno` (see tools/deno-tests.mjs for the rule).
+    exclude: [...configDefaults.exclude, ...denoTests()],
   },
 })

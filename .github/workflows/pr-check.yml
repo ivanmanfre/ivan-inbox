@@ -16,8 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -25,20 +23,44 @@ jobs:
       - run: npm ci
       - name: Lint (src)
         run: npx oxlint src
-      - name: Changed unit tests
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            npx vitest run --changed "origin/${{ github.base_ref }}" --passWithNoTests
-          else
-            npx vitest run --changed HEAD~1 --passWithNoTests
-          fi
-        env:
-          # Refuses at once. A real lookup can answer after a test's page is gone, and React then fails the run.
-          VITE_SUPABASE_URL: http://127.0.0.1:9
-          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
       - name: Typecheck & build
         run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
           VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY || 'placeholder-vapid-key' }}
+
+  # The whole suite, split over parallel jobs so it stays under about 5 minutes.
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --shard=${{ matrix.shard }}/4
+        env:
+          # Refuses at once. A real lookup can answer after a test's page is gone, and React then fails the run.
+          VITE_SUPABASE_URL: http://127.0.0.1:9
+          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
+
+  # Edge-function tests written for Deno (tools/deno-tests.mjs).
+  deno:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: npm run test:deno

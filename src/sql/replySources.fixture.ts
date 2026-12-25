@@ -7,6 +7,8 @@ export const OPERATOR = id(900)
 export async function fixture() {
  const db = new PGlite()
  await db.exec(`
+ -- The live database runs in UTC. PGlite takes the machine's time zone.
+ set timezone='UTC';
  create role anon; create role authenticated; create role service_role;
  alter default privileges grant execute on functions to anon, authenticated, service_role;
  create schema auth;
