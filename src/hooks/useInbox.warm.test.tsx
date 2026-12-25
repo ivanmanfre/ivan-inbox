@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   snapshot: null as null | { user: string; rows: InboxMessage[]; watermark: string; fullAt: number },
   changed: [] as string[] | null,
   fresh: [] as InboxMessage[],
+  first: [] as InboxMessage[],
   fullReads: 0,
   fetched: [] as string[][],
   saved: [] as { rows: number; watermark: string; fullAt: number }[],
@@ -28,7 +29,7 @@ vi.mock('../lib/chime', () => ({ playChime: () => {} }))
 vi.mock('../lib/swr', () => ({ currentUserId: () => 'u1' }))
 vi.mock('../lib/inboxSnapshot', async () => ({
   snapshotDelta: (await vi.importActual<typeof import('../lib/inboxSnapshot')>('../lib/inboxSnapshot')).snapshotDelta,
-  SNAPSHOT_READ_MS: 2500, SNAPSHOT_SAVE_EVERY_MS: 600_000,
+  SNAPSHOT_RECHECK_MS: 5 * 3_600_000, SNAPSHOT_READ_MS: 2500, SNAPSHOT_SAVE_EVERY_MS: 600_000,
   readInboxSnapshot: async () => h.snapshot,
   writeInboxSnapshot: async (s: { rows: InboxMessage[]; watermark: string; fullAt: number }) => { h.saved.push({ rows: s.rows.length, watermark: s.watermark, fullAt: s.fullAt }) },
 }))
@@ -53,6 +54,8 @@ vi.mock('../lib/inboxLoad', async () => {
     },
   }
 })
+vi.mock('../lib/firstRows', () => ({ readFirstRows: async () => { h.order.push('first'); return h.first } }))
+import { FULL_EVERY_MS } from '../lib/inboxDelta'
 import { useInbox } from './useInbox'
 
 const settle = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(50) }) }
@@ -148,6 +151,24 @@ describe('useInbox warm start from the device snapshot', () => {
     expect(h.fullReads).toBe(0)
     expect(result.current.loadedAt).not.toBeNull()
     await act(async () => { await vi.advanceTimersByTimeAsync(125_000) })
+    expect(h.fullReads).toBe(1)
+  })
+
+  it('2026-12-24: an overnight snapshot re-reads every Needs-you conversation, so the whole read waits FULL_EVERY_MS', async () => {
+    h.snapshot = { ...snap('2026-11-15T08:00:00.000Z'), watermark: '2026-11-15T08:00:00.000Z' }
+    h.first = [row('b1', 'B', '2026-11-02T10:00:00+00:00', 'edited, never stamped')]
+    const { result } = renderHook(() => useInbox())
+    await settle()
+    expect(h.order).toEqual(['probes', 'first', 'delta'])
+    expect(result.current.threads.find(t => t.prospect_id === 'B')!.last.message_text).toBe('edited, never stamped')
+    // The catch-up is kept at once (the next short open starts from it), with the old whole-read time.
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000) })
+    expect(h.saved).toHaveLength(1)
+    expect(h.saved[0].fullAt).toBe(h.snapshot!.fullAt)
+    expect(Date.parse(h.saved[0].watermark)).toBeGreaterThan(Date.parse(h.snapshot!.watermark))
+    await act(async () => { await vi.advanceTimersByTimeAsync(125_000); window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(60_000) })
+    expect(h.fullReads).toBe(0)
+    await act(async () => { await vi.advanceTimersByTimeAsync(FULL_EVERY_MS + 15 * 60_000) })
     expect(h.fullReads).toBe(1)
   })
 

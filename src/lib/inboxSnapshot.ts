@@ -1,5 +1,6 @@
 import { readHandoff, writeHandoff } from './handoff'
 import type { InboxMessage } from './inbox'
+import { readFirstRows } from './firstRows'
 import { changedSince, fetchConversations, mergeConversations, withOverlap } from './inboxDelta'
 
 /* THE LAST WHOLE READ, KEPT ON THE DEVICE (2026-11-15 speed review).
@@ -8,12 +9,20 @@ import { changedSince, fetchConversations, mergeConversations, withOverlap } fro
    (IndexedDB, the handoff store; localStorage is far too small) with the server-clock watermark
    they are good from. An open with a usable snapshot asks inbox_changed_since which conversations
    moved and re-reads only those, the same incremental read the open app already runs every few
-   minutes. The whole-view read still runs once the snapshot's whole read is FULL_EVERY_MS old, in
-   the background, after the screen is live. */
+   minutes. The whole-view read still runs in the background after the screen is live: two minutes in when
+   the snapshot's whole read is FULL_EVERY_MS to 5 hours old, FULL_EVERY_MS later when it is older
+   (SNAPSHOT_RECHECK_MS). */
 
 const KEY = 'inbox-rows:v1'
-/** inbox_changed_since answers for 6 hours and the sweep reads from 2 minutes before the watermark. */
-export const SNAPSHOT_MAX_AGE_MS = 5 * 3_600_000
+/** A Needs-you read the frame's DM counts started up to this long ago is the same answer (lib/inboxLoad). */
+const FIRST_ROWS_REUSE_MS = 10_000
+/** Three days, so a morning or a Monday open starts from the device. inbox_changed_since answers for 4 days
+ *  (db/20261224_inbox_changed_since_4d.sql); past that it answers null and the whole read runs. */
+export const SNAPSHOT_MAX_AGE_MS = 3 * 86_400_000
+/** From this age every Needs-you conversation is read again too. A few writers change a prospect without
+ *  stamping updated_at, and the campaign, chat provider id and ARCH route come from other tables, so
+ *  inbox_changed_since cannot name those changes; the next whole read (FULL_EVERY_MS on, if still open) covers the rest. */
+export const SNAPSHOT_RECHECK_MS = 5 * 3_600_000
 /** A snapshot read that has not answered by then is a miss: the whole read goes ahead. */
 export const SNAPSHOT_READ_MS = 2_500
 /** Incremental reads advance the stored snapshot at most this often (a write is a ~30 MB structured clone). */
@@ -55,13 +64,20 @@ export async function writeInboxSnapshot(s: InboxSnapshot): Promise<void> {
  * (too old for the server, or an empty re-read of conversations it holds): read the whole view.
  * Throws when a read fails. Used by the page's warm start and the worker's push-time prefetch.
  */
-export async function snapshotDelta(snap: InboxSnapshot): Promise<{ rows: InboxMessage[]; watermark: string } | null> {
+export async function snapshotDelta(snap: InboxSnapshot, now: number = Date.now()): Promise<{ rows: InboxMessage[]; watermark: string } | null> {
+  // Asked beside the clock, not after it: whatever moved while it ran is in `ids`, and that re-read goes over it.
+  const asked = now - snap.fullAt >= SNAPSHOT_RECHECK_MS ? readFirstRows(FIRST_ROWS_REUSE_MS) : undefined
+  asked?.catch(() => {}) // awaited below; a null answer from the clock returns before that
   const c = await changedSince(withOverlap(snap.watermark))
   if (c.ids === null) return null
   const pids = new Set(c.ids)
+  const [fresh, first] = await Promise.all([pids.size > 0 ? fetchConversations([...pids]) : [], asked])
   let rows = snap.rows
+  if (first !== undefined) {
+    if (!first || first.length === 0) return null
+    rows = mergeConversations(rows, new Set(first.map(m => m.prospect_id)), first)
+  }
   if (pids.size > 0) {
-    const fresh = await fetchConversations([...pids])
     if (fresh.length === 0 && rows.some(m => pids.has(m.prospect_id))) return null
     rows = mergeConversations(rows, pids, fresh)
   }

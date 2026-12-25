@@ -131,7 +131,7 @@ export async function fetchConversations(prospectIds: readonly string[]): Promis
  * The server clock, and which conversations changed after `since` (server
  * time). `since` null returns just the clock: taken right before a full read,
  * it is the watermark that read is good from. `ids` null = the watermark is
- * too old to answer from (over 6 h): the caller reads the whole view instead.
+ * too old to answer from (over 4 days): the caller reads the whole view instead.
  */
 export async function changedSince(since: string | null): Promise<{ now: string; ids: string[] | null }> {
   const { data, error } = await supabase.rpc('inbox_changed_since', { p_since: since })
