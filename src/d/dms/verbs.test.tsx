@@ -557,6 +557,17 @@ describe('edit a held message', () => {
 })
 
 describe('SwishDM threads', () => {
+  it('confirms a silent follow-up without implying the prospect replied', async () => {
+    const rows = drafted('swfu', { prospect_name: 'Sam', client_id: 'swishdm' })
+    rows[2] = { ...rows[2], ai_model: 'swishdm_reply_followup_v1', send_blocked_at: '2026-09-27T08:00:00Z', send_blocked_reason: 'awaiting_client_review' }
+    const [t] = threads([rows[0], rows[2]])
+    mount(t)
+    fireEvent.click(key('send'))
+    expect(await screen.findByText(/Approving releases this follow-up/)).toBeTruthy()
+    expect(screen.getByText('Approve follow-up')).toBeTruthy()
+  })
+
+
   it('a no-draft owed SwishDM thread offers no Draft it (its triage stages reply drafts itself)', () => {
     const [t] = threads(drafted('sw', { prospect_name: 'Sam', client_id: 'swishdm' }).slice(0, 2))
     mount(t)

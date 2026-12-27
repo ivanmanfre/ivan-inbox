@@ -5,7 +5,7 @@ import { DecisionBody, type Decision } from '../../components/DecisionNote'
 // Used for the main draft, the companion leg and the email mirror. Display projection only
 // (normalizeDraftExplanation); never raw reasoning.
 import { useState } from 'react'
-import { draftExplanationFreshness, normalizeDraftExplanation } from '../../lib/draftExplanation'
+import { draftExplanationFreshness, normalizeDraftExplanation, isSwishFollowUpEvidence } from '../../lib/draftExplanation'
 
 export function Explain({ messageId, messageText, editedText = messageText, evidence, unavailable, onRetry, by, inset, decision, v4 = false }: {
   decision?: Decision
@@ -27,6 +27,7 @@ export function Explain({ messageId, messageText, editedText = messageText, evid
     )
   }
   const x = normalizeDraftExplanation(evidence)
+  const followUp = isSwishFollowUpEvidence(evidence)
   const brief = Boolean(x.theyMean || x.move || x.limits || x.unresolved.length)
   const fresh = draftExplanationFreshness(x.generatedText, messageText, editedText)
   if (v4) {
@@ -41,8 +42,8 @@ export function Explain({ messageId, messageText, editedText = messageText, evid
         {rationale || facts
           ? <button type="button" className="dx-disc" aria-expanded={open} data-verb="why-draft" onClick={() => setOpen(o => !o)}><span>{title}{decision?.caution && ' · Check context'}</span><i aria-hidden="true">⌄</i></button>
           : <small className="dm-lbl">{title}</small>}
-        {open && x.theyMean && <p><b>Their message:</b> {x.theyMean}</p>}
-        {open && x.move && <p><b>Suggested reply:</b> {x.move}</p>}
+        {open && x.theyMean && <p><b>{followUp ? 'Context' : 'Their message:'}</b> {x.theyMean}</p>}
+        {open && x.move && <p><b>{followUp ? 'Next step' : 'Suggested reply:'}</b> {x.move}</p>}
         {x.limits && <p><b>Limits:</b> {x.limits}</p>}
         {x.unresolved.length > 0 && <p><b>Still unclear:</b> {x.unresolved.join(' ')}</p>}
         {freshLine}
@@ -61,8 +62,8 @@ export function Explain({ messageId, messageText, editedText = messageText, evid
     <section className={`dm-exp${inset ? ' dm-exp-in' : ''}`} data-draft-explanation={messageId} aria-label={title}>
       <small className="dm-lbl">{title}</small>
       {brief ? <>
-        {x.theyMean && <p><b>Their message:</b> {x.theyMean}</p>}
-        {x.move && <p><b>Suggested reply:</b> {x.move}</p>}
+        {x.theyMean && <p><b>{followUp ? 'Context' : 'Their message:'}</b> {x.theyMean}</p>}
+        {x.move && <p><b>{followUp ? 'Next step' : 'Suggested reply:'}</b> {x.move}</p>}
         {x.limits && <p><b>Limits:</b> {x.limits}</p>}
         {x.unresolved.length > 0 && <p><b>Still unclear:</b> {x.unresolved.join(' ')}</p>}
         {fresh === 'edited' ? <p className="dm-meta" role="status">The text has changed. This explanation describes the generated version.</p>

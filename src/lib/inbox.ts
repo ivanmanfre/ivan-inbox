@@ -1,3 +1,4 @@
+import { isSwishFollowUpEvidence } from './draftExplanation'
 import { seatOf } from '../d/seats'
 import { parseEmailCc } from './emailCc'
 import { label } from './labels'
@@ -688,6 +689,11 @@ export function swishdmPageUrl(m: Pick<InboxMessage, 'client_id' | 'ai_model' | 
 /** A SwishDM reply that is waiting for Ivan, in either state: held, or brought back after a discard. */
 export function isSwishdmReply(m: Pick<InboxMessage, 'client_id' | 'ai_model'>): boolean {
   return m.client_id === 'swishdm' && SWISHDM_REPLY_MODEL.test(m.ai_model ?? '')
+}
+
+// Only the wording changes. Both message kinds still need the SwishDM approval check.
+export function swishDraftNoun(m: InboxMessage): 'follow-up' | 'reply' {
+  return isFollowUp(m) || m.lane === 'swishdm_followup' || isSwishFollowUpEvidence(m.draft_evidence) ? 'follow-up' : 'reply'
 }
 
 export function confirmationOwner(clientId: string): string {
