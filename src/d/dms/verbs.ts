@@ -8,7 +8,7 @@ import { parseEmailCc } from '../../lib/emailCc'
 import { createElement, useMemo, useRef } from 'react'
 import {
   draftSendVia, approveDraft, composeReply, deleteThread, discardLegs, dismissConfirmation, draftLegs, escalateDraftToClient,
-  emailSenderLabel, heldReasonText, isAnnaReviewedModel, isFollowUp, isHeldSend, isStoppedOnPurpose, isSwishdmReply, isSwishdmRow, legFailureText, markNotSpam, markSpam, messageChannel, offersReplyMyself, restoreConfirmation, restoreDraft, swishdmPageUrl,
+  emailSenderLabel, heldReasonText, isAnnaReviewedModel, isFollowUp, isHeldSend, isStoppedOnPurpose, isSwishdmReply, swishDraftNoun, isSwishdmRow, legFailureText, markNotSpam, markSpam, messageChannel, offersReplyMyself, restoreConfirmation, restoreDraft, swishdmPageUrl,
   saveDraftEmailCc, setDraftSendVia, saveDraftText, snoozeDraft, threadChatId, unsnoozeDraft, REPLY_MYSELF, REDRAFT_REASON, requestRedraft,
   findLandedReply, readSendState, type DraftSendVia, type InboxMessage, type SendState, type Thread,
   type EmailReplyTarget, rowEmailSender, threadEmailSender } from '../../lib/inbox'
@@ -206,15 +206,16 @@ export function useDmVerbs(ctx: VerbCtx) {
       const mode = draftSendVia(draft)
       const channelChoice = !!(draft.email_delivery_recipient || draft.email_mirror_text && draft.recipient_email)
       const swish = isSwishdmReply(draft)
+      const noun = swish ? swishDraftNoun(draft) : 'reply'
       if (swish) {
         // Jonathan's seat has its own sender (not the two-minute dispatcher): approval releases this one row to it.
         const page = swishdmPageUrl(draft)
         const ok = await confirm({
-          title: `Approve the reply to ${t.prospect_name}?`,
+          title: `Approve the ${noun} to ${t.prospect_name}?`,
           message: (page ? 'The scan page is already live. ' : '') + (draft.recipient_email && draft.email_mirror_text
             ? `Approving releases the email to ${draft.recipient_email}${emailSenderLabel(t.client_id)} and ${swishSender(t)} acknowledgement.`
-            : `Approving releases this reply to ${swishSender(t)} sender.`),
-          confirmText: 'Approve reply',
+            : `Approving releases this ${noun} to ${swishSender(t)} sender.`),
+          confirmText: `Approve ${noun}`,
           verb: 'confirm-send',
         })
         if (!ok) { onDeclined?.(); return null }
@@ -275,7 +276,7 @@ export function useDmVerbs(ctx: VerbCtx) {
       }
       const nx = half ? '' : next(t)
       if (!half) toast.show(swish
-        ? { message: `Approved the reply to ${t.prospect_name}.${nx}`, sub: `${cap(swishSender(t))} sender picks it up within about 10 minutes. A reply you approve does not wait for the send window.` }
+        ? { message: `Approved the ${noun} to ${t.prospect_name}.${nx}`, sub: `${cap(swishSender(t))} sender picks it up within about 10 minutes. An approved ${noun} does not wait for the send window.` }
         : { message: `Queued to ${t.prospect_name}.${nx}`, sub: 'The sender picks it up within about 2 minutes.' })
       if (!swish) watch(t, half ? [draft.id] : [draft.id, ...(comp ? [comp.id] : [])])
       ctx.refresh([t.prospect_id])

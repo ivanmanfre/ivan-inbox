@@ -43,3 +43,18 @@ it('updates native email text and rich document together', () => {
   expect(current!.main).toBe('Subject: Hi\n\n- Hello')
   expect(current!.mainComposition?.body.content?.[0].type).toBe('bulletList')
 })
+
+it.each([
+  ['swishdm_reply_followup_v1', 'swishdm_followup', 'follow-up'],
+  ['swishdm_reply_writer_v1', 'swishdm_reply', 'reply'],
+  ['swishdm_reply_cadence_bump_v1', 'swishdm_reply', 'follow-up'],
+])('labels %s using the actual conversation', (model, lane, expected) => {
+  const rows = drafted('swish-label', { client_id: 'swishdm' })
+  Object.assign(rows[2], {
+    ai_model: model, send_blocked_at: iso(60_000), send_blocked_reason: 'awaiting_client_review', draft_evidence: { lane },
+  })
+  const [thread] = threads(rows)
+  render(<Draft t={thread} edits={{ main: thread.draft!.message_text, email: null, companion: null }}
+    setEdits={() => {}} save="idle" onBlur={() => {}} onRetrySave={() => {}} now={NOW} onRetry={() => {}} v4 />)
+  expect(screen.getByText(new RegExp('SwishDM ' + expected))).toBeVisible()
+})

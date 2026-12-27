@@ -11,6 +11,11 @@ function texts(value: unknown): string[] {
   return Array.isArray(value) ? value.map(text).filter((s): s is string => s !== null) : []
 }
 
+export function isSwishFollowUpEvidence(value: unknown): boolean {
+  const e = object(value)
+  return e.lane === 'swishdm_followup' || (e.lane === 'swishdm_reply' && e.kind === 'nudge')
+}
+
 // This is an explicit display projection. Raw reasoning, operator notes, query
 // details and snippets never become fallback copy, even on older rows.
 export function normalizeDraftExplanation(value: unknown) {

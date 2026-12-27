@@ -5,7 +5,7 @@ import { emailDetails, instantlyReplySubject } from '../../lib/emailPresentation
 // rider, and the warnings today's card carries (held, email check failed, you already replied).
 // The tape IS the editor: typing saves (useAutosave); Send sends what is in it.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { draftSendVia, type DraftSendVia, emailSenderLabel, type InboxMessage, eventTime, holdReason, isFollowUp, isSwishdmReply, messageChannel, operatorWords, type Thread, rowEmailSender } from '../../lib/inbox'
+import { draftSendVia, type DraftSendVia, emailSenderLabel, type InboxMessage, eventTime, holdReason, isFollowUp, isSwishdmReply, swishDraftNoun, messageChannel, operatorWords, type Thread, rowEmailSender } from '../../lib/inbox'
 import { DIcon } from '../ui/icons'
 import { warsawHm } from '../ui/time'
 import { Explain } from './Explain'
@@ -154,7 +154,7 @@ export function Draft({ t, edits, setEdits, save, onBlur, onRetrySave, now, onRe
   const title = t.draftSnoozedUntil ? `Later: back ${dayMonth(t.draftSnoozedUntil)}`
     : words === 'own' ? `Your message${heldAt}` : words === 'approved' ? `AI draft you approved${heldAt}`
     : t.draftStale ? 'AI draft · you already replied'
-      : isSwishdmReply(draft) ? 'SwishDM reply for Jonathan\u2019s seat' : isFollowUp(draft) ? 'AI follow-up' : 'AI draft'
+      : isSwishdmReply(draft) ? `SwishDM ${swishDraftNoun(draft)}` : isFollowUp(draft) ? 'AI follow-up' : 'AI draft'
   const email = messageChannel(draft) === 'email'
   const inmail = messageChannel(draft) === 'inmail'
   // The Open Profile sender supplies this fixed subject outside the stored body.
