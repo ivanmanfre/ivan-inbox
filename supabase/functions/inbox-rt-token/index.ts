@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 // inbox-rt-token — mints SINGLE-USE ElevenLabs realtime tokens for the browser.
 //
 // WHY THIS EXISTS. The realtime STT path (scribe_v2_realtime over a browser
@@ -79,7 +80,7 @@ Deno.serve(async (req) => {
   // getUser() validates signature and expiry server-side. Never decode the
   // payload manually — that accepts any forged token.
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
-  const { data, error } = await sb.auth.getUser(jwt)
+  const { data, error } = requireInboxAssurance(await sb.auth.getUser(jwt), jwt)
   const user = data?.user
   if (error || !user) return fail(401, 'invalid_token', origin)
   if (user.id !== ALLOWED_USER_ID) {

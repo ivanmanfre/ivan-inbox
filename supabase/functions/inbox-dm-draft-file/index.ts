@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { BUCKET, MAX_BYTES, UUID, objectName, pdfInfo, providerForm, validAttachment, type Attachment } from './file.ts'
 
@@ -28,7 +29,7 @@ Deno.serve(async req => {
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1]
   if (!token) return reply(401, { error: 'Sign in to use draft attachments.' })
   if (!send) {
-    const { data, error } = await createClient(base, anon, options).auth.getUser(token)
+    const { data, error } = requireInboxAssurance(await createClient(base, anon, options).auth.getUser(token), token)
     if (error || data?.user?.id !== owner) return reply(403, { error: 'Inbox owner only.' })
   }
 

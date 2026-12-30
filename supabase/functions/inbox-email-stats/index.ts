@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { readEmailStats, type MailboxRow } from './handler.ts'
 
@@ -14,7 +15,7 @@ Deno.serve(async req => {
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '')
   if (!token) return respond({ error: 'Sign in again.' }, 401)
   try {
-    const { data, error } = await createClient(url, anon, { auth: { persistSession: false } }).auth.getUser(token)
+    const { data, error } = requireInboxAssurance(await createClient(url, anon, { auth: { persistSession: false } }).auth.getUser(token), token)
     if (error || !data.user) return respond({ error: 'Sign in again.' }, 401)
     if (data.user.id !== allowed) return respond({ error: 'Access denied.' }, 403)
   } catch { return respond({ error: 'Login verification is unavailable. Try again.' }, 503) }

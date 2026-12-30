@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 import { availability, book, labelBusy, meetingRecord, ownerFor, validTimezone, type Booked, type Receipt } from './calendar.ts'
 export type Booking = { status: string; start?: string; end?: string; calendar_event_id?: string; meeting_id?: string; request_id?: string; booked_at?: string; handoff?: boolean }
 export type Prospect = { id: string; name: string; email: string | null; campaign_id: string; client_id: string; call_booked_at: string | null; closed: boolean }
@@ -76,7 +77,7 @@ type Auth = { getUser(token: string): Promise<{ data: { user: { id: string } | n
 export async function calendarUser(auth: Auth, token: string, allowed: string): Promise<number | null> {
   if (!token) return 401
   try {
-    const { data, error } = await auth.getUser(token)
+    const { data, error } = requireInboxAssurance(await auth.getUser(token), token)
     if (error) return [401, 403].includes(error.status ?? 0) ? 401 : 503
     if (!data.user) return 401
     return data.user.id === allowed ? null : 403

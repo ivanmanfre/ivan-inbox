@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { timingSafeEqual } from "../_shared/secret.ts";
 
@@ -52,7 +53,7 @@ export async function verifyBriefCaller(req: Request): Promise<BriefAuthResult> 
   const authClient = createClient(sbUrl, sbAnonKey, {
     auth: { persistSession: false },
   });
-  const { data, error } = await authClient.auth.getUser(token);
+  const { data, error } = requireInboxAssurance(await authClient.auth.getUser(token), token);
   if (error || !data?.user) {
     return { ok: false, status: 401, error: "invalid_token" };
   }

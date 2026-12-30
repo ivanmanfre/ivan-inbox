@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 // inbox-runner-dispatch — the browser's only door to the Claude runner.
 //
 // The runner is a second Railway service holding a full mirror of Ivan's
@@ -158,7 +159,7 @@ Deno.serve(async (req) => {
   // Library-verified: getUser() validates the signature and expiry server-side.
   // Never decode the payload manually — a hand-parsed JWT accepts any forgery.
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
-  const { data, error } = await sb.auth.getUser(jwt)
+  const { data, error } = requireInboxAssurance(await sb.auth.getUser(jwt), jwt)
   const user = data?.user
   if (error || !user) return fail(401, 'invalid_token', origin)
   if (user.id !== ALLOWED_USER_ID) {

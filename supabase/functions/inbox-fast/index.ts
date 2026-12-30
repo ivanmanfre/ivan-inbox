@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 // inbox-fast — the LIVE CONVERSATION fast lane.
 //
 // ROUTED THROUGH THE RAILWAY PROXY (2026-09-25, Ivan: "yes to proxy").
@@ -105,7 +106,7 @@ Deno.serve(async (req) => {
   const jwt = authz.startsWith('Bearer ') ? authz.slice(7).trim() : ''
   if (!jwt) return fail(401, 'unauthenticated', origin)
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
-  const { data, error } = await sb.auth.getUser(jwt)
+  const { data, error } = requireInboxAssurance(await sb.auth.getUser(jwt), jwt)
   const user = data?.user
   if (error || !user) return fail(401, 'invalid_token', origin)
   if (user.id !== ALLOWED_USER_ID) {

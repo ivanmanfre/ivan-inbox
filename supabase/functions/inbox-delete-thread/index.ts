@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 // inbox-delete-thread — deletes a conversation from the seat's LinkedIn inbox via Unipile
 // (Ivan, 2026-09-22: "build in my inbox an option to delete thread whenever i want to").
 //
@@ -79,7 +80,7 @@ Deno.serve(async (req) => {
   const jwt = authz.startsWith('Bearer ') ? authz.slice(7).trim() : ''
   if (!jwt) return reply(401, { ok: false, error: 'unauthenticated' }, origin)
   const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
-  const { data: who, error: authErr } = await authClient.auth.getUser(jwt)
+  const { data: who, error: authErr } = requireInboxAssurance(await authClient.auth.getUser(jwt), jwt)
   if (authErr || !who?.user) return reply(401, { ok: false, error: 'invalid_token' }, origin)
   if (who.user.id !== ALLOWED_USER_ID) return reply(403, { ok: false, error: 'forbidden_user' }, origin)
 

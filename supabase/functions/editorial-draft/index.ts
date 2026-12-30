@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { authorizeProofBudget, parseProofRequest, proofWebhookFields } from '../../../src/lib/editorialProofTransport.ts'
 import type { ProofRequest, ProviderBudget } from '../../../src/lib/editorialProofTransport.ts'
@@ -26,7 +27,7 @@ Deno.serve(async request => {
   if (!bearer?.startsWith('Bearer ')) return reply(401, { error: 'unauthorized' }, origin)
   const userClient = createClient(url, anon, { auth: { persistSession: false },
     global: { headers: { Authorization: bearer } } })
-  const { data: auth, error: authError } = await userClient.auth.getUser()
+  const { data: auth, error: authError } = requireInboxAssurance(await userClient.auth.getUser(), bearer)
   if (authError || auth.user?.id !== allowedUser) return reply(403, { error: 'unauthorized' }, origin)
   let body: Record<string, unknown>
   try { body = await request.json() } catch { return reply(400, { error: 'invalid_json' }, origin) }

@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 // inbox-claude — the broker between the inbox PWA and Ivan's Claude Code
 // container. The inbox is a static bundle on public GitHub Pages, so it can
 // never hold the upstream credential; this function does.
@@ -336,7 +337,7 @@ Deno.serve(async (req) => {
     // Never decode the payload manually — the repo has precedent functions that
     // atob the middle segment and trust it, which accepts any forged token.
     const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
-    const { data, error } = await sb.auth.getUser(jwt)
+    const { data, error } = requireInboxAssurance(await sb.auth.getUser(jwt), jwt)
     const authed = data?.user
     if (error || !authed) return fail(401, 'invalid_token', origin)
     if (authed.id !== ALLOWED_USER_ID) {
