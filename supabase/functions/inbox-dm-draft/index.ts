@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { profileShowsPerson, draftBreaksRules, emailEnvelope, inmailProblem, inmailRoute, inmailText, INVITE_NOTE_LIMIT, laterChecked, laterInbound, openReferral, referralTarget, sameFirstName, storyAfter, storyKey, type ReferralDraft } from './referral.ts'
 import { judgeLater, redraftReferral, researchReferral, REFERRAL_REVISION, type InmailLane } from './research.ts'
@@ -54,7 +55,7 @@ Deno.serve(async req => {
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '')
     if (!token) return respond({ error: 'Sign in again to draft.' }, 401)
     const auth = createClient(url, anon, { auth: { persistSession: false } })
-    const { data: user, error: authError } = await auth.auth.getUser(token)
+    const { data: user, error: authError } = requireInboxAssurance(await auth.auth.getUser(token), token)
     if (authError || !user.user) return respond({ error: 'Sign in again to draft.' }, 401)
     if (user.user.id !== allowed) return respond({ error: 'Access denied.' }, 403)
   }

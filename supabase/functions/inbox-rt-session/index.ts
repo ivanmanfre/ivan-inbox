@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 // inbox-rt-session — mints EPHEMERAL OpenAI Realtime client secrets for the browser.
 //
 // WHY THIS EXISTS. The live-conversation loop moves from a three-vendor cascade
@@ -93,7 +94,7 @@ Deno.serve(async (req) => {
   // getUser() validates signature and expiry server-side. Never decode the
   // payload manually — that accepts any forged token.
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
-  const { data, error } = await sb.auth.getUser(jwt)
+  const { data, error } = requireInboxAssurance(await sb.auth.getUser(jwt), jwt)
   const user = data?.user
   if (error || !user) return fail(401, 'invalid_token', origin)
   if (user.id !== ALLOWED_USER_ID) {

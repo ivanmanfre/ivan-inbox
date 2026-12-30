@@ -1,3 +1,4 @@
+import { requireInboxAssurance } from '../_shared/inbox-assurance.ts'
 // content-desk: Ivan's Content Desk. A fast conversational desk with a preloaded
 // brief and typed actions (MISSION goal-runs/content-desk-chat-2026-11-18).
 //
@@ -242,7 +243,7 @@ const tokenCache = new Map<string, number>()
 async function verify(jwt: string): Promise<{ id: string } | { error: string; status: number }> {
   const until = tokenCache.get(jwt)
   if (until && until > Date.now()) return { id: ALLOWED! }
-  const { data: who, error } = await createClient(SUPABASE_URL!, ANON!, { auth: { persistSession: false } }).auth.getUser(jwt)
+  const { data: who, error } = requireInboxAssurance(await createClient(SUPABASE_URL!, ANON!, { auth: { persistSession: false } }).auth.getUser(jwt), jwt)
   if (error || !who?.user) return { error: 'invalid_token', status: 401 }
   if (who.user.id !== ALLOWED) return { error: 'forbidden_user', status: 403 }
   let exp = Date.now() + 5 * 60_000

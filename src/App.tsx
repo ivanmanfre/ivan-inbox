@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { bootGate } from './lib/bootGate'
 import { dLandingHash } from './d/route'
 import { currentUserId } from './lib/swr'
+import { ownerClaims, ownerStatus, type OwnerStatus } from './lib/ownerAssurance'
 // P1 SPEED (2026-09-25). supabase-js (~240 KB parsed) and the design system
 // with motion used to sit in the entry chunk, so React could not mount until
 // all of it had been fetched, parsed and run, even though the first frame
@@ -19,6 +20,7 @@ function withProviders(node: ReactNode) {
 // S32 rebuilt on the design system (goal run inbox-app-revamp-2026-09-05, W1).
 // Lazy on purpose: `src/ds` stays out of the first paint of a signed-in open.
 const Login = lazy(() => import('./wb/login'))
+const Verification = lazy(() => import('./wb/login/Verification'))
 // One sales document, as a whole page (`#doc?slug=…&doc=…`). Lazy for the same
 // reason as the two above: a route only the call packs link to must not sit in
 // the first paint of the app everything else loads.
@@ -102,6 +104,26 @@ const LocalEditorialPreview = import.meta.env.DEV
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [checked, setChecked] = useState<{ login: string; result: OwnerStatus; attempt: number }>()
+  const login = session ? ownerClaims(session)?.login : undefined
+  const local = session ? ownerStatus(session) : null
+  const status = local?.kind === 'check' && checked && checked.login === login && checked.attempt === attempt
+    ? checked.result : local
+  const allowed = status?.kind === 'allow'
+  useEffect(() => {
+    if (!session || !login || local?.kind !== 'check' || (checked?.login === login && checked.attempt === attempt)) return
+    let stopped = false
+    // Never await an Auth method inside onAuthStateChange. Observe the resolved session here instead.
+    void loadSupabase().then(async client => {
+      const { data, error } = await client.auth.getUser(session.access_token)
+      if (error || !data.user) throw new Error()
+      if (!stopped) setChecked({ login, result: ownerStatus(session, data.user), attempt })
+    }).catch(() => {
+      if (!stopped) setChecked({ login, result: { kind: 'unavailable' }, attempt })
+    })
+    return () => { stopped = true }
+  }, [session, login, local?.kind, attempt, checked])
   useEffect(() => {
     // The client arrives asynchronously now (see loadSupabase above); a cleanup
     // that runs first (StrictMode's rehearsal unmount) must still unsubscribe
@@ -151,21 +173,21 @@ export default function App() {
   // would subscribe THIS scope and drop the live app's row for the same device, moving his
   // notifications to the preview.
   useEffect(() => {
-    if (!session || import.meta.env.VITE_PREVIEW === '1') return
+    if (!session || !allowed || import.meta.env.VITE_PREVIEW === '1') return
     void import('./lib/push').then(m => m.reconcilePush())
-  }, [session])
+  }, [session, allowed])
   useEffect(() => {
     if (import.meta.env.VITE_PREVIEW === '1') document.title = 'Inbox (new)'
   }, [])
   if (import.meta.env.DEV && import.meta.env.VITE_EDITORIAL_PREVIEW === '1' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('localEditorialPreview') === '1' && LocalEditorialPreview) {
     return withProviders(<Suspense fallback={null}><LocalEditorialPreview /></Suspense>)
   }
-  // Paint from the stored session while getSession() resolves (src/lib/bootGate.ts).
-  // A magic link landing (`#access_token=`) waits for the client instead: the
-  // shell rewrites the hash on mount, and supabase-js now loads beside it, so
-  // painting first could drop the token before the client reads it.
-  const storedUser = currentUserId() !== null && !/access_token=/.test(location.hash)
-  const gate = bootGate({ ready, hasSession: !!session, storedUser })
+  // A stored email-only session can be waiting for its second factor. Do not mount cached
+  // owner views, redirect a magic link or register push until the session has been checked.
+  if (session && status && !allowed) return withProviders(
+    <Suspense fallback={null}><Verification key={login} status={status} login={login}
+      retry={() => setAttempt(a => a + 1)} /></Suspense>)
+  const gate = bootGate({ ready, hasSession: !!session && allowed, storedUser: false })
   const app = routeFor(gate)
   // W5 CHECKER REACHABILITY (content-evidence-03 Phase 2 fix pass,
   // orchestrator ruling c): the independent checker opens a
